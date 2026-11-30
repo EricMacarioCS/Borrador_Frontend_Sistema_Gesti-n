@@ -1,0 +1,11 @@
+bin/
+obj/
+*.user
+.vs/
+.idea/
+TestResults/
+
+# Documentos locales del almacén en archivo y configuración con secretos
+data/
+appsettings.*.local.json
+.env

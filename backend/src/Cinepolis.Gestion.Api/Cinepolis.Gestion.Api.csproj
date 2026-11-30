@@ -1,0 +1,15 @@
+﻿<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <ItemGroup>
+    <ProjectReference Include="..\Cinepolis.Gestion.Application\Cinepolis.Gestion.Application.csproj" />
+    <ProjectReference Include="..\Cinepolis.Gestion.Infrastructure\Cinepolis.Gestion.Infrastructure.csproj" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UserSecretsId>34c25369-f958-4237-bea6-1f153945d22b</UserSecretsId>
+  </PropertyGroup>
+
+</Project>

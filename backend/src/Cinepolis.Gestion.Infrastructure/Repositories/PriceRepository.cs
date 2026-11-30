@@ -1,0 +1,102 @@
+using Cinepolis.Gestion.Application.Prices;
+using Cinepolis.Gestion.Infrastructure.Database;
+
+namespace Cinepolis.Gestion.Infrastructure.Repositories;
+
+/// <summary>
+/// Tarifas. La hoja que edita la gestión son las filas del área estándar (<c>area_category_code = '0000000001'</c>,
+/// el valor por defecto de <c>asiento</c>); las tarifas de otras áreas no se tocan.
+/// </summary>
+public sealed class PriceRepository(DbSession db) : Repository(db), IPriceRepository
+{
+    private const string StandardArea = "0000000001";
+
+    private sealed class TicketTypeRow
+    {
+        public int Id { get; set; }
+        public long Version { get; set; }
+        public string Name { get; set; } = "";
+        public string? Description { get; set; }
+        public bool IsPromotional { get; set; }
+        public decimal? FixedPrice { get; set; }
+    }
+
+    private sealed class PriceRowDb
+    {
+        public string RoomType { get; set; } = "";
+        public int FormatId { get; set; }
+        public int TicketTypeId { get; set; }
+        public decimal Price { get; set; }
+        public decimal OnlineFee { get; set; }
+    }
+
+    public async Task<IReadOnlyList<TicketTypeRecord>> TicketTypesAsync(int? ticketTypeId, CancellationToken ct) =>
+        (await QueryAsync<TicketTypeRow>($"""
+            select tipo_boleto_id as Id, {Version} as Version, nombre as Name, descripcion as Description,
+                   es_promocional as IsPromotional, precio_fijo as FixedPrice
+            from tipo_boleto
+            where @ticketTypeId::int is null or tipo_boleto_id = @ticketTypeId
+            order by tipo_boleto_id
+            """, new { ticketTypeId }, ct))
+        .Select(t => new TicketTypeRecord(t.Id, t.Version, t.Name, t.Description, t.IsPromotional, t.FixedPrice)).ToList();
+
+    public Task<long?> LockTicketTypeAsync(int ticketTypeId, CancellationToken ct) => LockRowAsync("tipo_boleto", "tipo_boleto_id", ticketTypeId, ct);
+
+    public Task<bool> TicketTypeNameTakenAsync(string name, int? exceptId, CancellationToken ct) =>
+        ScalarAsync<bool>("select exists(select 1 from tipo_boleto where lower(nombre) = lower(@name) and tipo_boleto_id is distinct from @exceptId)",
+            new { name, exceptId }, ct);
+
+    public Task<int> InsertTicketTypeAsync(TicketTypeWrite v, CancellationToken ct) =>
+        ScalarAsync<int>("""
+            insert into tipo_boleto (nombre, descripcion, es_promocional, precio_fijo)
+            values (@Name, @Description, @IsPromotional, @FixedPrice) returning tipo_boleto_id
+            """, v, ct);
+
+    public Task UpdateTicketTypeAsync(int ticketTypeId, TicketTypeWrite v, CancellationToken ct) =>
+        ExecuteAsync("""
+            update tipo_boleto set nombre = @Name, descripcion = @Description, es_promocional = @IsPromotional, precio_fijo = @FixedPrice
+            where tipo_boleto_id = @ticketTypeId
+            """, new { ticketTypeId, v.Name, v.Description, v.IsPromotional, v.FixedPrice }, ct);
+
+    public Task<bool> ComplexExistsAsync(int complexId, CancellationToken ct) =>
+        ScalarAsync<bool>("select exists(select 1 from complejo where complejo_id = @complexId)", new { complexId }, ct);
+
+    public async Task<bool> LockComplexAsync(int complexId, CancellationToken ct) =>
+        await LockRowAsync("complejo", "complejo_id", complexId, ct) is not null;
+
+    public async Task<PriceSheetRecord> SheetAsync(int complexId, CancellationToken ct)
+    {
+        var args = new { complexId, area = StandardArea };
+        var version = await ScalarAsync<long>(
+            $"select {SetVersion("precio_boleto_id")} from precio_boleto where complejo_id = @complexId and area_category_code = @area", args, ct);
+        var rows = await QueryAsync<PriceRowDb>("""
+            select tipo_sala as RoomType, formato_id as FormatId, tipo_boleto_id as TicketTypeId, precio as Price,
+                   cargo_servicio_online as OnlineFee
+            from precio_boleto
+            where complejo_id = @complexId and area_category_code = @area
+            order by tipo_sala, formato_id, tipo_boleto_id
+            """, args, ct);
+        return new PriceSheetRecord(version, rows.Select(r => new PriceRow(r.RoomType, r.FormatId, r.TicketTypeId, r.Price, r.OnlineFee)).ToList());
+    }
+
+    /// <summary>La hoja se guarda completa (regla 4): lo que ya se cobró en una venta no cambia.</summary>
+    public async Task ReplaceSheetAsync(int complexId, IReadOnlyList<PriceRow> rows, CancellationToken ct)
+    {
+        await ExecuteAsync("delete from precio_boleto where complejo_id = @complexId and area_category_code = @area",
+            new { complexId, area = StandardArea }, ct);
+        await ExecuteAsync("""
+            insert into precio_boleto (complejo_id, tipo_sala, formato_id, tipo_boleto_id, precio, cargo_servicio_online, area_category_code)
+            select @complexId, * , @area from unnest(@types, @formats, @ticketTypes, @prices, @fees)
+            """,
+            new
+            {
+                complexId,
+                area = StandardArea,
+                types = rows.Select(r => r.RoomType).ToArray(),
+                formats = rows.Select(r => r.FormatId).ToArray(),
+                ticketTypes = rows.Select(r => r.TicketTypeId).ToArray(),
+                prices = rows.Select(r => r.Price).ToArray(),
+                fees = rows.Select(r => r.OnlineFee).ToArray()
+            }, ct);
+    }
+}
