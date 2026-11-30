@@ -33,11 +33,12 @@ builder.Services.AddAuthorization(Policies.Register);
 builder.Services.AddSingleton<IAuthorizationMiddlewareResultHandler, ContractAuthorizationResultHandler>();
 
 // Límite de intentos de acceso por IP, además del bloqueo por cuenta.
+var loginAttempts = builder.Configuration.GetSection(SecurityOptions.Section).Get<SecurityOptions>()?.LoginAttemptsPerMinute ?? 10;
 builder.Services.AddRateLimiter(options =>
 {
     options.AddPolicy(SessionEndpoints.LoginRateLimit, http => RateLimitPartition.GetFixedWindowLimiter(
         http.Connection.RemoteIpAddress?.ToString() ?? "desconocida",
-        _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(1) }));
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = loginAttempts, Window = TimeSpan.FromMinutes(1) }));
     options.OnRejected = async (context, _) =>
         await Problems.WriteAsync(context.HttpContext, StatusCodes.Status429TooManyRequests, "RATE_LIMITED",
             "Demasiados intentos. Espera un minuto.", retryAfterSeconds: 60);

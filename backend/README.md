@@ -40,7 +40,23 @@ Se puede entrar con el correo o con el nombre de usuario. Una cuenta con complej
 ### Pruebas
 
 ```powershell
-dotnet test    # reglas del dominio: planificador, catálogos, dinero, fechas
+dotnet test                                   # todas (necesita Docker encendido)
+dotnet test tests/Cinepolis.Gestion.Tests     # solo las del dominio, sin Docker
+```
+
+- **`Cinepolis.Gestion.Tests`**: reglas puras del dominio (planificador, catálogos, dinero, fechas).
+- **`Cinepolis.Gestion.IntegrationTests`**: el API completo contra un PostgreSQL desechable que Testcontainers levanta en Docker. Carga el esquema real (`Database/schema.sql`) y datos ficticios (`Database/seed.sql`), así que no toca ni necesita la base compartida. Cubren:
+  - sesión, bloqueo de cuentas y CSRF
+  - alcance del gerente
+  - conflictos de versión
+  - funciones: traslapes, idempotencia y asientos generados por disparador
+  - tarifas, dulcería e historial de precios
+  - contenido, empleados y bitácora
+
+Si cambia el esquema de la base, hay que regenerar `schema.sql` y quitarle las líneas `\restrict` y `\unrestrict` que agrega `pg_dump` 18:
+
+```powershell
+pg_dump --schema-only --no-owner --no-privileges -d cinepolis_vision > schema.sql
 ```
 
 ## Arquitectura
@@ -54,7 +70,8 @@ src/
   Cinepolis.Gestion.Infrastructure  PostgreSQL con Dapper, almacén de documentos, contraseñas, reloj
   Cinepolis.Gestion.Api             HTTP: rutas, sesión por cookie, CSRF, permisos, Problem Details
 tests/
-  Cinepolis.Gestion.Tests           Pruebas del dominio (xUnit)
+  Cinepolis.Gestion.Tests             Pruebas del dominio (xUnit)
+  Cinepolis.Gestion.IntegrationTests  API completo contra PostgreSQL en Docker (Testcontainers)
 ```
 
 ### Principios SOLID

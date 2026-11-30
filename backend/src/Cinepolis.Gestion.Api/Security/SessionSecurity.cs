@@ -20,6 +20,8 @@ public sealed class SecurityOptions
     public string? CsrfKey { get; set; }
     /// <summary>Exigir HTTPS para la cookie. En desarrollo detrás del proxy de Vite puede ir en <c>false</c>.</summary>
     public bool SecureCookie { get; set; } = true;
+    /// <summary>Intentos de acceso por minuto desde una misma IP.</summary>
+    public int LoginAttemptsPerMinute { get; set; } = 10;
 }
 
 /// <summary>Cookie de sesión: HttpOnly, SameSite=Strict y limitada a la ruta del API.</summary>
@@ -141,7 +143,8 @@ public sealed class CsrfFilter(CsrfTokens csrf, SessionCookie cookie) : IEndpoin
             if (token is null || !csrf.IsValid(token, http.Request.Headers["X-CSRF-Token"]))
             {
                 await Problems.WriteAsync(http, StatusCodes.Status403Forbidden, "CSRF_INVALID");
-                return null;
+                // La respuesta ya está escrita: un resultado vacío evita que el endpoint escriba otra encima.
+                return Results.Empty;
             }
         }
         return await next(context);
