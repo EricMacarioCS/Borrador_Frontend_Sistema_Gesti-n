@@ -7,12 +7,12 @@ import { Link, useNavigate, useSearchParams } from 'react-router'
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, ArrowRight, Check, X } from 'lucide-react'
 import { toRequest, useScheduleDraft } from './scheduleDraft'
+import { roomAvailability } from './availability'
 import { keys, useMovies } from '@/app/queries'
 import { useServices } from '@/app/services'
 import { useSession } from '@/app/stores/session'
 import type { Room } from '@/domain/models'
-import { STAGE_LABELS } from '@/domain/labels'
-import { endTime, movieStage } from '@/domain/rules'
+import { endTime } from '@/domain/rules'
 import MultiSelect from '@/shared/ui/MultiSelect'
 import StateView from '@/shared/ui/StateView'
 import { confirmAction, toast, toastError } from '@/shared/hooks/feedback'
@@ -21,9 +21,9 @@ import { newIdempotencyKey } from '@/shared/lib/ids'
 import './ScheduleView.css'
 
 const STEPS = [
+  { title: 'Complejos y fechas', question: '¿Dónde y qué días?', help: 'Elige uno o varios complejos y las fechas en que se proyecta.' },
   { title: 'Película e idioma', question: '¿Qué se va a proyectar?', help: 'Puedes marcar varias películas y los dos idiomas.' },
-  { title: 'Complejos y salas', question: '¿Dónde y en qué formato?', help: 'Elige complejos, tipos de sala y proyección. Las salas son opcionales: si no eliges, el sistema asigna una libre.' },
-  { title: 'Fechas y horarios', question: '¿Cuándo se proyecta?', help: 'Los horarios que marques se repiten en todas las fechas elegidas.' },
+  { title: 'Horarios y salas', question: '¿A qué hora y en qué sala?', help: 'Los horarios se repiten en todas las fechas. Cada sala muestra si está libre a esas horas. Las salas son opcionales: si no eliges, el sistema asigna una libre.' },
   { title: 'Revisar y crear', question: 'Revisa antes de crear', help: 'Cada renglón es una función. Desmarca las que no quieras crear.' }
 ]
 const HALF_HOURS = Array.from({ length: 28 }, (_, i) => `${String(10 + Math.floor(i / 2)).padStart(2, '0')}:${i % 2 ? '30' : '00'}`)
@@ -58,13 +58,15 @@ export default function ScheduleView() {
     setParams({}, { replace: true })
   }, [movieParam, patch, reset, setParams])
 
-  /* Paso 1 */
-  const activeMovies = (movies.data ?? []).filter(movie => movieStage(movie, today) !== 'finished')
-  const movieOptions = activeMovies.map(movie => ({ value: movie.id, label: movie.title, hint: `${movie.durationMinutes} min · ${STAGE_LABELS[movieStage(movie, today)]}` }))
-  const chosenMovies = activeMovies.filter(movie => draft.movieIds.includes(movie.id))
+  /* Paso 2 */
+  const categoryName = (code: string) => store.reference?.movieCategories.find(c => c.code === code)?.name ?? code
+  const allMovies = movies.data ?? []
+  const movieOptions = allMovies.map(movie => ({ value: movie.id, label: movie.title, hint: `${movie.durationMinutes} min · ${categoryName(movie.category)}` }))
+  const chosenMovies = allMovies.filter(movie => draft.movieIds.includes(movie.id))
+  const languageName = (code: string) => store.reference?.languages.find(l => l.code === code)?.name ?? code
   const languageOptions = (store.reference?.languages ?? []).map(l => ({ value: l.code, label: l.name }))
 
-  /* Paso 2: salas de los complejos elegidos */
+  /* Paso 1: complejos. Paso 3: sus salas */
   const complexOptions = store.complexes.map(c => ({ value: c.id, label: c.name, hint: c.cityName }))
   const roomQueries = useQueries({
     queries: draft.complexIds.map(complexId => ({
@@ -96,12 +98,12 @@ export default function ScheduleView() {
     if (stale) patch({ roomTypes: types, projections, roomIds: picks })
   })
 
-  /* Paso 3 */
+  /* Paso 1: fechas. Paso 3: horarios */
   const [customDate, setCustomDate] = useState('')
   const [customTime, setCustomTime] = useState('')
   const horizon = Array.from({ length: 21 }, (_, i) => addDays(today, i))
   const dateOptions = sorted([...new Set([...horizon, ...draft.extraDates])]).map(date => ({
-    value: date, label: formatDate(date), hint: chosenMovies.some(m => m.releaseDate && date < m.releaseDate) ? 'Antes del estreno' : date === today ? 'Hoy' : undefined
+    value: date, label: formatDate(date), hint: date === today ? 'Hoy' : undefined
   }))
   const timeOptions = sorted([...new Set([...HALF_HOURS, ...draft.extraTimes])]).map(time => ({ value: time, label: time }))
   const week = Array.from({ length: 7 }, (_, i) => addDays(today, i))
@@ -123,6 +125,29 @@ export default function ScheduleView() {
     setCustomTime('')
   }
 
+  /* Paso 3: funciones que ya ocupan las salas en las fechas elegidas */
+  const sortedDates = sorted(draft.dates)
+  // Desde un día antes: una función nocturna puede ocupar la sala pasada la medianoche.
+  const bookedFrom = sortedDates.length ? addDays(sortedDates[0]!, -1) : ''
+  const bookedTo = sortedDates.at(-1) ?? ''
+  const bookedQueries = useQueries({
+    queries: draft.complexIds.map(complexId => {
+      const query = { from: bookedFrom, to: bookedTo, complexId }
+      return {
+        queryKey: keys.screenings(query),
+        queryFn: ({ signal }: { signal: AbortSignal }) => port.list(query, signal),
+        enabled: draft.step === 3 && !!bookedFrom,
+        staleTime: 30_000
+      }
+    })
+  })
+  const booked = bookedQueries.flatMap(query => query.data ?? [])
+  const bookedLoading = bookedQueries.some(query => query.isPending)
+  const bookedError = bookedQueries.find(query => query.error)?.error ?? null
+  // Con varias películas se calcula con la más larga, para no prometer un hueco que no alcanza.
+  const longest = Math.max(0, ...chosenMovies.map(movie => movie.durationMinutes))
+  const availability = (roomId: string) => roomAvailability(roomId, booked, draft.dates, draft.times, longest, cleaning)
+
   /* Paso 4: vista previa del servidor */
   const request = toRequest(draft)
   const preview = useQuery({
@@ -143,11 +168,14 @@ export default function ScheduleView() {
 
   /* Navegación entre pasos */
   function problemIn(step: number): string | null {
-    if (step === 1) return !draft.movieIds.length ? 'Elige al menos una película.' : !draft.languages.length ? 'Elige al menos un idioma.' : null
-    if (step === 2) return !draft.complexIds.length ? 'Elige al menos un complejo.' : !draft.roomTypes.length ? 'Elige al menos un tipo de sala.' : !draft.projections.length ? 'Elige al menos una proyección.' : null
+    if (step === 1) {
+      if (customDate) return 'Pulsa Agregar para incluir la fecha que escribiste.'
+      return !draft.complexIds.length ? 'Elige al menos un complejo.' : !draft.dates.length ? 'Elige al menos una fecha.' : null
+    }
+    if (step === 2) return !draft.movieIds.length ? 'Elige al menos una película.' : !draft.languages.length ? 'Elige al menos un idioma.' : null
     if (step === 3) {
-      if (customDate || customTime) return 'Pulsa Agregar para incluir la fecha u hora que escribiste.'
-      return !draft.dates.length ? 'Elige al menos una fecha.' : !draft.times.length ? 'Elige al menos un horario.' : null
+      if (customTime) return 'Pulsa Agregar para incluir el horario que escribiste.'
+      return !draft.times.length ? 'Elige al menos un horario.' : !draft.roomTypes.length ? 'Elige al menos un tipo de sala.' : !draft.projections.length ? 'Elige al menos una proyección.' : null
     }
     return null
   }
@@ -174,14 +202,14 @@ export default function ScheduleView() {
   }, [draft.step, stepError])
 
   const summary = [
-    { label: 'Películas', values: chosenMovies.map(m => m.title) },
-    { label: 'Idiomas', values: draft.languages.map(code => store.reference?.languages.find(l => l.code === code)?.name ?? code) },
     { label: 'Complejos', values: draft.complexIds.map(store.complexName) },
+    { label: 'Fechas', values: sortedDates.map(date => formatDate(date, 'short')) },
+    { label: 'Películas', values: chosenMovies.map(m => m.title) },
+    { label: 'Idiomas', values: draft.languages.map(languageName) },
+    { label: 'Horarios', values: sorted(draft.times) },
     { label: 'Tipos de sala', values: draft.roomTypes.map(code => store.reference?.roomTypes.find(t => t.code === code)?.name ?? code) },
     { label: 'Proyección', values: draft.projections.map(code => store.reference?.projections.find(p => p.code === code)?.name ?? code) },
-    { label: 'Salas', values: [draft.roomIds.length ? `${draft.roomIds.length} elegidas` : 'Automáticas'] },
-    { label: 'Fechas', values: sorted(draft.dates).map(date => formatDate(date, 'short')) },
-    { label: 'Horarios', values: sorted(draft.times) }
+    { label: 'Salas', values: [draft.roomIds.length ? `${draft.roomIds.length} elegidas` : 'Automáticas'] }
   ]
   const combos = draft.movieIds.length * draft.languages.length * draft.dates.length * draft.times.length * Math.max(1, draft.complexIds.length) * Math.max(1, draft.roomTypes.length) * Math.max(1, draft.projections.length)
 
@@ -252,6 +280,30 @@ export default function ScheduleView() {
 
           {draft.step === 1 && (
             <div className="form-grid">
+              <MultiSelect value={draft.complexIds} onChange={complexIds => patch({ complexIds })} className="full" label="Complejos *" options={complexOptions} placeholder="Elige uno o varios complejos" />
+              <div className="full presets">
+                <span className="field-label">Agregar rápido:</span>
+                {presets.map(preset => (
+                  <button key={preset.label} type="button" className="btn btn-secondary btn-small" onClick={() => patch({ dates: [...new Set([...draft.dates, ...preset.dates])] })}>{preset.label}</button>
+                ))}
+              </div>
+              <MultiSelect value={draft.dates} onChange={dates => patch({ dates })} className="full" label="Fechas *" options={dateOptions} placeholder="Elige una o varias fechas"
+                footer={<>
+                  <input value={customDate} onChange={e => setCustomDate(e.target.value)} className="input" type="date" min={today} aria-label="Otra fecha" />
+                  <button type="button" className="btn btn-secondary btn-small" onClick={addDate}>Agregar</button>
+                </>} />
+              <div className="chips full">
+                {sortedDates.map(date => (
+                  <span key={date} className="chip">{formatDate(date, 'short')}
+                    <button type="button" aria-label={`Quitar ${formatDate(date)}`} onClick={() => patch({ dates: draft.dates.filter(d => d !== date) })}><X size={13} /></button>
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {draft.step === 2 && (
+            <div className="form-grid">
               <MultiSelect value={draft.movieIds} onChange={movieIds => patch({ movieIds })} className="full" label="Películas *" options={movieOptions} placeholder="Elige una o varias películas" />
               <MultiSelect value={draft.languages} onChange={languages => patch({ languages })} className="full" label="Idiomas *" options={languageOptions} />
               {chosenMovies.length > 0 && (
@@ -260,7 +312,7 @@ export default function ScheduleView() {
                     <li key={movie.id}>
                       <span className="stack">
                         <strong>{movie.title}</strong>
-                        <small>{movie.durationMinutes} min + {cleaning} de limpieza · {movie.rating} · Estreno {movie.releaseDate ? formatDate(movie.releaseDate, 'short') : 'sin fecha'}</small>
+                        <small>{movie.durationMinutes} min + {cleaning} de limpieza · {movie.rating} · {categoryName(movie.category)}</small>
                       </span>
                       <button type="button" className="icon-btn" aria-label={`Quitar ${movie.title}`} onClick={() => patch({ movieIds: draft.movieIds.filter(id => id !== movie.id) })}><X size={16} /></button>
                     </li>
@@ -270,68 +322,14 @@ export default function ScheduleView() {
             </div>
           )}
 
-          {draft.step === 2 && (
-            <div className="form-grid">
-              <MultiSelect value={draft.complexIds} onChange={complexIds => patch({ complexIds })} className="full" label="Complejos *" options={complexOptions} placeholder="Elige uno o varios complejos" />
-              <MultiSelect value={draft.roomTypes} onChange={roomTypes => patch({ roomTypes })} label="Tipos de sala *" options={roomTypeOptions} />
-              <MultiSelect value={draft.projections} onChange={value => patch({ projections: value })} label="Proyección *" options={projectionOptions} />
-              {!hasComplexes ? (
-                <p className="notice full">Al elegir complejos verás cuántas salas admiten cada formato.</p>
-              ) : (
-                <div className="full rooms">
-                  <p className="field-label">Salas (opcional)</p>
-                  <p className="field-hint">Si no marcas ninguna, el servidor asigna la primera sala compatible y libre de cada tipo.</p>
-                  <StateView loading={roomsLoading} skeleton="rows">
-                    {draft.complexIds.map(complexId => (
-                      <section key={complexId} className="room-group" aria-label={`Salas de ${store.complexName(complexId)}`}>
-                        <h3>{store.complexName(complexId)}</h3>
-                        <div className="room-list">
-                          {rooms.filter(r => r.complexId === complexId).map(room => {
-                            const usable = usableRooms.includes(room)
-                            const on = draft.roomIds.includes(room.id)
-                            return (
-                              <label key={room.id} className={`room${usable ? '' : ' off'}${on ? ' on' : ''}`}>
-                                <input type="checkbox" value={room.id} checked={on} disabled={!usable}
-                                  onChange={e => patch({ roomIds: e.target.checked ? [...draft.roomIds, room.id] : draft.roomIds.filter(id => id !== room.id) })} />
-                                <span className="stack"><strong>Sala {room.number}</strong><small>{room.type.name} · {room.projections.map(p => p.name).join(', ')}</small></span>
-                              </label>
-                            )
-                          })}
-                        </div>
-                      </section>
-                    ))}
-                  </StateView>
-                </div>
-              )}
-            </div>
-          )}
-
           {draft.step === 3 && (
             <div className="form-grid">
-              <div className="full presets">
-                <span className="field-label">Agregar rápido:</span>
-                {presets.map(preset => (
-                  <button key={preset.label} type="button" className="btn btn-secondary btn-small" onClick={() => patch({ dates: [...new Set([...draft.dates, ...preset.dates])] })}>{preset.label}</button>
-                ))}
-              </div>
-              <MultiSelect value={draft.dates} onChange={dates => patch({ dates })} label="Fechas *" options={dateOptions} placeholder="Elige una o varias fechas"
-                footer={<>
-                  <input value={customDate} onChange={e => setCustomDate(e.target.value)} className="input" type="date" min={today} aria-label="Otra fecha" />
-                  <button type="button" className="btn btn-secondary btn-small" onClick={addDate}>Agregar</button>
-                </>} />
-              <MultiSelect value={draft.times} onChange={times => patch({ times })} label="Horarios de inicio *" options={timeOptions} placeholder="Elige uno o varios horarios"
+              <MultiSelect value={draft.times} onChange={times => patch({ times })} className="full" label="Horarios de inicio *" options={timeOptions} placeholder="Elige uno o varios horarios"
                 footer={<>
                   <input value={customTime} onChange={e => setCustomTime(e.target.value)} className="input" type="time" aria-label="Otro horario" />
                   <button type="button" className="btn btn-secondary btn-small" onClick={addTime}>Agregar</button>
                 </>} />
-              <div className="chips">
-                {sorted(draft.dates).map(date => (
-                  <span key={date} className="chip">{formatDate(date, 'short')}
-                    <button type="button" aria-label={`Quitar ${formatDate(date)}`} onClick={() => patch({ dates: draft.dates.filter(d => d !== date) })}><X size={13} /></button>
-                  </span>
-                ))}
-              </div>
-              <div className="chips">
+              <div className="chips full">
                 {sorted(draft.times).map(time => (
                   <span key={time} className="chip">{time}
                     <button type="button" aria-label={`Quitar ${time}`} onClick={() => patch({ times: draft.times.filter(t => t !== time) })}><X size={13} /></button>
@@ -346,6 +344,51 @@ export default function ScheduleView() {
                   ))}
                 </div>
               )}
+              <MultiSelect value={draft.roomTypes} onChange={roomTypes => patch({ roomTypes })} label="Tipos de sala *" options={roomTypeOptions} />
+              <MultiSelect value={draft.projections} onChange={value => patch({ projections: value })} label="Proyección *" options={projectionOptions} />
+              <div className="full rooms">
+                <p className="field-label">Salas (opcional)</p>
+                <p className="field-hint">
+                  {draft.times.length
+                    ? `Disponibilidad con ${longest} min de película${chosenMovies.length > 1 ? ' (la más larga)' : ''} + ${cleaning} de limpieza. Si no marcas ninguna, el servidor asigna la primera sala compatible y libre.`
+                    : 'Elige horarios para ver qué salas están libres. Si no marcas ninguna, el servidor asigna la primera sala compatible y libre.'}
+                </p>
+                {bookedError && <p className="notice warning">No se pudo revisar la ocupación de las salas. Al revisar, el servidor la valida de todos modos.</p>}
+                <StateView loading={roomsLoading || (draft.times.length > 0 && bookedLoading)} skeleton="rows">
+                  {draft.complexIds.map(complexId => (
+                    <section key={complexId} className="room-group" aria-label={`Salas de ${store.complexName(complexId)}`}>
+                      <h3>{store.complexName(complexId)}</h3>
+                      <div className="room-list">
+                        {rooms.filter(r => r.complexId === complexId).map(room => {
+                          const usable = usableRooms.includes(room)
+                          const on = draft.roomIds.includes(room.id)
+                          const status = draft.times.length && !bookedError ? availability(room.id) : null
+                          const full = !!status && status.free === 0
+                          const first = status?.clashes[0]
+                          return (
+                            <label key={room.id} className={`room${usable && !full ? '' : ' off'}${on ? ' on' : ''}`}>
+                              <input type="checkbox" value={room.id} checked={on} disabled={!usable || (full && !on)}
+                                onChange={e => patch({ roomIds: e.target.checked ? [...draft.roomIds, room.id] : draft.roomIds.filter(id => id !== room.id) })} />
+                              <span className="stack">
+                                <strong>Sala {room.number}</strong>
+                                <small>{room.type.name} · {room.projections.map(p => p.name).join(', ')}</small>
+                                {status && (
+                                  status.clashes.length === 0
+                                    ? <small className="availability free">Libre en todos los horarios</small>
+                                    : <small className="availability busy" title={status.clashes.map(c => `${formatDate(c.date, 'short')} ${c.time}: ${c.screening.movieTitle} (${c.screening.startTime}–${c.screening.endTime})`).join('\n')}>
+                                        {full ? 'Ocupada en todos los horarios' : `Ocupada en ${status.clashes.length} de ${status.total}`}
+                                        {first && ` · ${formatDate(first.date, 'short')} ${first.time}: ${first.screening.movieTitle}`}
+                                      </small>
+                                )}
+                              </span>
+                            </label>
+                          )
+                        })}
+                      </div>
+                    </section>
+                  ))}
+                </StateView>
+              </div>
             </div>
           )}
 

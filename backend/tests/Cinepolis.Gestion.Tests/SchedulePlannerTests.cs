@@ -9,7 +9,7 @@ public sealed class SchedulePlannerTests
     private static readonly DateOnly Tomorrow = Today.AddDays(1);
     private static readonly SchedulePlanner Planner = new(new FewestProjectionsFirst());
 
-    private static readonly PlanMovie Movie = new(1, "Horizonte", 120, null, null);
+    private static readonly PlanMovie Movie = new(1, "Horizonte", 120);
     private static readonly PlanRoom Room2D = new(10, 1, 1, "traditional", ["2d"]);
     private static readonly PlanRoom Room3D = new(11, 1, 2, "traditional", ["2d", "3d"]);
 
@@ -60,15 +60,6 @@ public sealed class SchedulePlannerTests
     {
         var row = Planner.Plan(Context(times: ["11:00"], date: Today)).Rows.Single();
         Assert.Equal("El horario ya pasó", row.Problem);
-    }
-
-    [Fact]
-    public void Rechaza_fechas_fuera_de_la_exhibicion()
-    {
-        var movie = Movie with { ReleaseDate = Tomorrow.AddDays(5) };
-        Assert.Equal("La fecha es anterior al estreno", Planner.Plan(Context(movie: movie)).Rows.Single().Problem);
-        movie = Movie with { LastDay = Today };
-        Assert.Equal("La fecha es posterior al último día de exhibición", Planner.Plan(Context(movie: movie)).Rows.Single().Problem);
     }
 
     [Fact]

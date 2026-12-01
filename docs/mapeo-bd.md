@@ -22,7 +22,7 @@ Cómo se relaciona cada módulo con las tablas del diagrama ER (`Diagrama ER cin
 | Complejos | `complejo`, `ciudad` | `kind` = `tipo_complejo`; `vista_id`, `slug`, `codigo_postal`, `fecha_apertura`, `imagen_url`. `roomCount` y `seatCount` se calculan. Falta zona horaria por complejo. |
 | Salas | `sala`, `sala_formato_sala`, `formato_sala` | `capacidad_asientos` debe igualar el número de asientos de la plantilla (calcularla o validarla con un disparador). El disparador `trg_check_formato_proyeccion` ya impide asociar formatos que no son de proyección. |
 | Plano de asientos | `asiento_plantilla` | `fila`, `columna`, `tipo_asiento`, `area_category_code`. Los pasillos se representan como columnas sin asiento: no hace falta columna nueva. `tipo_asiento` debería limitarse con `CHECK` a estándar, silla de ruedas, acompañante y preferente. |
-| Películas | `pelicula`, `persona`, `pelicula_persona` | `genero` es texto libre: el sistema envía una lista y el backend la une con comas (o se normaliza en una tabla N:M). `categoria` = "Garantía Cinépolis" o "Normal". Las fechas de cartelera **no existen** (ver faltantes). |
+| Películas | `pelicula`, `persona`, `pelicula_persona` | `genero` es texto libre: el sistema envía una lista y el backend la une con comas (o se normaliza en una tabla N:M). `categoria` se muestra y se guarda con sus 8 valores (Cartelera, En Cartelera, Estreno, Preventa, Garantia Cinepolis, Evento, Contenido Alternativo, Festival). Las fechas de cartelera **no existen**, así que el panel no las maneja. |
 | Funciones | `funcion` (+ `asiento` vía `trg_generar_asientos`) | `es_preventa` y `activa` existen. La restricción `uq_funcion_logica (sala, fecha, hora_inicio)` no evita traslapes: el servidor debe revisarlos (o usar una restricción de exclusión con rango de tiempo). El lote no tiene tabla: es una operación del API. |
 | Función con boletos vendidos | `detalle_venta_boleto` → `asiento.funcion_id` | Solo se necesita saber si existe al menos un boleto (`hasTicketsSold`); la gestión no muestra cantidades ni importes. |
 | Productos de la cadena | `producto_dulceria`, `categoria_dulceria`, `modificador_regla`, `modificador_opcion` | `estructura` = simple, compound o combo. Los combos se modelan con reglas de elección; no hay tabla de componentes. |
@@ -37,6 +37,8 @@ Cómo se relaciona cada módulo con las tablas del diagrama ER (`Diagrama ER cin
 **No se administran aquí:** `cuenta_club` y `detalle_puntos` (socios), `garantia_reclamo` (reclamaciones), `sesion`, `corte_caja` y `punto_venta` (taquilla), `carrito` y `detalle_carrito` (sitio web), `folio` (vales de beneficio externo), `otp_verificacion` (acceso del sitio web). Tampoco ventas, pedidos, ingresos ni reportes (`venta` y sus detalles): por decisión del equipo, la gestión no los muestra.
 
 ## 3. Lo que falta para funciones del sistema
+
+El panel **solo usa lo que existe en la base**. Las propuestas 3, 5, 6, 7, 8 (reglas de compra) y 9 no están en el panel: se agregarían si el equipo crea esas columnas o tablas.
 
 | # | Falta | Afecta | Propuesta |
 | --- | --- | --- | --- |

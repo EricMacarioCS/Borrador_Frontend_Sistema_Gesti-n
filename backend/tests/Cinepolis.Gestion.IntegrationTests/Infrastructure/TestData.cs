@@ -25,13 +25,10 @@ public static class TestData
         genres = new[] { "DRAMA" },
         durationMinutes,
         synopsis = "Sinopsis de prueba.",
-        category = "Normal",
+        category = "cartelera",
         isSpecialEvent = false,
         media = new { },
-        cast = new[] { new { name = "Persona de Prueba", role = "director" } },
-        releaseDate = Date(0),
-        presaleFrom = (string?)null,
-        lastDay = Date(60)
+        cast = new[] { new { name = "Persona de Prueba", role = "director" } }
     };
 
     public static async Task<ApiResponse> CreateMovieAsync(ApiClient admin, string? title = null) =>

@@ -11,7 +11,7 @@ import type { ScheduleRequest } from '@/domain/models'
 import { endTime } from '@/domain/rules'
 
 export interface PlanRoom { id: string; complexId: string; number: number; type: string; projections: string[] }
-export interface PlanMovie { id: string; title: string; durationMinutes: number; releaseDate: string | null; lastDay: string | null }
+export interface PlanMovie { id: string; title: string; durationMinutes: number }
 export interface PlanScreening { movieId: string; roomId: string; date: string; startTime: string; projection: string; language: string; durationMinutes: number; title: string }
 
 export interface PlannedRow {
@@ -94,9 +94,7 @@ export function planScreenings(input: PlanInput): { rows: PlannedRow[]; tooMany:
     if (input.excluded?.has(c.key)) continue
 
     const label = `${names.roomType(c.roomType)} ${names.projection(c.projection)}`
-    if (c.movie.releaseDate && c.date < c.movie.releaseDate) row.problem = 'La fecha es anterior al estreno'
-    else if (c.movie.lastDay && c.date > c.movie.lastDay) row.problem = 'La fecha es posterior al último día de exhibición'
-    else if (c.date < now.date || (c.date === now.date && c.time <= now.time)) row.problem = 'El horario ya pasó'
+    if (c.date < now.date || (c.date === now.date && c.time <= now.time)) row.problem = 'El horario ya pasó'
     else if (scheduled.has([c.movie.id, c.complexId, c.date, c.time, c.roomType, c.projection, c.language].join('|'))) row.problem = 'Esta función ya está programada'
     else if (!c.matching.length) row.problem = `El complejo no tiene salas ${label}`
     if (row.problem) continue

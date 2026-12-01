@@ -64,7 +64,17 @@ public sealed class ScopeTests(ApiFixture api)
         using var manager = await api.SignedInAsync(ApiFixture.Manager);
 
         (await manager.PostAsync("movies", TestData.Movie(TestData.Unique("Película")))).ExpectProblem(HttpStatusCode.Forbidden, "FORBIDDEN");
-        (await manager.PutAsync("content/faq", new { version = 0, items = Array.Empty<object>() })).ExpectProblem(HttpStatusCode.Forbidden, "FORBIDDEN");
+        (await manager.PostAsync("banners", new
+        {
+            title = TestData.Unique("Banner"),
+            imageUrl = "https://example.test/banner.jpg",
+            targetUrl = "/cartelera",
+            startsOn = TestData.Date(0),
+            endsOn = (string?)null,
+            active = true,
+            appliesToAll = true,
+            complexIds = Array.Empty<string>()
+        })).ExpectProblem(HttpStatusCode.Forbidden, "FORBIDDEN");
     }
 
     [Fact]

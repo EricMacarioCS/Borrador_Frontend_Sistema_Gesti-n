@@ -5,9 +5,6 @@ import { ArrowUpRight, Building2, CalendarPlus, Clapperboard, Clock, Sparkles } 
 import { keys, useActivity, useMovies, useScreenings } from '@/app/queries'
 import { useServices } from '@/app/services'
 import { useSession } from '@/app/stores/session'
-import { STAGE_LABELS } from '@/domain/labels'
-import type { Movie } from '@/domain/models'
-import { movieStage } from '@/domain/rules'
 import StateView from '@/shared/ui/StateView'
 import { addDays, formatDate, formatDateTime } from '@/shared/lib/datetime'
 import './DashboardView.css'
@@ -38,18 +35,15 @@ export default function DashboardView() {
   const nextUp = pending.slice().sort((a, b) => a.startTime.localeCompare(b.startTime)).slice(0, 8)
 
   /* Cartelera */
-  const stageOf = (movie: Movie) => movieStage(movie, today)
-  const showing = (movies.data ?? []).filter(m => ['premiere', 'now-showing'].includes(stageOf(m)))
-  const releases = (movies.data ?? [])
-    .filter(m => (m.releaseDate && m.releaseDate >= today && m.releaseDate <= weekEnd) || stageOf(m) === 'presale')
-    .sort((a, b) => (a.releaseDate ?? '').localeCompare(b.releaseDate ?? ''))
-
-  /* Atención */
+  // Sale de la base: funciones activas de la semana y la categoría de cada película (pelicula.categoria).
+  const categoryName = (code: string) => store.reference?.movieCategories.find(c => c.code === code)?.name ?? code
   const scheduledMovieIds = new Set((week.data ?? []).filter(s => s.active).map(s => s.movieId))
-  const withoutScreenings = showing.filter(m => !scheduledMovieIds.has(m.id))
-  const endingSoon = showing
-    .filter(m => m.lastDay && m.lastDay >= today && m.lastDay <= weekEnd)
-    .sort((a, b) => a.lastDay!.localeCompare(b.lastDay!))
+  const showing = (movies.data ?? []).filter(m => scheduledMovieIds.has(m.id))
+  const releases = (movies.data ?? []).filter(m => m.category === 'estreno' || m.category === 'preventa')
+    .sort((a, b) => a.title.localeCompare(b.title, 'es'))
+
+  /* Atención: estrenos y preventas sin funciones en los próximos 7 días */
+  const withoutScreenings = releases.filter(m => !scheduledMovieIds.has(m.id))
 
   /* Dulcería: productos marcados como no disponibles en los complejos que se ven */
   const showProducts = store.can('products.manage')
@@ -65,7 +59,7 @@ export default function DashboardView() {
     .map(entry => ({ key: `${entry.complexId}-${entry.product.id}`, name: entry.product.name, complex: store.complexName(entry.complexId) }))
   const catalogsLoading = catalogs.some(query => query.isPending)
 
-  const attentionCount = withoutScreenings.length + endingSoon.length
+  const attentionCount = withoutScreenings.length
   const canSchedule = store.can('screenings.manage')
 
   return (
@@ -96,14 +90,14 @@ export default function DashboardView() {
           <span className="foot">{count(pending.length)} por empezar · {scopeLabel}</span>
         </article>
         <article className="panel metric">
-          <div className="metric-top"><span>Películas en cartelera</span><span className="metric-icon"><Clapperboard size={17} /></span></div>
-          <strong>{movies.isPending ? '—' : count(showing.length)}</strong>
-          <span className="foot">{showing.filter(m => stageOf(m) === 'premiere').length} en periodo de estreno</span>
+          <div className="metric-top"><span>Películas con funciones</span><span className="metric-icon"><Clapperboard size={17} /></span></div>
+          <strong>{movies.isPending || week.isPending ? '—' : count(showing.length)}</strong>
+          <span className="foot">En los próximos 7 días · {scopeLabel}</span>
         </article>
         <article className="panel metric">
           <div className="metric-top"><span>Estrenos y preventas</span><span className="metric-icon"><Sparkles size={17} /></span></div>
           <strong>{movies.isPending ? '—' : count(releases.length)}</strong>
-          <span className="foot">Estrenan esta semana o ya están en preventa</span>
+          <span className="foot">Películas con categoría Estreno o Preventa</span>
         </article>
         <article className="panel metric">
           <div className="metric-top"><span>Complejos</span><span className="metric-icon"><Building2 size={17} /></span></div>
@@ -140,14 +134,14 @@ export default function DashboardView() {
         </article>
 
         <article className="panel">
-          <div className="panel-head"><div><h2>Estrenos y preventas</h2><p>Estrenos de los próximos 7 días y preventas abiertas</p></div></div>
+          <div className="panel-head"><div><h2>Estrenos y preventas</h2><p>Según la categoría de cada película</p></div></div>
           <StateView loading={movies.isPending} error={movies.error} empty={!releases.length} skeleton="rows"
-            emptyTitle="Sin estrenos esta semana" onRetry={() => void movies.refetch()}>
+            emptyTitle="Sin estrenos ni preventas" onRetry={() => void movies.refetch()}>
             <ul className="list" role="list">
               {releases.map(m => (
                 <li key={m.id}>
-                  <span className="stack"><strong>{m.title}</strong><small>Estreno {m.releaseDate ? formatDate(m.releaseDate, 'short') : 'sin fecha'}</small></span>
-                  <span className={`pill ${stageOf(m) === 'presale' ? 'info' : 'muted'}`}>{STAGE_LABELS[stageOf(m)]}</span>
+                  <span className="stack"><strong>{m.title}</strong><small>{m.upcomingScreenings} {m.upcomingScreenings === 1 ? 'función programada' : 'funciones programadas'}</small></span>
+                  <span className={`pill ${m.category === 'preventa' ? 'info' : 'muted'}`}>{categoryName(m.category)}</span>
                 </li>
               ))}
             </ul>
@@ -162,19 +156,13 @@ export default function DashboardView() {
             {attentionCount > 0 && <span className="pill warning">{attentionCount}</span>}
           </div>
           <StateView loading={movies.isPending || week.isPending} error={movies.error ?? week.error} empty={!attentionCount} skeleton="rows"
-            emptyTitle="Todo en orden" emptyText="Las películas en cartelera tienen funciones y ninguna termina esta semana."
+            emptyTitle="Todo en orden" emptyText="Los estrenos y las preventas tienen funciones esta semana."
             onRetry={() => { void movies.refetch(); void week.refetch() }}>
             <ul className="list" role="list">
               {withoutScreenings.map(m => (
                 <li key={`sin-${m.id}`}>
-                  <span className="stack"><strong>{m.title}</strong><small>En cartelera sin funciones programadas</small></span>
+                  <span className="stack"><strong>{m.title}</strong><small>{categoryName(m.category)} sin funciones en los próximos 7 días</small></span>
                   {canSchedule && <Link to="/funciones/programar" className="action">Programar</Link>}
-                </li>
-              ))}
-              {endingSoon.map(m => (
-                <li key={`fin-${m.id}`}>
-                  <span className="stack"><strong>{m.title}</strong><small>Último día: {formatDate(m.lastDay!, 'short')}</small></span>
-                  <span className="pill muted">Termina pronto</span>
                 </li>
               ))}
             </ul>

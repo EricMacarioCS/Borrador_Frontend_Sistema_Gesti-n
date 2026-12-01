@@ -23,9 +23,6 @@ public static class DependencyInjection
         services.AddSingleton<SchedulePlanner>();
 
         services.AddScoped<ProjectionCatalog>();
-        services.AddScoped<MovieDatesStore>();
-        services.AddScoped<ProductFlagsStore>();
-        services.AddScoped<PromotionRulesStore>();
 
         services.AddScoped<AuthService>();
         services.AddScoped<ReferenceService>();

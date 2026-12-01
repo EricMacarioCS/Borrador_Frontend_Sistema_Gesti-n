@@ -40,6 +40,7 @@ export const ReferenceDto = z.object({
   roomTypes: z.array(LabeledDto),
   projections: z.array(LabeledDto),
   languages: z.array(LabeledDto),
+  movieCategories: z.array(LabeledDto), promotionKinds: z.array(LabeledDto),
   ratings: z.array(z.object({ code: z.string(), description: z.string() })),
   genres: z.array(z.string()),
   limits: z.object({ maxScreeningsPerBatch: z.number().int().positive(), cleaningMinutes: z.number().int().min(0) })
@@ -67,7 +68,6 @@ export const MovieDto = z.object({
   media: z.object({ posterUrl: z.string().nullable(), bannerUrl: z.string().nullable(), trailerUrl: z.string().nullable() }),
   vistaId: z.string().nullable(),
   cast: z.array(z.object({ name: z.string(), role: z.string() })),
-  releaseDate: BusinessDate.nullable(), presaleFrom: BusinessDate.nullable(), lastDay: BusinessDate.nullable(),
   upcomingScreenings: z.number().int().min(0)
 })
 
@@ -95,10 +95,8 @@ export const SchedulePlanDto = z.object({
 export const ProductDto = z.object({
   id: z.string(), version: Version, apiId: z.string().nullable(), name: z.string(), description: z.string(),
   imageUrl: z.string().nullable(), category: z.object({ id: z.string(), name: z.string() }), structure: z.string(),
-  requiresTicketCode: z.boolean(),
   rules: z.array(z.object({
     id: z.string(), title: z.string(), kind: z.string(), min: z.number().int().min(0), max: z.number().int().min(1),
-    allowSplit: z.boolean(),
     options: z.array(z.object({ id: z.string(), apiId: z.string().nullable(), name: z.string(), extra: MoneyDto, isDefault: z.boolean() }))
   })),
   complexCount: z.number().int().min(0)
@@ -128,13 +126,10 @@ export const PriceSheetDto = z.object({
 })
 
 export const PromotionDto = z.object({
-  id: z.string(), version: Version, name: z.string(), kind: z.string(), description: z.string(), restrictions: z.string(),
+  id: z.string(), version: Version, name: z.string(), kind: z.enum(['descuento', '2x1', 'combo', 'beneficio-nivel', 'precio-especial']),
+  description: z.string(), restrictions: z.string(),
   validFrom: BusinessDate, validTo: BusinessDate.nullable(), appliesToAll: z.boolean(), complexIds: z.array(z.string()),
   clubLevelId: z.string().nullable(),
-  rules: z.object({
-    weekdays: z.array(z.number().int().min(0).max(6)), roomTypes: z.array(z.string()), projections: z.array(z.string()),
-    percent: z.number().min(0).max(100).nullable()
-  })
 })
 
 export const ClubLevelDto = z.object({
@@ -147,13 +142,6 @@ export const ClubLevelDto = z.object({
 export const BannerDto = z.object({
   id: z.string(), version: Version, title: z.string(), imageUrl: z.string(), targetUrl: z.string(),
   startsOn: BusinessDate, endsOn: BusinessDate.nullable(), active: z.boolean(), appliesToAll: z.boolean(), complexIds: z.array(z.string())
-})
-export const HomeDto = z.object({ version: Version, featuredMovieIds: z.array(z.string()) })
-export const FaqDto = z.object({ version: Version, items: z.array(z.object({ question: z.string(), answer: z.string() })) })
-export const PageDto = z.object({ slug: z.string(), version: Version, title: z.string(), body: z.string() })
-export const PurchaseRulesDto = z.object({
-  version: Version, maxSeatsPerPurchase: z.number().int().positive(), holdMinutes: z.number().int().positive(),
-  cancelMinutesBefore: z.number().int().min(0), scheduleDays: z.number().int().positive()
 })
 
 /* Empleados y bitácora */
@@ -187,10 +175,6 @@ export type PriceSheetJson = z.input<typeof PriceSheetDto>
 export type PromotionJson = z.input<typeof PromotionDto>
 export type ClubLevelJson = z.input<typeof ClubLevelDto>
 export type BannerJson = z.input<typeof BannerDto>
-export type HomeJson = z.input<typeof HomeDto>
-export type FaqJson = z.input<typeof FaqDto>
-export type PageJson = z.input<typeof PageDto>
-export type PurchaseRulesJson = z.input<typeof PurchaseRulesDto>
 export type RoleJson = z.input<typeof RoleDto>
 export type EmployeeJson = z.input<typeof EmployeeDto>
 export type ActivityJson = z.input<typeof ActivityDto>

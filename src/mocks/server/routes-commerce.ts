@@ -1,5 +1,5 @@
 /** Tarifas, dulcería, promociones y Club. */
-import { PROJECTIONS, ROOM_TYPES } from '../fixtures'
+import { PROJECTIONS, PROMOTION_KINDS, ROOM_TYPES } from '../fixtures'
 import type { CatalogRec, ProductRec, PromotionRec, RuleRec } from '../store'
 import {
   body, cents, checkVersion, fail, integer, invalid, isoDate, list, logActivity, money, nextId, noContent, nullableText, ok,
@@ -119,13 +119,13 @@ function readProduct(ctx: Context, current: ProductRec | null): Omit<ProductRec,
     if (min > options.length) invalid(`${title}: pide más opciones de las que existen.`, 'rules')
     const kind = ['size', 'flavor', 'extra', 'choice'].includes(String(r.kind)) ? String(r.kind) : 'choice'
     const id = typeof r.id === 'string' && !r.id.startsWith('tmp-') ? r.id : nextId(ctx.state, 'rule')
-    return { id, title, kind, min, max: Math.min(max, options.length), allowSplit: r.allowSplit === true && max > 1, options }
+    return { id, title, kind, min, max: Math.min(max, options.length), options }
   })
   if (structure === 'simple' && rules.length) invalid('Un producto simple no tiene opciones. Cámbialo a configurable o combo.', 'structure')
   if (structure !== 'simple' && !rules.length) invalid('Agrega al menos una regla de personalización.', 'rules')
   return {
     apiId: nullableText(input, 'apiId', 'El ID de Vista'), name, description: text(input, 'description', 'la descripción', { optional: true, max: 400 }),
-    imageUrl: nullableText(input, 'imageUrl', 'La imagen'), categoryId, structure, requiresTicketCode: input.requiresTicketCode !== false, rules
+    imageUrl: nullableText(input, 'imageUrl', 'La imagen'), categoryId, structure, rules
   }
 }
 
@@ -242,25 +242,18 @@ route('GET', '/promotions', 'any', ctx => ok({ items: ctx.state.promotions }))
 function readPromotion(ctx: Context): Omit<PromotionRec, 'id' | 'version'> {
   const input = body(ctx)
   const kind = String(input.kind)
-  if (!['2x1', 'percent', 'double-points', 'informative'].includes(kind)) invalid('Tipo de promoción desconocido.', 'kind')
+  if (!PROMOTION_KINDS.some(k => k.code === kind)) invalid('Tipo de promoción desconocido.', 'kind')
   const validFrom = isoDate(input, 'validFrom', 'Inicio de vigencia')!
   const validTo = isoDate(input, 'validTo', 'Fin de vigencia', true)
   if (validTo && validTo < validFrom) invalid('La vigencia termina antes de empezar.', 'validTo')
   const appliesToAll = input.appliesToAll === true
   const complexIds = appliesToAll ? [] : strings(input, 'complexIds')
   if (!appliesToAll && !complexIds.length) invalid('Elige los complejos o márcala para toda la cadena.', 'complexIds')
-  const rules = (input.rules ?? {}) as Record<string, unknown>
-  const percent = rules.percent === null || rules.percent === undefined ? null : Number(rules.percent)
-  if (kind === 'percent' && (percent === null || !(percent > 0 && percent <= 100))) invalid('El porcentaje va de 1 a 100.', 'rules')
   const clubLevelId = typeof input.clubLevelId === 'string' && input.clubLevelId ? input.clubLevelId : null
   if (clubLevelId && !ctx.state.clubLevels.some(level => level.id === clubLevelId)) invalid('Nivel del Club desconocido.', 'clubLevelId')
   return {
     name: text(input, 'name', 'el nombre', { max: 120 }), kind, description: text(input, 'description', 'la descripción', { max: 500 }),
-    restrictions: text(input, 'restrictions', 'las restricciones', { max: 1000 }), validFrom, validTo, appliesToAll, complexIds, clubLevelId,
-    rules: {
-      weekdays: list(rules, 'weekdays').map(day => typeof day === 'number' && Number.isInteger(day) && day >= 0 && day <= 6 ? day : invalid('Día de la semana inválido.', 'rules')),
-      roomTypes: strings(rules, 'roomTypes'), projections: strings(rules, 'projections'), percent: kind === 'percent' ? percent : null
-    }
+    restrictions: text(input, 'restrictions', 'las restricciones', { max: 1000 }), validFrom, validTo, appliesToAll, complexIds, clubLevelId
   }
 }
 

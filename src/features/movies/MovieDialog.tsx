@@ -5,7 +5,7 @@ import { keys } from '@/app/queries'
 import { useServices } from '@/app/services'
 import { useSession } from '@/app/stores/session'
 import type { Movie, MovieInput } from '@/domain/models'
-import { movieDatesProblem, slugify } from '@/domain/rules'
+import { slugify } from '@/domain/rules'
 import BaseDialog from '@/shared/ui/BaseDialog'
 import MultiSelect from '@/shared/ui/MultiSelect'
 import { numberValue, useDraft } from '@/shared/hooks/draft'
@@ -22,8 +22,8 @@ export default function MovieDialog({ open, movie, onClose }: Props) {
   const id = useId()
 
   const blank = (): MovieInput => ({
-    title: '', slug: '', rating: 'B', genres: [], durationMinutes: 120, synopsis: '', category: 'Normal', isSpecialEvent: false,
-    posterUrl: null, bannerUrl: null, trailerUrl: null, vistaId: null, cast: [], releaseDate: store.today(), presaleFrom: null, lastDay: null
+    title: '', slug: '', rating: 'B', genres: [], durationMinutes: 120, synopsis: '', category: 'cartelera', isSpecialEvent: false,
+    posterUrl: null, bannerUrl: null, trailerUrl: null, vistaId: null, cast: []
   })
   const { draft, update, dirty, touched, setTouched } = useDraft<MovieInput>(open, () => {
     const { id: _i, version: _v, upcomingScreenings: _u, ...rest } = movie ?? { id: '', version: 0, upcomingScreenings: 0, ...blank() }
@@ -36,7 +36,7 @@ export default function MovieDialog({ open, movie, onClose }: Props) {
     genres: draft.genres.length ? null : 'Elige al menos un género.',
     duration: Number.isInteger(draft.durationMinutes) && draft.durationMinutes > 0 && draft.durationMinutes <= 600 ? null : 'De 1 a 600 minutos.',
     synopsis: draft.synopsis.trim() ? null : 'Escribe la sinopsis.',
-    dates: movieDatesProblem(draft)
+    category: draft.category ? null : 'Elige la categoría.'
   }
   const valid = Object.values(errors).every(error => !error)
   const scheduled = movie?.upcomingScreenings ?? 0
@@ -47,8 +47,7 @@ export default function MovieDialog({ open, movie, onClose }: Props) {
       const input: MovieInput = {
         ...draft, title: draft.title.trim(), slug: slugify(draft.slug || draft.title),
         posterUrl: draft.posterUrl?.trim() || null, bannerUrl: draft.bannerUrl?.trim() || null,
-        trailerUrl: draft.trailerUrl?.trim() || null, vistaId: draft.vistaId?.trim() || null,
-        releaseDate: draft.releaseDate || null, presaleFrom: draft.presaleFrom || null, lastDay: draft.lastDay || null
+        trailerUrl: draft.trailerUrl?.trim() || null, vistaId: draft.vistaId?.trim() || null
       }
       return movie ? movies.update(movie.id, { ...input, version: movie.version }) : movies.create(input)
     },
@@ -108,11 +107,10 @@ export default function MovieDialog({ open, movie, onClose }: Props) {
         </div>
         <div className="field">
           <label htmlFor={`${id}-category`}>Categoría</label>
-          <select id={`${id}-category`} value={draft.category} onChange={e => update({ category: e.target.value })} className="select">
-            <option>Normal</option>
-            <option>Garantía Cinépolis</option>
+          <select id={`${id}-category`} value={draft.category} onChange={e => update({ category: e.target.value })} className="select" aria-invalid={invalid('category')}>
+            {store.reference?.movieCategories.map(c => <option key={c.code} value={c.code}>{c.name}</option>)}
           </select>
-          <p className="field-hint">Garantía Cinépolis habilita la reclamación de satisfacción.</p>
+          <p className="field-error">{show('category')}</p>
         </div>
         <label className="check full"><input checked={draft.isSpecialEvent} onChange={e => update({ isSpecialEvent: e.target.checked })} type="checkbox" /> Evento especial (concierto, ópera, deporte o anime)</label>
         <div className="field full">
@@ -120,22 +118,6 @@ export default function MovieDialog({ open, movie, onClose }: Props) {
           <textarea id={`${id}-synopsis`} value={draft.synopsis} onChange={e => update({ synopsis: e.target.value })} className="textarea" maxLength={2000} aria-invalid={invalid('synopsis')} />
           <p className="field-error">{show('synopsis')}</p>
         </div>
-
-        <h3 className="form-section">Fechas de cartelera</h3>
-        <div className="field">
-          <label htmlFor={`${id}-release`}>Estreno</label>
-          <input id={`${id}-release`} value={draft.releaseDate ?? ''} onChange={e => update({ releaseDate: e.target.value })} className="input" type="date" />
-        </div>
-        <div className="field">
-          <label htmlFor={`${id}-presale`}>Inicio de preventa (opcional)</label>
-          <input id={`${id}-presale`} value={draft.presaleFrom ?? ''} onChange={e => update({ presaleFrom: e.target.value })} className="input" type="date" />
-        </div>
-        <div className="field">
-          <label htmlFor={`${id}-last`}>Último día (opcional)</label>
-          <input id={`${id}-last`} value={draft.lastDay ?? ''} onChange={e => update({ lastDay: e.target.value })} className="input" type="date" />
-        </div>
-        <p className="field-error full">{show('dates')}</p>
-        <p className="notice full small">Estas fechas calculan Próximamente, Preventa y Estreno. Requieren columnas nuevas en la tabla <code>pelicula</code>.</p>
 
         <h3 className="form-section">Reparto</h3>
         <div className="full chips">

@@ -18,8 +18,8 @@ public static class Codes
     public static readonly CodeMap Languages = new("Idioma",
     [
         new("es", "Español", "Español"),
-        new("sub", "Subtitulada", "Subtitulada"),
-        new("dub", "Doblada", "Doblada")
+        // La base también acepta "Doblada" (funcion_idioma_check), pero el equipo solo maneja estos dos.
+        new("sub", "Subtitulada", "Subtitulada")
     ]);
 
     public static readonly CodeMap ComplexKinds = new("Tipo de complejo",
@@ -73,20 +73,25 @@ public static class Codes
 
     public static readonly CodeMap PromotionKinds = new("Tipo de promoción",
     [
+        // Los mismos valores que acepta promocion_tipo_promocion_check.
+        new("descuento", "descuento", "Descuento"),
         new("2x1", "2x1", "2×1"),
-        new("percent", "descuento", "Porcentaje"),
-        new("double-points", "beneficio_nivel", "Puntos dobles"),
-        new("informative", "precio_especial", "Informativa", "combo")
+        new("combo", "combo", "Combo"),
+        new("beneficio-nivel", "beneficio_nivel", "Beneficio de nivel"),
+        new("precio-especial", "precio_especial", "Precio especial")
     ]);
 
-    /// <summary>
-    /// Categorías de película. El frontend ofrece "Normal" y "Garantía Cinépolis"; la BD tiene más valores,
-    /// que se muestran como "Normal" y se conservan al guardar.
-    /// </summary>
+    /// <summary>Categorías de película: los mismos valores que acepta <c>pelicula_categoria_check</c>.</summary>
     public static readonly CodeMap MovieCategories = new("Categoría",
     [
-        new("Garantía Cinépolis", "Garantia Cinepolis", "Garantía Cinépolis"),
-        new("Normal", "Cartelera", "Normal", "Estreno", "Preventa", "En Cartelera", "Evento", "Contenido Alternativo", "Festival")
+        new("cartelera", "Cartelera", "Cartelera"),
+        new("en-cartelera", "En Cartelera", "En cartelera"),
+        new("estreno", "Estreno", "Estreno"),
+        new("preventa", "Preventa", "Preventa"),
+        new("garantia-cinepolis", "Garantia Cinepolis", "Garantía Cinépolis"),
+        new("evento", "Evento", "Evento"),
+        new("contenido-alternativo", "Contenido Alternativo", "Contenido alternativo"),
+        new("festival", "Festival", "Festival")
     ]);
 
     public static readonly IReadOnlyList<(string Code, string Description)> Ratings =

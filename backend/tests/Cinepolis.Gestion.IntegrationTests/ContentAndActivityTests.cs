@@ -7,23 +7,34 @@ namespace Cinepolis.Gestion.IntegrationTests;
 public sealed class ContentAndActivityTests(ApiFixture api)
 {
     [Fact]
-    public async Task Las_preguntas_frecuentes_conservan_acentos_y_detectan_ediciones_simultaneas()
+    public async Task Los_banners_se_guardan_en_banner_promo_y_detectan_ediciones_simultaneas()
     {
         using var admin = await api.SignedInAsync(ApiFixture.Admin);
-        var current = (await admin.GetAsync("content/faq")).Expect(HttpStatusCode.OK);
-        const string question = "¿Puedo cambiar mi función después de comprar?";
-        const string answer = "Sí, hasta 30 minutos antes. Aplica en taquilla y en línea: ñ, ü, é.";
+        const string title = "Preventa: ñ, ü, é";
+        object Banner(long? version, string name) => new
+        {
+            version, title = name, imageUrl = "https://example.test/banner.jpg", targetUrl = "/cartelera", startsOn = TestData.Date(0),
+            endsOn = (string?)null, active = true, appliesToAll = false, complexIds = new[] { "1" }
+        };
 
-        var saved = (await admin.PutAsync("content/faq", new { version = current.Version, items = new[] { new { question, answer } } }))
-            .Expect(HttpStatusCode.OK);
+        var created = (await admin.PostAsync("banners", Banner(null, title))).Expect(HttpStatusCode.Created);
+        var id = int.Parse(created.Text("id"));
+        Assert.Equal(title, await api.ScalarAsync<string>("select titulo from banner_promo where banner_id = @id", new { id }));
+        Assert.Equal(1, await api.ScalarAsync<int>("select complejo_id from banner_promo_complejo where banner_id = @id", new { id }));
 
-        var read = (await admin.GetAsync("content/faq")).Expect(HttpStatusCode.OK).Items;
-        Assert.Equal(question, read[0].GetProperty("question").GetString());
-        Assert.Equal(answer, read[0].GetProperty("answer").GetString());
-        Assert.NotEqual(current.Version, saved.Version);
+        (await admin.PutAsync($"banners/{id}", Banner(created.Version, title + " 2"))).Expect(HttpStatusCode.OK);
+        (await admin.PutAsync($"banners/{id}", Banner(created.Version, title + " 3"))).ExpectProblem(HttpStatusCode.Conflict, "VERSION_CONFLICT");
+    }
 
-        (await admin.PutAsync("content/faq", new { version = current.Version, items = Array.Empty<object>() }))
-            .ExpectProblem(HttpStatusCode.Conflict, "VERSION_CONFLICT");
+    [Theory]
+    [InlineData("content/home")]
+    [InlineData("content/faq")]
+    [InlineData("content/pages")]
+    [InlineData("settings/purchase-rules")]
+    public async Task Lo_que_no_existe_en_la_base_ya_no_tiene_ruta(string path)
+    {
+        using var admin = await api.SignedInAsync(ApiFixture.Admin);
+        Assert.Equal(HttpStatusCode.NotFound, (await admin.GetAsync(path)).Status);
     }
 
     [Fact]

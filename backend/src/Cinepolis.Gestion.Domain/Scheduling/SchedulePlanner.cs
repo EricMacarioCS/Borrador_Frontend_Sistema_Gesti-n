@@ -1,7 +1,7 @@
 namespace Cinepolis.Gestion.Domain.Scheduling;
 
 public sealed record PlanRoom(int Id, int ComplexId, int Number, string Type, IReadOnlyList<string> Projections);
-public sealed record PlanMovie(int Id, string Title, int DurationMinutes, DateOnly? ReleaseDate, DateOnly? LastDay);
+public sealed record PlanMovie(int Id, string Title, int DurationMinutes);
 public sealed record PlanScreening(int MovieId, int RoomId, DateOnly Date, TimeOnly StartTime, string Projection, string Language, int DurationMinutes, string Title);
 
 /// <summary>Solicitud de programación por lote. Los tipos de sala, proyecciones e idiomas van en códigos del contrato.</summary>
@@ -167,8 +167,6 @@ public sealed class SchedulePlanner(IRoomSelectionStrategy strategy)
 
     private static string? BasicProblem(Candidate c, PlanContext context, HashSet<string> scheduled, string label)
     {
-        if (c.Movie.ReleaseDate is { } release && c.Date < release) return "La fecha es anterior al estreno";
-        if (c.Movie.LastDay is { } last && c.Date > last) return "La fecha es posterior al último día de exhibición";
         if (c.Date < context.Today || (c.Date == context.Today && c.Time <= context.Now)) return "El horario ya pasó";
         if (scheduled.Contains(DuplicateKey(c.Movie.Id, c.Target.ComplexId, c.Date, c.Time, c.Target.RoomType, c.Target.Projection, c.Language)))
             return "Esta función ya está programada";

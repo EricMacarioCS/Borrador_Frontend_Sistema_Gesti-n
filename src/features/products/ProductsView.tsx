@@ -171,7 +171,7 @@ export default function ProductsView() {
               <tbody>
                 {entries.map(entry => (
                   <tr key={entry.product.id} className={entry.available ? undefined : 'row-off'}>
-                    <td><span className="stack"><strong>{entry.product.name}</strong><small>{STRUCTURE_LABELS[entry.product.structure]}{entry.product.requiresTicketCode ? ' · requiere folio' : ' · sin folio'}</small></span></td>
+                    <td><span className="stack"><strong>{entry.product.name}</strong><small>{STRUCTURE_LABELS[entry.product.structure]}</small></span></td>
                     <td>{entry.product.category.name}</td>
                     <td className="num">{formatMoney(entry.priceCents)}</td>
                     <td>{activeOptions(entry)}</td>
@@ -202,7 +202,7 @@ export default function ProductsView() {
           <StateView loading={productsQuery.isPending} error={productsQuery.error} empty={!chainProducts.length} skeleton="rows" onRetry={() => void productsQuery.refetch()}>
             <div className="panel table-wrap">
               <table className="data">
-                <thead><tr><th>Producto</th><th>Categoría</th><th>Estructura</th><th>Personalización</th><th>Folio</th><th className="num">Complejos</th><th className="actions-col"><span className="visually-hidden">Acciones</span></th></tr></thead>
+                <thead><tr><th>Producto</th><th>Categoría</th><th>Estructura</th><th>Personalización</th><th className="num">Complejos</th><th className="actions-col"><span className="visually-hidden">Acciones</span></th></tr></thead>
                 <tbody>
                   {chainProducts.map(product => (
                     <tr key={product.id}>
@@ -210,7 +210,6 @@ export default function ProductsView() {
                       <td>{product.category.name}</td>
                       <td>{STRUCTURE_LABELS[product.structure]}</td>
                       <td><span className="tags">{product.rules.map(rule => <span key={rule.id} className="tag">{rule.title} ({rule.options.length})</span>)}{!product.rules.length && <span className="muted small">Sin opciones</span>}</span></td>
-                      <td>{product.requiresTicketCode ? 'Requiere' : 'No'}</td>
                       <td className="num">{product.complexCount}</td>
                       <td className="actions-col">{chainAdmin && <button type="button" className="action" aria-label={`Editar ${product.name}`} onClick={() => setProductDialog({ product })}><Pencil size={15} /> Editar</button>}</td>
                     </tr>

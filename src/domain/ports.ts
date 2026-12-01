@@ -3,9 +3,9 @@
  * (API real) y el mismo adaptador sobre el simulador de `src/mocks`. Las vistas solo conocen estas interfaces.
  */
 import type {
-  Activity, Banner, BannerInput, CatalogEntry, CatalogEntryInput, ClubLevel, Employee, EmployeeInput, FaqContent,
-  HomeContent, Id, InfoPage, Movie, MovieInput, PriceChange, PriceSheet, Product, ProductCategory, ProductInput,
-  Promotion, PromotionInput, PurchaseRules, ReferenceData, Role, Room, Complex, Screening, ScreeningUpdate,
+  Activity, Banner, BannerInput, CatalogEntry, CatalogEntryInput, ClubLevel, Employee, EmployeeInput,
+  Id, Movie, MovieInput, PriceChange, PriceSheet, Product, ProductCategory, ProductInput,
+  Promotion, PromotionInput, ReferenceData, Role, Room, Complex, Screening, ScreeningUpdate,
   ScheduleRequest, SchedulePlan, SeatTemplate, Session, TicketPrice, TicketType
 } from './models'
 
@@ -81,18 +81,10 @@ export interface PromotionsPort {
 }
 
 export interface ContentPort {
-  getHome(signal?: AbortSignal): Promise<HomeContent>
-  saveHome(content: HomeContent): Promise<HomeContent>
   listBanners(signal?: AbortSignal): Promise<Banner[]>
   createBanner(input: BannerInput): Promise<Banner>
   updateBanner(id: Id, input: BannerInput & { version: number }): Promise<Banner>
   removeBanner(id: Id, version: number): Promise<void>
-  getFaq(signal?: AbortSignal): Promise<FaqContent>
-  saveFaq(content: FaqContent): Promise<FaqContent>
-  listPages(signal?: AbortSignal): Promise<InfoPage[]>
-  savePage(page: InfoPage): Promise<InfoPage>
-  getPurchaseRules(signal?: AbortSignal): Promise<PurchaseRules>
-  savePurchaseRules(rules: PurchaseRules): Promise<PurchaseRules>
 }
 
 export interface EmployeesPort {

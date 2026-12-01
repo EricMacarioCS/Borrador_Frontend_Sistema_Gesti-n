@@ -134,8 +134,6 @@ public static class ManagementEndpoints
 
     private static void MapContent(RouteGroupBuilder api)
     {
-        api.MapGet("/content/home", (ContentService s, CancellationToken ct) => s.GetHomeAsync(ct));
-        api.MapPut("/content/home", (HomeInput input, ContentService s, CancellationToken ct) => s.SaveHomeAsync(input, ct)).Need(P.ContentManage);
         api.MapGet("/banners", (ContentService s, CancellationToken ct) => s.ListBannersAsync(ct));
         api.MapPost("/banners", async (BannerInput input, ContentService s, CancellationToken ct) =>
             TypedResults.Created((string?)null, await s.SaveBannerAsync(null, input, ct))).Need(P.ContentManage);
@@ -146,14 +144,6 @@ public static class ManagementEndpoints
             await s.DeleteBannerAsync(id, version, ct);
             return TypedResults.NoContent();
         }).Need(P.ContentManage);
-        api.MapGet("/content/faq", (ContentService s, CancellationToken ct) => s.GetFaqAsync(ct));
-        api.MapPut("/content/faq", (FaqInput input, ContentService s, CancellationToken ct) => s.SaveFaqAsync(input, ct)).Need(P.ContentManage);
-        api.MapGet("/content/pages", (ContentService s, CancellationToken ct) => s.ListPagesAsync(ct));
-        api.MapPut("/content/pages/{slug}", (string slug, PageInput input, ContentService s, CancellationToken ct) => s.SavePageAsync(slug, input, ct))
-            .Need(P.ContentManage);
-        api.MapGet("/settings/purchase-rules", (ContentService s, CancellationToken ct) => s.GetPurchaseRulesAsync(ct));
-        api.MapPut("/settings/purchase-rules", (PurchaseRulesInput input, ContentService s, CancellationToken ct) => s.SavePurchaseRulesAsync(input, ct))
-            .Need(P.ContentManage);
     }
 
     private static void MapEmployees(RouteGroupBuilder api)

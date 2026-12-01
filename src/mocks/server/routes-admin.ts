@@ -1,27 +1,13 @@
-/** Contenido del sitio, reglas de compra, empleados, roles y bitácora. */
+/** Banners, empleados, roles y bitácora. */
 import { addDays } from '@/shared/lib/datetime'
 import type { BannerRec, EmployeeRec } from '../store'
 import {
-  body, cents, checkVersion, fail, integer, invalid, inScope, isoDate, list, logActivity, nextId, noContent, nullableText, ok, requireChain, requireScope, route,
+  body, cents, checkVersion, fail, invalid, inScope, isoDate, logActivity, nextId, noContent, nullableText, ok, requireChain, requireScope, route,
   strings, text, type Context
 } from './core'
 import { employeeJson } from './views'
 
-/* Portada y banners */
-
-route('GET', '/content/home', 'any', ctx => ok(ctx.state.home))
-
-route('PUT', '/content/home', 'content.manage', ctx => {
-  const input = body(ctx)
-  checkVersion(ctx.state.home, input.version)
-  const ids = strings(input, 'featuredMovieIds')
-  if (!ids.length) invalid('Elige al menos una película para la portada.', 'featuredMovieIds')
-  if (ids.length > 8) invalid('La portada admite hasta 8 películas.', 'featuredMovieIds')
-  if (ids.some(id => !ctx.state.movies.some(m => m.id === id))) invalid('Una de las películas ya no existe.', 'featuredMovieIds')
-  ctx.state.home = { version: ctx.state.home.version + 1, featuredMovieIds: [...new Set(ids)] }
-  logActivity(ctx, 'Contenido', 'Actualizó la portada del sitio.')
-  return ok(ctx.state.home)
-})
+/* Banners (banner_promo) */
 
 route('GET', '/banners', 'any', ctx => ok({ items: ctx.state.banners }))
 
@@ -62,49 +48,6 @@ route('DELETE', '/banners/:id', 'content.manage', ctx => {
   ctx.state.banners = ctx.state.banners.filter(b => b !== banner)
   logActivity(ctx, 'Contenido', `Eliminó el banner ${banner.title}.`)
   return noContent()
-})
-
-/* Preguntas, páginas y reglas de compra */
-
-route('GET', '/content/faq', 'any', ctx => ok(ctx.state.faq))
-
-route('PUT', '/content/faq', 'content.manage', ctx => {
-  const input = body(ctx)
-  checkVersion(ctx.state.faq, input.version)
-  const items = list(input, 'items').map(raw => {
-    const item = raw as Record<string, unknown>
-    return { question: text(item, 'question', 'cada pregunta', { max: 300 }), answer: text(item, 'answer', 'cada respuesta', { max: 2000 }) }
-  })
-  ctx.state.faq = { version: ctx.state.faq.version + 1, items }
-  logActivity(ctx, 'Contenido', 'Actualizó las preguntas frecuentes.')
-  return ok(ctx.state.faq)
-})
-
-route('GET', '/content/pages', 'any', ctx => ok({ items: ctx.state.pages }))
-
-route('PUT', '/content/pages/:slug', 'content.manage', ctx => {
-  const page = ctx.state.pages.find(p => p.slug === ctx.params[0]) ?? fail(404, 'NOT_FOUND')
-  const input = body(ctx)
-  checkVersion(page, input.version)
-  Object.assign(page, { title: text(input, 'title', 'el título', { max: 120 }), body: text(input, 'body', 'el texto', { max: 20000 }), version: page.version + 1 })
-  logActivity(ctx, 'Contenido', `Actualizó la página ${page.title}.`)
-  return ok(page)
-})
-
-route('GET', '/settings/purchase-rules', 'any', ctx => ok(ctx.state.rules))
-
-route('PUT', '/settings/purchase-rules', 'content.manage', ctx => {
-  const input = body(ctx)
-  checkVersion(ctx.state.rules, input.version)
-  ctx.state.rules = {
-    version: ctx.state.rules.version + 1,
-    maxSeatsPerPurchase: integer(input, 'maxSeatsPerPurchase', 'Asientos por compra', 1, 30),
-    holdMinutes: integer(input, 'holdMinutes', 'Minutos de apartado', 5, 30),
-    cancelMinutesBefore: integer(input, 'cancelMinutesBefore', 'Minutos para cancelar', 0, 1440),
-    scheduleDays: integer(input, 'scheduleDays', 'Días de cartelera', 1, 60)
-  }
-  logActivity(ctx, 'Contenido', 'Actualizó las reglas de compra.')
-  return ok(ctx.state.rules)
 })
 
 /* Empleados y roles */

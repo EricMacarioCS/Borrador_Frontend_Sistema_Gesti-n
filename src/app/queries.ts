@@ -21,11 +21,7 @@ export const keys = {
   priceHistory: (complexId: string) => ['price-history', complexId] as const,
   promotions: () => ['promotions'] as const,
   clubLevels: () => ['club-levels'] as const,
-  home: () => ['content', 'home'] as const,
   banners: () => ['content', 'banners'] as const,
-  faq: () => ['content', 'faq'] as const,
-  pages: () => ['content', 'pages'] as const,
-  purchaseRules: () => ['content', 'purchase-rules'] as const,
   employees: () => ['employees'] as const,
   roles: () => ['roles'] as const,
   activity: () => ['activity'] as const
@@ -121,27 +117,10 @@ export function useClubLevels() {
   return useQuery({ queryKey: keys.clubLevels(), queryFn: ({ signal }) => promotions.listClubLevels(signal) })
 }
 
-export function useHomeContent() {
-  const { content } = useServices()
-  return useQuery({ queryKey: keys.home(), queryFn: ({ signal }) => content.getHome(signal), refetchOnWindowFocus: false })
-}
 export function useBanners() {
   const { content } = useServices()
   return useQuery({ queryKey: keys.banners(), queryFn: ({ signal }) => content.listBanners(signal) })
 }
-export function useFaq() {
-  const { content } = useServices()
-  return useQuery({ queryKey: keys.faq(), queryFn: ({ signal }) => content.getFaq(signal), refetchOnWindowFocus: false })
-}
-export function usePages() {
-  const { content } = useServices()
-  return useQuery({ queryKey: keys.pages(), queryFn: ({ signal }) => content.listPages(signal), refetchOnWindowFocus: false })
-}
-export function usePurchaseRules() {
-  const { content } = useServices()
-  return useQuery({ queryKey: keys.purchaseRules(), queryFn: ({ signal }) => content.getPurchaseRules(signal), refetchOnWindowFocus: false })
-}
-
 export function useEmployees() {
   const { employees } = useServices()
   return useQuery({ queryKey: keys.employees(), queryFn: ({ signal }) => employees.list(signal) })

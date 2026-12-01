@@ -61,14 +61,14 @@ export const toMovie = (dto: Out<typeof S.MovieDto>): M.Movie => ({
   durationMinutes: dto.durationMinutes, synopsis: dto.synopsis, category: dto.category, isSpecialEvent: dto.isSpecialEvent,
   posterUrl: dto.media.posterUrl, bannerUrl: dto.media.bannerUrl, trailerUrl: dto.media.trailerUrl, vistaId: dto.vistaId,
   cast: dto.cast.map(person => ({ name: person.name, role: person.role === 'director' ? 'director' : 'actor' })),
-  releaseDate: dto.releaseDate, presaleFrom: dto.presaleFrom, lastDay: dto.lastDay, upcomingScreenings: dto.upcomingScreenings
+  upcomingScreenings: dto.upcomingScreenings
 })
 
 export const fromMovie = (input: M.MovieInput & { version?: number }) => ({
   version: input.version, title: input.title, slug: input.slug, rating: input.rating, genres: input.genres,
   durationMinutes: input.durationMinutes, synopsis: input.synopsis, category: input.category, isSpecialEvent: input.isSpecialEvent,
   media: { posterUrl: input.posterUrl, bannerUrl: input.bannerUrl, trailerUrl: input.trailerUrl },
-  vistaId: input.vistaId, cast: input.cast, releaseDate: input.releaseDate, presaleFrom: input.presaleFrom, lastDay: input.lastDay
+  vistaId: input.vistaId, cast: input.cast
 })
 
 export const toScreening = (dto: Out<typeof S.ScreeningDto>): M.Screening => ({
@@ -94,19 +94,19 @@ const MODIFIER_KINDS: readonly M.ModifierKind[] = ['size', 'flavor', 'extra', 'c
 export const toProduct = (dto: Out<typeof S.ProductDto>): M.Product => ({
   id: dto.id, version: dto.version, apiId: dto.apiId, name: dto.name, description: dto.description, imageUrl: dto.imageUrl,
   category: dto.category, structure: oneOf(dto.structure, STRUCTURES, 'simple', 'product.structure'),
-  requiresTicketCode: dto.requiresTicketCode, complexCount: dto.complexCount,
+  complexCount: dto.complexCount,
   rules: dto.rules.map(rule => ({
     id: rule.id, title: rule.title, kind: oneOf(rule.kind, MODIFIER_KINDS, 'choice', 'rule.kind'),
-    min: rule.min, max: rule.max, allowSplit: rule.allowSplit,
+    min: rule.min, max: rule.max,
     options: rule.options.map(option => ({ id: option.id, apiId: option.apiId, name: option.name, extraCents: cents(option.extra), isDefault: option.isDefault }))
   }))
 })
 
 export const fromProduct = (input: M.ProductInput & { version?: number }) => ({
   version: input.version, apiId: input.apiId, name: input.name, description: input.description, imageUrl: input.imageUrl,
-  categoryId: input.categoryId, structure: input.structure, requiresTicketCode: input.requiresTicketCode,
+  categoryId: input.categoryId, structure: input.structure,
   rules: input.rules.map(rule => ({
-    id: rule.id, title: rule.title, kind: rule.kind, min: rule.min, max: rule.max, allowSplit: rule.allowSplit,
+    id: rule.id, title: rule.title, kind: rule.kind, min: rule.min, max: rule.max,
     options: rule.options.map(option => ({ id: option.id, apiId: option.apiId, name: option.name, extra: money(option.extraCents), isDefault: option.isDefault }))
   }))
 })

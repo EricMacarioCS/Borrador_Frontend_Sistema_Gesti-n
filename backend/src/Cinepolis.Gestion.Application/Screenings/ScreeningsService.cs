@@ -13,7 +13,6 @@ namespace Cinepolis.Gestion.Application.Screenings;
 /// <summary>Funciones: consulta, programación por lote, edición y retiro (reglas 1 a 3 del contrato).</summary>
 public sealed class ScreeningsService(
     IScreeningRepository screenings,
-    MovieDatesStore movieDates,
     ProjectionCatalog projections,
     SchedulePlanner planner,
     ICurrentUser user,
@@ -71,14 +70,13 @@ public sealed class ScreeningsService(
                 var rows = result.Rows.Where(r => r.Problem is null && r.Room is not null && !excluded.Contains(r.Key)).ToList();
                 if (rows.Count == 0) throw Fail.Validation("No hay funciones válidas para crear.");
 
-                var allDates = await movieDates.AllAsync(token);
                 var created = new List<NewScreening>();
                 foreach (var row in rows)
                 {
                     var format = await projections.ByCodeAsync(row.Projection, "projections", token);
-                    var isPresale = allDates.TryGetValue(row.Movie.Id, out var d) && d.IsPresale(row.Date, clock.Today);
+                    // es_preventa queda en su valor por omisión: el panel no maneja etapas de cartelera.
                     created.Add(new NewScreening(row.Movie.Id, row.Room!.Id, row.Date, row.StartTime, row.EndTime, format.FormatId,
-                        Codes.Languages.ToDb(row.Language, "languages"), isPresale));
+                        Codes.Languages.ToDb(row.Language, "languages"), IsPresale: false));
                 }
                 var ids = await screenings.InsertManyAsync(created, token);
                 var titles = string.Join(", ", rows.Select(r => r.Movie.Title).Distinct());
@@ -121,15 +119,13 @@ public sealed class ScreeningsService(
                 throw Fail.InUse("La función ya tiene boletos vendidos o apartados: no se puede mover ni desactivar.");
             if (!room.FormatIds.Contains(format.FormatId))
                 throw Fail.Validation($"La sala {room.Number} no proyecta en {format.Name}.", "projection");
-            var dates = await movieDates.GetAsync(screening.MovieId, token);
-            if (!dates.Covers(date)) throw Fail.Validation("La fecha está fuera de la exhibición de la película.", "date");
             if (moves && active && !IsUpcoming(date, start)) throw Fail.Validation("El horario ya pasó.", "startTime");
 
             var (end, _) = ClockTime.EndOf(start, screening.MovieDuration);
             if (active) await EnsureRoomIsFreeAsync(id, room, date, start, screening.MovieDuration, token);
 
             await screenings.UpdateAsync(id, new NewScreening(screening.MovieId, roomId, date, start, end, format.FormatId, language,
-                dates.IsPresale(date, clock.Today)), active, token);
+                screening.IsPresale), active, token);
             if (roomId != screening.RoomId) await screenings.RegenerateSeatsAsync(id, roomId, token);
             await audit.RecordAsync("Funciones", $"Modificó {screening.MovieTitle} del {ClockTime.FormatDate(screening.Date)} a las {ClockTime.Format(screening.StartTime)}.",
                 "funcion", id.ToString(), AuditAction.Update, token);
@@ -215,12 +211,8 @@ public sealed class ScreeningsService(
             .ToList();
         if (lockRooms) await screenings.LockRoomsAsync(rooms.Select(r => r.Id).ToList(), ct);
 
-        var allDates = await movieDates.AllAsync(ct);
-        var movies = (await screenings.MoviesAsync(request.MovieIds, ct)).Select(m =>
-        {
-            var d = allDates.GetValueOrDefault(m.Id);
-            return new PlanMovie(m.Id, m.Title, m.DurationMinutes, d?.ReleaseDate, d?.LastDay);
-        }).ToList();
+        var movies = (await screenings.MoviesAsync(request.MovieIds, ct))
+            .Select(m => new PlanMovie(m.Id, m.Title, m.DurationMinutes)).ToList();
 
         var existing = request.Dates.Count == 0 ? [] : await screenings.ActiveInRoomsAsync(
             rooms.Select(r => r.Id).ToList(), request.Dates.Min().AddDays(-1), request.Dates.Max().AddDays(1), ct);

@@ -17,6 +17,7 @@ public sealed record ComplexDto(
 public sealed record ReferenceDto(
     string ServerNow, IReadOnlyList<CityDto> Cities, IReadOnlyList<ComplexDto> Complexes, IReadOnlyList<LabeledDto> RoomTypes,
     IReadOnlyList<LabeledDto> Projections, IReadOnlyList<LabeledDto> Languages, IReadOnlyList<RatingDto> Ratings,
+    IReadOnlyList<LabeledDto> MovieCategories, IReadOnlyList<LabeledDto> PromotionKinds,
     IReadOnlyList<string> Genres, LimitsDto Limits);
 
 public sealed record ComplexRecord(
@@ -76,6 +77,8 @@ public sealed class ReferenceService(
             (await projections.AllAsync(ct)).Select(f => new LabeledDto(f.Code, f.Name)).ToList(),
             Labels(Codes.Languages),
             Codes.Ratings.Select(r => new RatingDto(r.Code, r.Description)).ToList(),
+            Labels(Codes.MovieCategories),
+            Labels(Codes.PromotionKinds),
             await repository.GenresAsync(ct),
             new LimitsDto(scheduling.Value.MaxScreeningsPerBatch, scheduling.Value.CleaningMinutes));
     }

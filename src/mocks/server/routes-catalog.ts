@@ -1,7 +1,7 @@
 /** Sesión, datos de referencia, complejos, salas, películas y funciones. */
 import type { ScheduleRequest } from '@/domain/models'
-import { movieDatesProblem, slugify } from '@/domain/rules'
-import { CITIES, CLEANING_MINUTES, GENRES, LANGUAGES, LOGIN_LOCK_ATTEMPTS, LOGIN_LOCK_MINUTES, MAX_BATCH, PROJECTIONS, RATINGS, ROOM_TYPES } from '../fixtures'
+import { slugify } from '@/domain/rules'
+import { CITIES, CLEANING_MINUTES, GENRES, LANGUAGES, LOGIN_LOCK_ATTEMPTS, LOGIN_LOCK_MINUTES, MAX_BATCH, MOVIE_CATEGORIES, PROJECTIONS, PROMOTION_KINDS, RATINGS, ROOM_TYPES } from '../fixtures'
 import { planScreenings } from '../planner'
 import type { MovieRec, ScreeningRec } from '../store'
 import {
@@ -69,6 +69,8 @@ route('GET', '/reference-data', 'any', ctx => ok({
   projections: PROJECTIONS.map(({ code, name }) => ({ code, name })),
   languages: LANGUAGES,
   ratings: RATINGS,
+  movieCategories: MOVIE_CATEGORIES,
+  promotionKinds: PROMOTION_KINDS,
   genres: GENRES,
   limits: { maxScreeningsPerBatch: MAX_BATCH, cleaningMinutes: CLEANING_MINUTES }
 }))
@@ -172,13 +174,8 @@ function readMovie(ctx: Context, current: MovieRec | null): Omit<MovieRec, 'id' 
   const genres = strings(input, 'genres')
   if (!genres.length) invalid('Elige al menos un género.', 'genres')
   const media = (input.media ?? {}) as Record<string, unknown>
-  const dates = {
-    releaseDate: isoDate(input, 'releaseDate', 'Estreno', true),
-    presaleFrom: isoDate(input, 'presaleFrom', 'Preventa', true),
-    lastDay: isoDate(input, 'lastDay', 'Último día', true)
-  }
-  const problem = movieDatesProblem(dates)
-  if (problem) invalid(problem, 'releaseDate')
+  const category = text(input, 'category', 'la categoría')
+  if (!MOVIE_CATEGORIES.some(c => c.code === category)) invalid('Categoría desconocida.', 'category')
   const cast = list(input, 'cast').map(raw => {
     const person = raw as { name?: unknown; role?: unknown }
     const name = typeof person.name === 'string' ? person.name.trim() : ''
@@ -187,10 +184,10 @@ function readMovie(ctx: Context, current: MovieRec | null): Omit<MovieRec, 'id' 
   })
   return {
     title, slug, rating, genres, durationMinutes: integer(input, 'durationMinutes', 'La duración', 1, 600),
-    synopsis: text(input, 'synopsis', 'la sinopsis', { max: 2000 }), category: text(input, 'category', 'la categoría', { max: 60 }),
+    synopsis: text(input, 'synopsis', 'la sinopsis', { max: 2000 }), category,
     isSpecialEvent: input.isSpecialEvent === true, posterUrl: nullableText(media, 'posterUrl', 'El póster'),
     bannerUrl: nullableText(media, 'bannerUrl', 'La imagen horizontal'), trailerUrl: nullableText(media, 'trailerUrl', 'El tráiler'),
-    vistaId: nullableText(input, 'vistaId', 'El ID de Vista'), cast, ...dates
+    vistaId: nullableText(input, 'vistaId', 'El ID de Vista'), cast
   }
 }
 
@@ -211,8 +208,6 @@ route('PUT', '/movies/:id', 'movies.manage', ctx => {
   if (scheduled.length && next.durationMinutes !== movie.durationMinutes) {
     fail(409, 'RESOURCE_IN_USE', `Tiene ${scheduled.length} funciones programadas. Retíralas para cambiar la duración.`)
   }
-  const outside = scheduled.find(s => (next.releaseDate && s.date < next.releaseDate) || (next.lastDay && s.date > next.lastDay))
-  if (outside) fail(409, 'RESOURCE_IN_USE', `Hay una función el ${outside.date} fuera de esas fechas. Retírala primero.`)
   Object.assign(movie, next, { version: movie.version + 1 })
   logActivity(ctx, 'Películas', `Actualizó ${movie.title}.`)
   return ok(movieJson(ctx.state, movie, ctx.now))
@@ -224,7 +219,7 @@ route('DELETE', '/movies/:id', 'movies.manage', ctx => {
   const scheduled = upcoming(ctx.state, ctx.now, s => s.movieId === movie.id)
   if (scheduled.length) fail(409, 'RESOURCE_IN_USE', `Tiene ${scheduled.length} funciones programadas. Retíralas primero en Funciones y horarios.`)
   if (ctx.state.screenings.some(s => s.movieId === movie.id)) {
-    fail(409, 'RESOURCE_IN_USE', 'Tiene funciones pasadas con ventas registradas. Se conserva como historial; márcala con un último día.')
+    fail(409, 'RESOURCE_IN_USE', 'Tiene funciones pasadas con ventas registradas. Se conserva como historial.')
   }
   ctx.state.movies = ctx.state.movies.filter(m => m.id !== movie.id)
   logActivity(ctx, 'Películas', `Retiró ${movie.title} del catálogo.`)
@@ -324,7 +319,6 @@ route('PUT', '/screenings/:id', 'screenings.manage', ctx => {
   if (sold && moves) fail(409, 'RESOURCE_IN_USE', 'La función ya tiene boletos vendidos: no se puede mover ni desactivar.')
   if (!room.projections.includes(next.projection)) invalid(`La sala ${room.number} no proyecta en ${projectionLabel(next.projection).name}.`, 'projection')
   const movie = ctx.state.movies.find(m => m.id === screening.movieId)!
-  if ((movie.releaseDate && next.date < movie.releaseDate) || (movie.lastDay && next.date > movie.lastDay)) invalid('La fecha está fuera de la exhibición de la película.', 'date')
   const { date, time } = nowLocal(ctx.now)
   if (moves && (next.date < date || (next.date === date && next.startTime <= time))) invalid('El horario ya pasó.', 'startTime')
   if (next.active) {

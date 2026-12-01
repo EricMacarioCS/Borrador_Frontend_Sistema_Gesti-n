@@ -107,9 +107,6 @@ public sealed class ContentRepository(DbSession db) : Repository(db), IContentRe
         public int[] ComplexIds { get; set; } = [];
     }
 
-    public Task<int> CountExistingMoviesAsync(IReadOnlyList<int> movieIds, CancellationToken ct) =>
-        ScalarAsync<int>("select count(*)::int from pelicula where pelicula_id = any(@ids)", new { ids = movieIds.ToArray() }, ct);
-
     public async Task<IReadOnlyList<BannerRecord>> BannersAsync(int? bannerId, CancellationToken ct) =>
         (await QueryAsync<BannerRow>($"""
             select b.banner_id as Id, b.{Version} as Version, b.titulo as Title, b.imagen_url as ImageUrl, b.url_destino as TargetUrl,

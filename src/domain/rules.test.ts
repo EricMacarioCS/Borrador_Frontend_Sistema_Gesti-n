@@ -1,24 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { can, canManageComplex, isChainAdmin, centsToPesos, endTime, movieDatesProblem, movieStage, pesosToCents, slugify } from './rules'
+import { can, canManageComplex, isChainAdmin, centsToPesos, endTime, pesosToCents, slugify } from './rules'
 import type { Session } from './models'
 
 describe('reglas del dominio', () => {
-  it('etapa de cartelera según la fecha de negocio', () => {
-    const movie = { releaseDate: '2026-12-10', presaleFrom: '2026-12-01', lastDay: '2027-01-31' }
-    expect(movieStage(movie, '2026-11-30')).toBe('coming-soon')
-    expect(movieStage(movie, '2026-12-01')).toBe('presale')
-    expect(movieStage(movie, '2026-12-10')).toBe('premiere')
-    expect(movieStage(movie, '2026-12-25')).toBe('now-showing')
-    expect(movieStage(movie, '2027-02-01')).toBe('finished')
-  })
-
-  it('fechas de cartelera coherentes', () => {
-    expect(movieDatesProblem({ releaseDate: '2026-12-10', presaleFrom: '2026-12-11', lastDay: null })).toMatch(/preventa/)
-    expect(movieDatesProblem({ releaseDate: '2026-12-10', presaleFrom: null, lastDay: '2026-12-09' })).toMatch(/último día/)
-    expect(movieDatesProblem({ releaseDate: null, presaleFrom: '2026-12-01', lastDay: null })).toMatch(/estreno/)
-    expect(movieDatesProblem({ releaseDate: null, presaleFrom: null, lastDay: null })).toBeNull()
-  })
-
   it('pesos escritos a centavos sin errores de punto flotante', () => {
     expect(pesosToCents('85.5')).toBe(8550)
     expect(pesosToCents('$1,234.07')).toBe(123407)

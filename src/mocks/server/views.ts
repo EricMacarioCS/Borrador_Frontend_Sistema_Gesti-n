@@ -5,7 +5,7 @@ import type {
 } from '@/adapters/http/schemas'
 import { endTime } from '@/domain/rules'
 import { dateInZone, formatTime } from '@/shared/lib/datetime'
-import { CITIES, LANGUAGES, PROJECTIONS, ROOM_TYPES, SEAT_SHAPES, TIME_ZONE, today } from '../fixtures'
+import { CITIES, LANGUAGES, PROJECTIONS, ROOM_TYPES, SEAT_SHAPES, TIME_ZONE } from '../fixtures'
 import type { CatalogRec, EmployeeRec, MockState, MovieRec, ProductRec, RoomRec, ScreeningRec, TemplateRec } from '../store'
 import { money } from './core'
 
@@ -75,7 +75,7 @@ export function movieJson(state: MockState, movie: MovieRec, now: number): Movie
     id: movie.id, version: movie.version, title: movie.title, slug: movie.slug, rating: movie.rating, genres: movie.genres,
     durationMinutes: movie.durationMinutes, synopsis: movie.synopsis, category: movie.category, isSpecialEvent: movie.isSpecialEvent,
     media: { posterUrl: movie.posterUrl, bannerUrl: movie.bannerUrl, trailerUrl: movie.trailerUrl }, vistaId: movie.vistaId,
-    cast: movie.cast, releaseDate: movie.releaseDate, presaleFrom: movie.presaleFrom, lastDay: movie.lastDay,
+    cast: movie.cast,
     upcomingScreenings: upcoming(state, now, s => s.movieId === movie.id).length
   }
 }
@@ -95,7 +95,8 @@ export function screeningJson(state: MockState, screening: ScreeningRec): Screen
     complexId: room.complexId, room: { id: room.id, number: room.number, type: roomTypeLabel(room.type) },
     projection: projectionLabel(screening.projection), language: languageLabel(screening.language),
     date: screening.date, startTime: screening.startTime, endTime: end.time, endsNextDay: end.nextDay,
-    isPresale: Boolean(movie?.releaseDate && screening.date >= movie.releaseDate && movie.presaleFrom && today() < movie.releaseDate),
+    // funcion.es_preventa: el panel no maneja etapas de cartelera, así que queda en su valor por omisión.
+    isPresale: false,
     active: screening.active, hasTicketsSold: ticketsSold(state, screening.id) > 0
   }
 }
@@ -104,9 +105,9 @@ export function productJson(state: MockState, product: ProductRec): ProductJson 
   return {
     id: product.id, version: product.version, apiId: product.apiId, name: product.name, description: product.description, imageUrl: product.imageUrl,
     category: state.categories.find(c => c.id === product.categoryId) ?? { id: product.categoryId, name: 'Sin categoría' },
-    structure: product.structure, requiresTicketCode: product.requiresTicketCode,
+    structure: product.structure,
     rules: product.rules.map(rule => ({
-      id: rule.id, title: rule.title, kind: rule.kind, min: rule.min, max: rule.max, allowSplit: rule.allowSplit,
+      id: rule.id, title: rule.title, kind: rule.kind, min: rule.min, max: rule.max,
       options: rule.options.map(option => ({ id: option.id, apiId: option.apiId, name: option.name, extra: money(option.extraCents), isDefault: option.isDefault }))
     })),
     complexCount: Object.values(state.catalogs).filter(entries => entries.some(entry => entry.productId === product.id)).length
