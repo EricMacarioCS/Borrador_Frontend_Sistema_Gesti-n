@@ -12,3 +12,6 @@ Thumbs.db
 !.vscode/extensions.json
 .idea/
 *.tsbuildinfo
+
+# Material de marca (solo se usa public/logo.svg)
+logo-static/
