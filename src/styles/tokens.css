@@ -3,25 +3,25 @@
  * Los componentes usan estas variables, nunca colores sueltos.
  */
 :root {
-  --navy-950: #0b1530;
+  --navy-950: #111827;
   --navy-900: #0f1c3a;
   --navy-800: #142747;
   --navy-700: #203b65;
-  --blue: #174ea6;
-  --blue-strong: #123b86;
-  --accent: #38bdf8;
-  --accent-soft: #e6f6fe;
-  --selection: #e9f4ff;
+  --blue: #1d4ed8;
+  --blue-strong: #1e40af;
+  --accent: #93b4f5;
+  --accent-soft: #eff4ff;
+  --selection: #f1f5fd;
   --violet: #7c5cff;
-  --ink: #0b1530;
-  --muted: #52627d;
+  --ink: #111827;
+  --muted: #6b7280;
   --muted-on-dark: #c3d2e8;
-  --line: #dce5f0;
-  --line-strong: #c4d5ee;
-  --field-border: #8494ab;
+  --line: #e8eaee;
+  --line-strong: #d6d9e0;
+  --field-border: #cfd3db;
   --surface: #ffffff;
-  --surface-soft: #f4f7fc;
-  --background: #f4f7fc;
+  --surface-soft: #f9fafb;
+  --background: #fcfcfd;
 
   --success: #067647;
   --success-soft: #e7f6ee;
@@ -37,14 +37,14 @@
   --font-title: 'Montserrat Variable', 'Montserrat', system-ui, sans-serif;
   --font-body: 'Inter Variable', 'Inter', system-ui, sans-serif;
 
-  --radius-s: 8px;
-  --radius-m: 10px;
-  --radius-l: 12px;
+  --radius-s: 6px;
+  --radius-m: 8px;
+  --radius-l: 10px;
   --radius-dialog: 16px;
-  --shadow-card: 0 1px 2px rgba(11, 21, 48, .06);
+  --shadow-card: 0 1px 2px rgba(17, 24, 39, .04);
   --shadow-float: 0 18px 44px rgba(11, 21, 48, .22);
 
-  --sidebar-width: 256px;
-  --topbar-height: 68px;
+  --sidebar-width: 240px;
+  --topbar-height: 56px;
   --page-gutter: clamp(16px, 2.6vw, 36px);
 }
