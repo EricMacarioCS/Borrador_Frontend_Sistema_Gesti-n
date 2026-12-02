@@ -4,10 +4,11 @@
  * calendario, y repetirlo en la semana. Sábado y domingo pueden tener otro plan, y cualquier día
  * puede cambiarse por separado. El servidor revisa cada función al previsualizar y al crear.
  */
-import { useId, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, Check, Plus, RotateCcw, Sparkles, Trash2 } from 'lucide-react'
+import MoviePicker from './MoviePicker'
 import RoomDayGrid, { type GridBlock } from './RoomDayGrid'
 import { dayLetter, dayName, isWeekend, weekDates, weekLabel, weekStart } from './carteleraWeek'
 import { blocksFor, clock, minutesOf, movieHue } from './dayCalendar'
@@ -15,12 +16,11 @@ import { clashes, freeRoom, roomsFor, suggest, type Busy, type SuggestRoom } fro
 import { keys, useMovies, useRooms, useScreenings } from '@/app/queries'
 import { useServices } from '@/app/services'
 import { useSession } from '@/app/stores/session'
-import type { Movie, ScreeningItem } from '@/domain/models'
+import type { ScreeningItem } from '@/domain/models'
 import StateView from '@/shared/ui/StateView'
 import { toast, toastError } from '@/shared/hooks/feedback'
 import { addDays, formatDate, isIsoDate } from '@/shared/lib/datetime'
 import { newIdempotencyKey } from '@/shared/lib/ids'
-import { normalizeText } from '@/shared/lib/text'
 import './ScheduleView.css'
 
 interface Version { id: string; language: string; roomType: string; projection: string; count: number }
@@ -31,7 +31,6 @@ type PlanKey = 'weekday' | 'weekend'
 let seq = 0
 const uid = () => `n${++seq}`
 const toTime = (m: number) => clock(m).replace(' (+1)', '')
-const movieLabel = (m: Movie) => `${m.title} (${m.durationMinutes} min)`
 
 export default function AddScreeningsView() {
   const store = useSession()
@@ -39,7 +38,6 @@ export default function AddScreeningsView() {
   const queryClient = useQueryClient()
   const navigate = useNavigate()
   const [params] = useSearchParams()
-  const listId = useId()
   const today = store.today()
   const cleaning = store.reference?.limits.cleaningMinutes ?? 20
   const idempotencyKey = useRef<string | null>(null)
@@ -51,13 +49,9 @@ export default function AddScreeningsView() {
   const [date, setDate] = useState(isIsoDate(dateParam) && dateParam >= today ? dateParam : addDays(today, 1))
   const movies = useMovies()
   // La película se escribe y se elige de la lista. Sin escribir nada, vale la que venga en la dirección.
-  const [movieQuery, setMovieQuery] = useState<string | null>(null)
-  const findMovie = (query: string) => {
-    const q = normalizeText(query.trim())
-    return q ? (movies.data ?? []).find(m => normalizeText(movieLabel(m)) === q || normalizeText(m.title) === q) : undefined
-  }
-  const paramMovie = movies.data?.find(m => m.id === params.get('pelicula'))
-  const movie = movieQuery === null ? paramMovie : findMovie(movieQuery)
+  const [moviePick, setMoviePick] = useState<string | null>(null)
+  const movie = movies.data?.find(m => m.id === (moviePick ?? params.get('pelicula')))
+  const categoryName = (code: string) => store.reference?.movieCategories.find(c => c.code === code)?.name ?? code
   const movieId = movie?.id ?? ''
   const duration = movie?.durationMinutes ?? 0
   const rooms = useRooms(complexId || null)
@@ -301,19 +295,11 @@ export default function AddScreeningsView() {
               {store.complexes.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
           </label>
-          <label className="field">
-            <span className="field-label">Película *</span>
-            <input className="input" list={listId} value={movieQuery ?? (paramMovie ? movieLabel(paramMovie) : '')} placeholder="Escribe el título" autoComplete="off"
-              onChange={e => {
-                const next = findMovie(e.target.value)?.id ?? ''
-                if (next !== movieId) change(clearAll)
-                setMovieQuery(e.target.value)
-              }} />
-            <datalist id={listId}>
-              {(movies.data ?? []).map(m => <option key={m.id} value={movieLabel(m)} />)}
-            </datalist>
-            {movieQuery && !movie && <span className="field-hint">Elige una película de la lista.</span>}
-          </label>
+          <MoviePicker movies={movies.data ?? []} value={movieId} categoryName={categoryName}
+            onChange={next => {
+              if (next !== movieId) change(clearAll)
+              setMoviePick(next)
+            }} />
           <label className="field">
             <span className="field-label">Día *</span>
             <input className="input" type="date" min={today} value={date} onChange={e => e.target.value && change(() => { setDate(e.target.value); setDays([e.target.value]); setOverrides({}); setTarget(null) })} />

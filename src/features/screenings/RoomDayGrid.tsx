@@ -46,6 +46,9 @@ export default function RoomDayGrid({ rooms, blocks, now = null, busy = false }:
   const width = (from: number, to: number) => `${((to - from) / span) * 100}%`
   const hours = Array.from({ length: span / 60 }, (_, i) => range.start + i * 60)
   const sortedRooms = [...rooms].sort((a, b) => a.number - b.number)
+  // Lo que pasa de la medianoche se sombrea: es el día siguiente.
+  const midnight = 1440 < range.end ? { left: at(Math.max(1440, range.start)), width: width(Math.max(1440, range.start), range.end) } : null
+  const nowVisible = now !== null && now >= range.start && now <= range.end
 
   return (
     // Envuelto en .calendar-view para usar los mismos estilos en el calendario y en el asistente.
@@ -53,9 +56,11 @@ export default function RoomDayGrid({ rooms, blocks, now = null, busy = false }:
     <div className={`panel board${busy ? ' refreshing' : ''}`}>
       <div className="scroll">
         <div className="grid" style={{ '--hours': hours.length } as CSSProperties}>
-          <div className="corner">Sala</div>
+          <div className="corner">Salas</div>
           <div className="hours" aria-hidden="true">
-            {hours.map(h => <span key={h} style={{ left: at(h) }}>{clock(h).replace(' (+1)', '')}</span>)}
+            {midnight && <span className="next-day" style={midnight}>Día siguiente</span>}
+            {hours.map((h, i) => <span key={h} className={`hour${i === 0 ? ' first' : ''}`} style={{ left: at(h) }}>{clock(h).replace(' (+1)', '')}</span>)}
+            {nowVisible && <span className="now-label" style={{ left: at(now) }}>{clock(now).replace(' (+1)', '')}</span>}
           </div>
 
           {sortedRooms.map(room => {
@@ -66,14 +71,21 @@ export default function RoomDayGrid({ rooms, blocks, now = null, busy = false }:
             return (
               <div key={room.id} className="row" role="group" aria-label={`Sala ${room.number}: ${taken.length} funciones`}>
                 <div className="room-head">
-                  <strong>Sala {room.number}</strong>
-                  <small>{room.type.name} · {room.projections.map(p => p.name).join(', ')}</small>
-                  {room.hasSeatTemplate === false && <small className="no-plan">Sin plano de asientos</small>}
-                  <small className="free">{taken.length ? `Libre ${duration(free)}` : 'Libre todo el día'}</small>
-                  {proposed > 0 && <small className="new-count">+{proposed} {proposed === 1 ? 'nueva' : 'nuevas'}</small>}
+                  <span className="room-num" aria-hidden="true">{room.number}</span>
+                  <span className="room-info">
+                    <strong>Sala {room.number}</strong>
+                    <small>{room.type.name} · {room.projections.map(p => p.name).join(', ')}</small>
+                    {room.hasSeatTemplate === false && <small className="no-plan">Sin plano de asientos</small>}
+                    <small className="free">{taken.length ? `Libre ${duration(free)}` : 'Libre todo el día'}</small>
+                    {proposed > 0 && <small className="new-count">+{proposed} {proposed === 1 ? 'nueva' : 'nuevas'}</small>}
+                  </span>
                 </div>
                 <div className="track">
-                  {hours.map(h => <span key={h} className="tick" style={{ left: at(h) }} aria-hidden="true" />)}
+                  {midnight && <span className="next-day" style={midnight} aria-hidden="true" />}
+                  {hours.map(h => <Fragment key={h}>
+                    <span className="tick" style={{ left: at(h) }} aria-hidden="true" />
+                    <span className="tick half" style={{ left: at(h + 30) }} aria-hidden="true" />
+                  </Fragment>)}
                   {own.map(b => {
                     const style = { left: at(b.start), width: width(b.start, b.end), '--hue': b.hue } as CSSProperties
                     const className = `block${b.kind === 'existing' ? '' : ` ${b.kind}`}${b.selected ? ' selected' : ''}`
@@ -88,7 +100,7 @@ export default function RoomDayGrid({ rooms, blocks, now = null, busy = false }:
                       </Fragment>
                     )
                   })}
-                  {now !== null && now >= range.start && now <= range.end && <span className="now" style={{ left: at(now) }} aria-hidden="true" />}
+                  {nowVisible && <span className="now" style={{ left: at(now) }} aria-hidden="true" />}
                 </div>
               </div>
             )
