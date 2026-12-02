@@ -1,5 +1,5 @@
 import { useId, useState, type FormEvent } from 'react'
-import { Eye, EyeOff, LogIn } from 'lucide-react'
+import { Eye, EyeOff } from 'lucide-react'
 import { useServices } from '@/app/services'
 import { useSessionStore } from '@/app/stores/session'
 import { toApiError } from '@/shared/lib/errors'
@@ -41,10 +41,14 @@ export default function LoginView() {
 
   return (
     <div className="login">
-      <section className="card panel" aria-labelledby="titulo-acceso">
-        <div className="brand"><span className="mark" aria-hidden="true">c</span><span><strong>cinépolis</strong><small>Administración</small></span></div>
+      <aside className="side" aria-hidden="true">
+        <div className="mosaic">{Array.from({ length: 24 }, (_, i) => <i key={i} className={`p p${i % 8}`} />)}</div>
+      </aside>
+      <main className="main">
+      <section className="panel" aria-labelledby="titulo-acceso">
+        <img className="form-logo" src="/logo.svg" alt="Cinépolis" />
         <h1 id="titulo-acceso">Inicia sesión</h1>
-        <p className="muted">Sistema interno para el personal autorizado.</p>
+        <p className="muted">Usa tu correo o usuario para continuar.</p>
         {notice && <p className="notice warning" role="status">{notice}</p>}
         <form className="form" noValidate onSubmit={submit}>
           <div className="field">
@@ -61,7 +65,7 @@ export default function LoginView() {
             </div>
           </div>
           {error && <p className="notice danger" role="alert">{error}</p>}
-          <button type="submit" className="btn btn-primary btn-block" disabled={busy}><LogIn size={18} /> {busy ? 'Entrando…' : 'Entrar'}</button>
+          <button type="submit" className="btn btn-primary btn-block btn-indigo" disabled={busy}>{busy ? 'Entrando…' : 'Continuar'}</button>
         </form>
         {services.mode === 'mock' && (
           <div className="demo">
@@ -73,6 +77,7 @@ export default function LoginView() {
           </div>
         )}
       </section>
+      </main>
     </div>
   )
 }

@@ -4,10 +4,10 @@
 .topbar .crumb span { margin: 0 6px; color: var(--line-strong); }
 .topbar .crumb strong { color: var(--ink); }
 .topbar .right { margin-left: auto; display: flex; align-items: center; gap: 14px; }
-.topbar .scope { display: inline-flex; align-items: center; gap: 8px; padding: 5px 12px; border-radius: 999px; background: var(--surface-soft); color: var(--muted); font-size: 13px; font-weight: 600; }
+.topbar .scope { display: inline-flex; align-items: center; gap: 8px; padding: 3px 10px; border-radius: 6px; border: 1px solid var(--line); color: var(--muted); font-size: 13px; font-weight: 500; }
 .topbar .dot { width: 7px; height: 7px; border-radius: 50%; background: #22a06b; }
 .topbar .user { display: flex; align-items: center; gap: 10px; }
-.topbar .avatar { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 50%; background: var(--accent); color: var(--navy-950); font-size: 13px; font-weight: 700; }
+.topbar .avatar { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 50%; background: #eceef3; color: var(--ink); font-size: 12px; font-weight: 600; }
 .topbar .who { display: grid; line-height: 1.25; }
 .topbar .who strong { font-size: 14px; }
 .topbar .who small { color: var(--muted); font-size: 12px; }

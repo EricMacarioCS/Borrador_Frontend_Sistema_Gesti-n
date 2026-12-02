@@ -16,8 +16,7 @@ export default function AppSidebar({ open, onClose }: { open: boolean; onClose: 
     <aside className={`sidebar${open ? ' open' : ''}`} aria-label="Menú principal">
       <div className="brand">
         <Link to="/" className="brand-link">
-          <span className="mark" aria-hidden="true">c</span>
-          <span className="copy"><strong>cinépolis</strong><small>Administración</small></span>
+          <img className="logo" src="/logo.svg" alt="Cinépolis" />
         </Link>
         <button type="button" className="icon-btn close" aria-label="Cerrar menú" onClick={onClose}><X size={18} /></button>
       </div>
