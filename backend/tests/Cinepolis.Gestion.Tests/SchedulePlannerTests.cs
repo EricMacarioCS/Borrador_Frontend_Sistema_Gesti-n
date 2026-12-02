@@ -22,6 +22,32 @@ public sealed class SchedulePlannerTests
             code => code, code => code);
 
     [Fact]
+    public void Una_sala_sin_plano_de_asientos_no_se_asigna_sola()
+    {
+        var noSeats = Room2D with { HasSeats = false };
+        var row = Planner.Plan(Context(rooms: [noSeats, Room3D])).Rows.Single();
+        Assert.Null(row.Problem);
+        Assert.Equal(Room3D.Id, row.Room!.Id);
+    }
+
+    [Fact]
+    public void Elegir_a_mano_una_sala_sin_plano_da_problema()
+    {
+        var noSeats = Room2D with { HasSeats = false };
+        var row = Planner.Plan(Context(rooms: [noSeats, Room3D], roomIds: [noSeats.Id])).Rows.Single();
+        // Conserva la sala pedida para mostrarla, pero con problema: no se crea.
+        Assert.Equal(noSeats.Id, row.Room!.Id);
+        Assert.Contains("no tiene plano de asientos", row.Problem);
+    }
+
+    [Fact]
+    public void Si_ninguna_sala_compatible_tiene_plano_lo_dice()
+    {
+        var row = Planner.Plan(Context(rooms: [Room2D with { HasSeats = false }])).Rows.Single();
+        Assert.Contains("no tienen plano de asientos", row.Problem);
+    }
+
+    [Fact]
     public void Asigna_primero_la_sala_con_menos_proyecciones()
     {
         var row = Planner.Plan(Context()).Rows.Single();

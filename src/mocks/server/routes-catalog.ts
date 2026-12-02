@@ -2,7 +2,7 @@
 import type { ScheduleRequest } from '@/domain/models'
 import { slugify } from '@/domain/rules'
 import { CITIES, CLEANING_MINUTES, GENRES, LANGUAGES, LOGIN_LOCK_ATTEMPTS, LOGIN_LOCK_MINUTES, MAX_BATCH, MOVIE_CATEGORIES, PROJECTIONS, PROMOTION_KINDS, RATINGS, ROOM_TYPES } from '../fixtures'
-import { planScreenings } from '../planner'
+import { planScreenings, type PlanScreening } from '../planner'
 import type { MovieRec, ScreeningRec } from '../store'
 import {
   body, checkVersion, fail, idempotent, integer, invalid, isoDate, list, logActivity, nextId, noContent, nullableText, ok,
@@ -257,15 +257,15 @@ function readSchedule(ctx: Context): ScheduleRequest {
   return request
 }
 
-function plan(ctx: Context, request: ScheduleRequest, excluded?: Set<string>) {
+function plan(ctx: Context, request: ScheduleRequest, excluded?: Set<string>, alsoPlanned: PlanScreening[] = []) {
   const { state } = ctx
   return planScreenings({
     request, excluded, cleaningMinutes: CLEANING_MINUTES, maxBatch: MAX_BATCH, now: nowLocal(ctx.now),
     movies: state.movies, rooms: state.rooms,
-    existing: state.screenings.filter(s => s.active).map(s => {
+    existing: state.screenings.filter(s => s.active).map((s): PlanScreening => {
       const movie = state.movies.find(m => m.id === s.movieId)
       return { ...s, durationMinutes: movie?.durationMinutes ?? 120, title: movie?.title ?? 'otra función' }
-    }),
+    }).concat(alsoPlanned),
     names: { roomType: code => roomTypeLabel(code).name, projection: code => projectionLabel(code).name }
   })
 }
@@ -296,6 +296,60 @@ route('POST', '/screening-batches', 'screenings.manage', ctx => ok(idempotent(ct
     projection: row.projection, language: row.language, active: true
   }))
   if (!created.length) invalid('No hay funciones válidas para crear.')
+  ctx.state.screenings.push(...created)
+  const titles = [...new Set(created.map(s => ctx.state.movies.find(m => m.id === s.movieId)?.title))].join(', ')
+  logActivity(ctx, 'Funciones', `Programó ${created.length} ${created.length === 1 ? 'función' : 'funciones'} de ${titles}.`)
+  return { items: created.map(s => screeningJson(ctx.state, s)) }
+}), 201))
+
+/* Programación por día: lista exacta de funciones */
+
+function readItems(ctx: Context): ScheduleRequest[] {
+  const items = list(body(ctx), 'items')
+  if (!items.length) invalid('Agrega al menos una función.', 'items')
+  if (items.length > MAX_BATCH) invalid(`La lista supera ${MAX_BATCH} funciones.`, 'items')
+  return items.map(raw => {
+    const item = raw as Record<string, unknown>
+    const complexId = text(item, 'complexId', 'el complejo')
+    requireScope(ctx, complexId)
+    const room = ctx.state.rooms.find(r => r.id === item.roomId && r.complexId === complexId) ?? invalid('La sala no existe en ese complejo.', 'items')
+    const projection = text(item, 'projection', 'la proyección')
+    if (!room.projections.includes(projection)) invalid(`La sala ${room.number} no proyecta en ${projectionLabel(projection).name}.`, 'items')
+    const language = text(item, 'language', 'el idioma')
+    if (!LANGUAGES.some(l => l.code === language)) invalid('Idioma desconocido.', 'items')
+    const startTime = text(item, 'startTime', 'la hora')
+    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(startTime)) invalid('Hay un horario inválido.', 'items')
+    const date = text(item, 'date', 'la fecha')
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) invalid('Hay una fecha inválida.', 'items')
+    return {
+      movieIds: [text(item, 'movieId', 'la película')], languages: [language], complexIds: [complexId], roomTypes: [room.type],
+      projections: [projection], roomIds: [room.id], dates: [date], times: [startTime]
+    }
+  })
+}
+
+/** Igual que el backend: en orden, y lo aceptado ocupa su sala para las siguientes. */
+function planList(ctx: Context, requests: ScheduleRequest[]) {
+  const accepted: PlanScreening[] = []
+  return requests.map(request => {
+    const row = plan(ctx, request, undefined, accepted).rows[0]!
+    if (!row.problem && row.room) {
+      accepted.push({ movieId: row.movie.id, roomId: row.room.id, date: row.date, startTime: row.startTime, projection: row.projection,
+        language: row.language, durationMinutes: row.movie.durationMinutes, title: row.movie.title })
+    }
+    return row
+  })
+}
+
+route('POST', '/screening-lists/preview', 'screenings.manage', ctx => ok({ tooMany: false, rows: planJson(planList(ctx, readItems(ctx))) }))
+
+route('POST', '/screening-lists', 'screenings.manage', ctx => ok(idempotent(ctx, 'screening-list', () => {
+  const rows = planList(ctx, readItems(ctx)).filter(row => !row.problem && row.room)
+  if (!rows.length) invalid('No hay funciones válidas para crear.')
+  const created: ScreeningRec[] = rows.map(row => ({
+    id: nextId(ctx.state, 's'), version: 1, movieId: row.movie.id, roomId: row.room!.id, date: row.date, startTime: row.startTime,
+    projection: row.projection, language: row.language, active: true
+  }))
   ctx.state.screenings.push(...created)
   const titles = [...new Set(created.map(s => ctx.state.movies.find(m => m.id === s.movieId)?.title))].join(', ')
   logActivity(ctx, 'Funciones', `Programó ${created.length} ${created.length === 1 ? 'función' : 'funciones'} de ${titles}.`)

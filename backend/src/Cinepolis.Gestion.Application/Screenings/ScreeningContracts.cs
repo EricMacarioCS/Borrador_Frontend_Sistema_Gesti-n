@@ -21,6 +21,12 @@ public sealed record ScheduleInput(
     IReadOnlyList<string>? Projections, IReadOnlyList<string>? RoomIds, IReadOnlyList<string>? Dates, IReadOnlyList<string>? Times,
     IReadOnlyList<string>? ExcludedKeys);
 
+/// <summary>Una función exacta: película, sala, fecha, hora, proyección e idioma.</summary>
+public sealed record ScreeningItemInput(
+    string? MovieId, string? ComplexId, string? RoomId, string? Date, string? StartTime, string? Projection, string? Language);
+
+public sealed record ScreeningListInput(IReadOnlyList<ScreeningItemInput>? Items);
+
 public sealed record ScreeningUpdateInput(
     long? Version, string? RoomId, string? Date, string? StartTime, string? Projection, string? Language, bool? Active);
 
@@ -31,7 +37,7 @@ public sealed record ScreeningRecord(
     int FormatId, string Language, DateOnly Date, TimeOnly StartTime, TimeOnly EndTime, bool IsPresale, bool Active,
     bool HasTicketsSold, bool HasReservedSeats);
 
-public sealed record RoomForPlanning(int Id, int ComplexId, int Number, string Type, IReadOnlyList<int> FormatIds);
+public sealed record RoomForPlanning(int Id, int ComplexId, int Number, string Type, IReadOnlyList<int> FormatIds, bool HasSeatTemplate = true);
 
 public sealed record BookedScreening(int Id, int MovieId, string Title, int RoomId, DateOnly Date, TimeOnly StartTime, TimeOnly EndTime, int FormatId, string Language);
 
@@ -56,4 +62,12 @@ public interface IScreeningRepository
     /// <summary>Vuelve a copiar el plano de la sala, como hace <c>trg_generar_asientos</c> al crear la función.</summary>
     Task RegenerateSeatsAsync(int screeningId, int roomId, CancellationToken ct);
     Task DeleteManyAsync(IReadOnlyList<int> screeningIds, CancellationToken ct);
+    /// <summary>Hay algún asiento de estas funciones en un carrito activo que todavía no vence.</summary>
+    Task<bool> InLiveCartAsync(IReadOnlyList<int> screeningIds, DateTime now, CancellationToken ct);
+    /// <summary>
+    /// Quita de <c>detalle_carrito</c> los asientos de estas funciones que están en carritos abandonados o vencidos,
+    /// y borra esos carritos si quedan vacíos. El sitio web no los borra y la llave RESTRICT impide borrar los asientos.
+    /// Devuelve cuántos renglones quitó.
+    /// </summary>
+    Task<int> ReleaseStaleCartsAsync(IReadOnlyList<int> screeningIds, DateTime now, CancellationToken ct);
 }

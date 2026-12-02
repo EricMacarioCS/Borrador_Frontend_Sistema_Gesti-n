@@ -25,6 +25,12 @@ Al crear funciones, `funcion.es_preventa` queda en su valor por omisión (`false
 - **Tipo de promoción:** los 5 valores de `promocion_tipo_promocion_check`.
 - **Idioma de función:** Español y Subtitulada. `funcion_idioma_check` también acepta `Doblada`, pero el panel no la ofrece y ninguna función real la usa.
 
+## Datos que bloquean la programación
+
+- **Salas sin plano de asientos.** En casi todos los complejos, las salas 6, 7 y 8 no tienen filas en `asiento_plantilla` (capacidad 100 puesta a mano). `trg_generar_asientos` crea sus funciones sin asientos y no se pueden vender. El panel no las ofrece y el servidor rechaza programar en ellas. Hay que cargar su plano o darlas de baja si no existen.
+- **Carritos que nunca se borran.** El sitio web solo cambia `carrito.estado` (abandonado, convertido) y deja los renglones de `detalle_carrito`. Con `detalle_carrito_asiento_id_fkey ON DELETE RESTRICT`, cualquier asiento que alguien tocó impide borrar su función. El panel quita los renglones de carritos abandonados o vencidos al eliminar funciones. Arreglo de fondo: que la limpieza del sitio borre esos renglones, o cambiar la llave a `ON DELETE CASCADE`.
+- **Vencimiento de carritos.** `carrito.fecha_expiracion` se compara con la hora local de los complejos (America/Mexico_City). Si el sitio la guarda en UTC, hay que ajustarlo.
+
 ## Otras observaciones del esquema
 
 - **Concurrencia.** Ninguna tabla tiene columna `version`. El backend usa `xmin`, la columna de sistema de PostgreSQL, que cambia en cada `UPDATE`. No hace falta agregar nada.

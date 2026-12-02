@@ -48,7 +48,9 @@ export const ReferenceDto = z.object({
 
 export const RoomDto = z.object({
   id: z.string(), version: Version, complexId: z.string(), number: z.number().int().positive(), name: z.string(),
-  type: LabeledDto, projections: z.array(LabeledDto), capacity: z.number().int().min(0)
+  type: LabeledDto, projections: z.array(LabeledDto), capacity: z.number().int().min(0),
+  /** Sin plano de asientos no se puede programar. Si el servidor no lo manda, se asume que sí tiene. */
+  hasSeatTemplate: z.boolean().default(true)
 })
 
 export const SeatTemplateDto = z.object({

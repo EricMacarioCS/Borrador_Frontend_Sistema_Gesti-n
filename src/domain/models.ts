@@ -116,6 +116,8 @@ export interface Room extends Versioned {
   /** Proyecciones que admite (`sala_formato_sala`). */
   projections: Labeled[]
   capacity: number
+  /** Tiene plano en `asiento_plantilla`. Sin plano no se puede programar: las funciones quedarían sin asientos. */
+  hasSeatTemplate?: boolean
 }
 
 export interface SeatTemplateRow {
@@ -202,6 +204,17 @@ export interface ScheduleRequest {
   roomIds: Id[]
   dates: string[]
   times: string[]
+}
+
+/** Una función exacta para la programación por día. */
+export interface ScreeningItem {
+  movieId: Id
+  complexId: Id
+  roomId: Id
+  date: string
+  startTime: string
+  projection: string
+  language: string
 }
 
 export interface SchedulePlanRow {

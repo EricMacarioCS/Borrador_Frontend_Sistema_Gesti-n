@@ -203,6 +203,21 @@ describe('programación por lote', () => {
     expect(error.code).toBe('VALIDATION_FAILED')
   })
 
+  it('copiar una lista exacta revisa en orden: la que choca con la anterior no se crea', async () => {
+    const ports = await signedIn('admin-l')
+    const date = addDays(today(), 10)
+    const room = (await ports.complexes.listRooms('xal-centro')).find(r => r.projections.some(p => p.code === '2d'))!
+    const item = (startTime: string) => ({ movieId: 'm-101', complexId: 'xal-centro', roomId: room.id, date, startTime, projection: '2d', language: 'sub' })
+    const items = [item('11:00'), item('12:00'), item('14:00')]
+
+    const plan = await ports.screenings.previewList(items)
+    expect(plan.rows.map(row => row.problem === null)).toEqual([true, false, true])
+
+    const created = await ports.screenings.createList(items, crypto.randomUUID())
+    expect(created.map(s => s.startTime)).toEqual(['11:00', '14:00'])
+    expect(created.every(s => s.roomId === room.id && s.language.code === 'sub')).toBe(true)
+  })
+
   it('mover una función a una sala ocupada da SCHEDULE_CONFLICT', async () => {
     const ports = await signedIn('admin-h')
     const tomorrow = addDays(today(), 1)

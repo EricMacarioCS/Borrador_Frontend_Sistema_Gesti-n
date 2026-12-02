@@ -5,7 +5,7 @@
 import type {
   Activity, Banner, BannerInput, CatalogEntry, CatalogEntryInput, ClubLevel, Employee, EmployeeInput,
   Id, Movie, MovieInput, PriceChange, PriceSheet, Product, ProductCategory, ProductInput,
-  Promotion, PromotionInput, ReferenceData, Role, Room, Complex, Screening, ScreeningUpdate,
+  Promotion, PromotionInput, ReferenceData, Role, Room, Complex, Screening, ScreeningItem, ScreeningUpdate,
   ScheduleRequest, SchedulePlan, SeatTemplate, Session, TicketPrice, TicketType
 } from './models'
 
@@ -39,6 +39,10 @@ export interface ScreeningsPort {
   preview(request: ScheduleRequest, signal?: AbortSignal): Promise<SchedulePlan>
   /** Crea las funciones del plan, salvo las desmarcadas. El servidor vuelve a validar todo. */
   createBatch(request: ScheduleRequest, excludedKeys: string[], idempotencyKey: string): Promise<Screening[]>
+  /** Revisa una lista exacta, en orden: cada función cuenta las anteriores como ocupadas. */
+  previewList(items: ScreeningItem[], signal?: AbortSignal): Promise<SchedulePlan>
+  /** Crea las funciones válidas de la lista. El servidor vuelve a revisar todo. */
+  createList(items: ScreeningItem[], idempotencyKey: string): Promise<Screening[]>
   update(id: Id, input: ScreeningUpdate): Promise<Screening>
   remove(ids: Id[]): Promise<void>
 }

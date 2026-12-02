@@ -44,7 +44,7 @@ Lo que el frontend del sistema de gestión espera del backend. La fuente ejecuta
 | --- | --- | --- |
 | `GET /reference-data` | sesión | `serverNow`, ciudades, complejos (con `roomCount` y `seatCount`), tipos de sala, proyecciones, idiomas (Español y Subtitulada), clasificaciones, `movieCategories` (valores de `pelicula.categoria`), `promotionKinds` (valores de `promocion.tipo_promocion`), géneros y límites (`maxScreeningsPerBatch`, `cleaningMinutes`). |
 | `PUT /complexes/{id}` | `complexes.manage` | Datos del complejo. `slug` único. |
-| `GET /complexes/{id}/rooms` | sesión | Salas con tipo, proyecciones y capacidad. |
+| `GET /complexes/{id}/rooms` | sesión | Salas con tipo, proyecciones, capacidad y `hasSeatTemplate` (tiene plano en `asiento_plantilla`). Sin plano no se puede programar: la función quedaría sin asientos. |
 | `PUT /rooms/{id}` | `complexes.manage` | Nombre, tipo y proyecciones. Con funciones futuras no se cambia el tipo ni se quita una proyección en uso (`RESOURCE_IN_USE`). |
 | `GET`/`PUT /rooms/{id}/seat-template` | sesión / `complexes.manage` | Plano: filas con `{ column, kind }`. Las columnas que faltan son pasillos. Solo afecta funciones creadas después. |
 | `GET /movies` | sesión | Solo lo que guarda `pelicula` y su reparto. `category` es un código de `movieCategories`. Incluye `upcomingScreenings`. |
@@ -53,8 +53,10 @@ Lo que el frontend del sistema de gestión espera del backend. La fuente ejecuta
 | `GET /screenings?from&to&complexId&movieId` | sesión | Rango de fechas obligatorio. Filtrado por alcance. |
 | `POST /screening-batches/preview` | `screenings.manage` | Planea el lote: un renglón por combinación, con sala asignada o `problem`. |
 | `POST /screening-batches` | `screenings.manage` | **Idempotente.** `{ ...solicitud, excludedKeys }`. Vuelve a planear y crea solo lo válido. |
+| `POST /screening-lists/preview` | `screenings.manage` | Lista exacta (`{ items: [{ movieId, complexId, roomId, date, startTime, projection, language }] }`), para copiar una semana. Revisa en orden: cada función cuenta las anteriores como ocupadas. Un renglón por elemento, en el mismo orden. |
+| `POST /screening-lists` | `screenings.manage` | **Idempotente.** Misma lista; vuelve a revisar y crea solo las válidas. |
 | `PUT /screenings/{id}` | `screenings.manage` | Sala, fecha, hora, proyección, idioma y activa. Con boletos vendidos solo cambia idioma o proyección. Traslape: `SCHEDULE_CONFLICT`. |
-| `POST /screenings/removals` | `screenings.manage` | `{ ids }`. Rechaza funciones con boletos o que ya empezaron. |
+| `POST /screenings/removals` | `screenings.manage` | `{ ids }`. Rechaza funciones con boletos vendidos, que ya empezaron o con asientos en un carrito activo vigente. Los renglones de `detalle_carrito` de carritos abandonados o vencidos se quitan antes de borrar (y esos carritos, si quedan vacíos), porque la llave `RESTRICT` impide borrar los asientos. |
 | `GET /ticket-types`, `POST`, `PUT /ticket-types/{id}` | sesión / `prices.manage` | `fixedPrice` para boletos de precio fijo. |
 | `GET`/`PUT /complexes/{id}/ticket-prices` | sesión / `prices.manage` | Hoja de precios completa del complejo con versión. |
 | `GET /product-categories`, `POST` | sesión / `products.manage` + cadena | |

@@ -17,6 +17,8 @@ public sealed class PostgresExceptionTranslator : IExceptionTranslator
         {
             PostgresErrorCodes.UniqueViolation => Fail.Duplicate(UniqueMessage(pg.ConstraintName)),
             PostgresErrorCodes.ForeignKeyViolation => Fail.InUse(ForeignKeyMessage(pg.ConstraintName)),
+            // ON DELETE RESTRICT avisa con otro código, pero es el mismo caso.
+            PostgresErrorCodes.RestrictViolation => Fail.InUse(ForeignKeyMessage(pg.ConstraintName)),
             PostgresErrorCodes.CheckViolation => Fail.Validation("Un valor no cumple las reglas de la base de datos: " + pg.ConstraintName),
             PostgresErrorCodes.NotNullViolation => Fail.Validation($"Falta un dato obligatorio ({pg.ColumnName})."),
             PostgresErrorCodes.StringDataRightTruncation => Fail.Validation("Un texto es demasiado largo."),
@@ -43,7 +45,7 @@ public sealed class PostgresExceptionTranslator : IExceptionTranslator
 
     private static string ForeignKeyMessage(string? constraint) => constraint switch
     {
-        "detalle_carrito_asiento_id_fkey" => "La función tiene asientos apartados en un carrito: inténtalo cuando expire.",
+        "detalle_carrito_asiento_id_fkey" => "La función tiene asientos en un carrito de compra ya pagado. Desactívala para quitarla de la venta.",
         "detalle_venta_boleto_asiento_id_fkey" => "La función tiene boletos vendidos.",
         "detalle_personalizacion_opcion_id_fkey" or "personalizacion_venta_opcion_id_fkey" =>
             "Una opción que quitaste ya se usó en ventas o carritos: déjala y desactívala en el catálogo del complejo.",

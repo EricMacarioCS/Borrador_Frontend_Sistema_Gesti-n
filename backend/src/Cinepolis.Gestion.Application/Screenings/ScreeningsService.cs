@@ -53,6 +53,33 @@ public sealed class ScreeningsService(
         return new SchedulePlanDto(result.TooMany, await ToDtoAsync(result.Rows, ct));
     }
 
+    /// <summary>Revisa una lista exacta de funciones, en orden: cada una cuenta las anteriores como ocupadas.</summary>
+    public async Task<SchedulePlanDto> PreviewListAsync(ScreeningListInput input, CancellationToken ct)
+    {
+        var requests = await ReadItemsAsync(input, ct);
+        var rows = await PlanListAsync(requests, lockRooms: false, ct);
+        return new SchedulePlanDto(false, await ToDtoAsync(rows, ct));
+    }
+
+    /// <summary>Crea las funciones válidas de la lista. Vuelve a revisar todo dentro de la transacción.</summary>
+    public async Task<ListDto<ScreeningDto>> CreateListAsync(ScreeningListInput input, string? idempotencyKey, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(idempotencyKey)) throw Fail.Malformed("Falta Idempotency-Key.");
+        var fingerprint = JsonSerializer.Serialize(input);
+
+        return await idempotency.RunAsync($"{user.UserId}|screening-list", idempotencyKey, fingerprint, async () =>
+        {
+            var requests = await ReadItemsAsync(input, ct);
+            var ids = await unitOfWork.InTransactionAsync(async token =>
+            {
+                var rows = (await PlanListAsync(requests, lockRooms: true, token)).Where(r => r.Problem is null && r.Room is not null).ToList();
+                if (rows.Count == 0) throw Fail.Validation("No hay funciones válidas para crear.");
+                return await InsertRowsAsync(rows, token);
+            }, ct);
+            return await ToListAsync(ids, ct);
+        }, ct);
+    }
+
     public async Task<ListDto<ScreeningDto>> CreateBatchAsync(ScheduleInput input, string? idempotencyKey, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(idempotencyKey)) throw Fail.Malformed("Falta Idempotency-Key.");
@@ -69,27 +96,35 @@ public sealed class ScreeningsService(
                 if (result.TooMany) throw Fail.Validation($"El lote supera {options.Value.MaxScreeningsPerBatch} funciones.");
                 var rows = result.Rows.Where(r => r.Problem is null && r.Room is not null && !excluded.Contains(r.Key)).ToList();
                 if (rows.Count == 0) throw Fail.Validation("No hay funciones válidas para crear.");
-
-                var created = new List<NewScreening>();
-                foreach (var row in rows)
-                {
-                    var format = await projections.ByCodeAsync(row.Projection, "projections", token);
-                    // es_preventa queda en su valor por omisión: el panel no maneja etapas de cartelera.
-                    created.Add(new NewScreening(row.Movie.Id, row.Room!.Id, row.Date, row.StartTime, row.EndTime, format.FormatId,
-                        Codes.Languages.ToDb(row.Language, "languages"), IsPresale: false));
-                }
-                var ids = await screenings.InsertManyAsync(created, token);
-                var titles = string.Join(", ", rows.Select(r => r.Movie.Title).Distinct());
-                await audit.RecordAsync("Funciones", $"Programó {ids.Count} {(ids.Count == 1 ? "función" : "funciones")} de {titles}.",
-                    "funcion", string.Join(",", ids.Take(20)), AuditAction.Insert, token);
-                return ids;
+                return await InsertRowsAsync(rows, token);
             }, ct);
-
-            var records = await screenings.GetManyAsync(ids, ct);
-            var items = new List<ScreeningDto>(records.Count);
-            foreach (var record in records) items.Add(await ToDtoAsync(record, ct));
-            return new ListDto<ScreeningDto>(items);
+            return await ToListAsync(ids, ct);
         }, ct);
+    }
+
+    private async Task<IReadOnlyList<int>> InsertRowsAsync(IReadOnlyList<PlannedRow> rows, CancellationToken ct)
+    {
+        var created = new List<NewScreening>();
+        foreach (var row in rows)
+        {
+            var format = await projections.ByCodeAsync(row.Projection, "projections", ct);
+            // es_preventa queda en su valor por omisión: el panel no maneja etapas de cartelera.
+            created.Add(new NewScreening(row.Movie.Id, row.Room!.Id, row.Date, row.StartTime, row.EndTime, format.FormatId,
+                Codes.Languages.ToDb(row.Language, "languages"), IsPresale: false));
+        }
+        var ids = await screenings.InsertManyAsync(created, ct);
+        var titles = string.Join(", ", rows.Select(r => r.Movie.Title).Distinct());
+        await audit.RecordAsync("Funciones", $"Programó {ids.Count} {(ids.Count == 1 ? "función" : "funciones")} de {titles}.",
+            "funcion", string.Join(",", ids.Take(20)), AuditAction.Insert, ct);
+        return ids;
+    }
+
+    private async Task<ListDto<ScreeningDto>> ToListAsync(IReadOnlyList<int> ids, CancellationToken ct)
+    {
+        var records = await screenings.GetManyAsync(ids, ct);
+        var items = new List<ScreeningDto>(records.Count);
+        foreach (var record in records) items.Add(await ToDtoAsync(record, ct));
+        return new ListDto<ScreeningDto>(items);
     }
 
     public async Task<ScreeningDto> UpdateAsync(string routeId, ScreeningUpdateInput input, CancellationToken ct)
@@ -119,6 +154,8 @@ public sealed class ScreeningsService(
                 throw Fail.InUse("La función ya tiene boletos vendidos o apartados: no se puede mover ni desactivar.");
             if (!room.FormatIds.Contains(format.FormatId))
                 throw Fail.Validation($"La sala {room.Number} no proyecta en {format.Name}.", "projection");
+            if (roomId != screening.RoomId && !room.HasSeatTemplate)
+                throw Fail.Validation($"La sala {room.Number} no tiene plano de asientos: no se puede programar en ella.", "roomId");
             if (moves && active && !IsUpcoming(date, start)) throw Fail.Validation("El horario ya pasó.", "startTime");
 
             var (end, _) = ClockTime.EndOf(start, screening.MovieDuration);
@@ -146,11 +183,17 @@ public sealed class ScreeningsService(
             {
                 user.RequireScope(screening.ComplexId);
                 if (screening.HasTicketsSold) throw Fail.InUse("Una de las funciones ya tiene boletos vendidos: no se puede retirar.");
-                if (screening.HasReservedSeats) throw Fail.InUse("Una de las funciones tiene asientos apartados en un carrito: inténtalo cuando expire.");
                 if (!IsUpcoming(screening.Date, screening.StartTime)) throw Fail.InUse("Una de las funciones ya empezó: se conserva como historial.");
             }
+            // Un carrito activo que no ha vencido es alguien comprando ahora: no se toca.
+            var now = clock.Today.ToDateTime(clock.TimeOfDay);
+            if (await screenings.InLiveCartAsync(ids, now, token))
+                throw Fail.InUse("Una de las funciones tiene asientos en un carrito activo: alguien está comprando. Inténtalo cuando expire.");
+            // Los carritos vencidos o abandonados dejan amarrados los asientos; se liberan antes de borrar.
+            var released = await screenings.ReleaseStaleCartsAsync(ids, now, token);
             await screenings.DeleteManyAsync(ids, token);
-            await audit.RecordAsync("Funciones", $"Retiró {ids.Count} {(ids.Count == 1 ? "función" : "funciones")}.",
+            var detail = released > 0 ? $" Se quitaron {released} {(released == 1 ? "asiento" : "asientos")} de carritos vencidos." : "";
+            await audit.RecordAsync("Funciones", $"Retiró {ids.Count} {(ids.Count == 1 ? "función" : "funciones")}.{detail}",
                 "funcion", string.Join(",", ids.Take(20)), AuditAction.Delete, token);
             return true;
         }, ct);
@@ -201,31 +244,93 @@ public sealed class ScreeningsService(
         return new ScheduleRequest(movieIds, languages, complexIds, roomTypes, projectionCodes, roomIds, dates, times);
     }
 
-    private async Task<PlanResult> PlanAsync(ScheduleRequest request, IReadOnlySet<string>? excluded, bool lockRooms, CancellationToken ct)
+    /// <summary>Cada función de la lista como una solicitud de una sola combinación, con su sala fija.</summary>
+    private async Task<IReadOnlyList<ScheduleRequest>> ReadItemsAsync(ScreeningListInput input, CancellationToken ct)
+    {
+        var items = Input.List(input.Items, "items");
+        if (items.Count == 0) throw Fail.Validation("Agrega al menos una función.", "items");
+        if (items.Count > options.Value.MaxScreeningsPerBatch)
+            throw Fail.Validation($"La lista supera {options.Value.MaxScreeningsPerBatch} funciones.", "items");
+
+        var complexIds = items.Select(i => Input.BodyId(i.ComplexId, "El complejo", "items")).Distinct().ToList();
+        foreach (var complexId in complexIds) user.RequireScope(complexId);
+        var rooms = (await screenings.RoomsAsync(complexIds, ct)).ToDictionary(r => r.Id);
+
+        var requests = new List<ScheduleRequest>(items.Count);
+        foreach (var item in items)
+        {
+            var complexId = Input.BodyId(item.ComplexId, "El complejo", "items");
+            var roomId = Input.BodyId(item.RoomId, "La sala", "items");
+            if (!rooms.TryGetValue(roomId, out var room) || room.ComplexId != complexId)
+                throw Fail.Validation("La sala no existe en ese complejo.", "items");
+            if (!ClockTime.IsValid(item.StartTime)) throw Fail.Validation("Hay un horario inválido.", "items");
+            if (!Codes.Languages.IsKnownCode(item.Language)) throw Fail.Validation("Idioma desconocido.", "items");
+            var projection = await projections.ByCodeAsync(item.Projection, "items", ct);
+            requests.Add(new ScheduleRequest(
+                [Input.BodyId(item.MovieId, "La película", "items")], [item.Language!], [complexId], [Codes.RoomTypes.ToCode(room.Type)],
+                [projection.Code], [roomId], [ClockTime.ParseDate(item.Date, "items", "Hay una fecha inválida")],
+                [ClockTime.Parse(item.StartTime, "items")]));
+        }
+        return requests;
+    }
+
+    /// <summary>Planea en orden: lo que ya pasó la revisión ocupa su sala para las siguientes.</summary>
+    private async Task<IReadOnlyList<PlannedRow>> PlanListAsync(IReadOnlyList<ScheduleRequest> requests, bool lockRooms, CancellationToken ct)
+    {
+        if (lockRooms) await screenings.LockRoomsAsync(requests.SelectMany(r => r.RoomIds).Distinct().Order().ToList(), ct);
+        // Una sola carga para toda la lista: antes eran tres consultas por función.
+        var data = await LoadPlanDataAsync(
+            requests.SelectMany(r => r.ComplexIds).Distinct().ToList(), requests.SelectMany(r => r.MovieIds).Distinct().ToList(),
+            requests.SelectMany(r => r.Dates).Distinct().ToList(), lockRooms: false, ct);
+        var accepted = new List<PlanScreening>();
+        var rows = new List<PlannedRow>(requests.Count);
+        foreach (var request in requests)
+        {
+            var row = Plan(request, data, excluded: null, accepted).Rows.Single();
+            rows.Add(row);
+            if (row.Problem is null && row.Room is not null)
+                accepted.Add(new PlanScreening(row.Movie.Id, row.Room.Id, row.Date, row.StartTime, row.Projection, row.Language,
+                    row.Movie.DurationMinutes, row.Movie.Title));
+        }
+        return rows;
+    }
+
+    /// <summary>Lo que necesita el planificador: salas, películas y funciones ya programadas. Se carga una sola vez.</summary>
+    private sealed record PlanData(
+        IReadOnlyList<PlanRoom> Rooms, IReadOnlyList<PlanMovie> Movies, IReadOnlyList<PlanScreening> Existing, IReadOnlyList<ProjectionFormat> Formats);
+
+    private async Task<PlanData> LoadPlanDataAsync(
+        IReadOnlyList<int> complexIds, IReadOnlyList<int> movieIds, IReadOnlyList<DateOnly> dates, bool lockRooms, CancellationToken ct)
     {
         var formats = await projections.AllAsync(ct);
         string CodeOf(int formatId) => formats.FirstOrDefault(f => f.FormatId == formatId)?.Code ?? $"formato-{formatId}";
 
-        var rooms = (await screenings.RoomsAsync(request.ComplexIds, ct))
-            .Select(r => new PlanRoom(r.Id, r.ComplexId, r.Number, Codes.RoomTypes.ToCode(r.Type), r.FormatIds.Select(CodeOf).ToList()))
+        var rooms = (await screenings.RoomsAsync(complexIds, ct))
+            .Select(r => new PlanRoom(r.Id, r.ComplexId, r.Number, Codes.RoomTypes.ToCode(r.Type), r.FormatIds.Select(CodeOf).ToList(), r.HasSeatTemplate))
             .ToList();
         if (lockRooms) await screenings.LockRoomsAsync(rooms.Select(r => r.Id).ToList(), ct);
 
-        var movies = (await screenings.MoviesAsync(request.MovieIds, ct))
+        var movies = (await screenings.MoviesAsync(movieIds, ct))
             .Select(m => new PlanMovie(m.Id, m.Title, m.DurationMinutes)).ToList();
 
-        var existing = request.Dates.Count == 0 ? [] : await screenings.ActiveInRoomsAsync(
-            rooms.Select(r => r.Id).ToList(), request.Dates.Min().AddDays(-1), request.Dates.Max().AddDays(1), ct);
+        var existing = dates.Count == 0 ? [] : await screenings.ActiveInRoomsAsync(
+            rooms.Select(r => r.Id).ToList(), dates.Min().AddDays(-1), dates.Max().AddDays(1), ct);
 
-        var context = new PlanContext(
-            request, movies, rooms,
+        return new PlanData(rooms, movies,
             existing.Select(s => new PlanScreening(s.MovieId, s.RoomId, s.Date, s.StartTime, CodeOf(s.FormatId),
                 Codes.Languages.ToCode(s.Language), ClockTime.DurationBetween(s.StartTime, s.EndTime), s.Title)).ToList(),
+            formats);
+    }
+
+    private PlanResult Plan(ScheduleRequest request, PlanData data, IReadOnlySet<string>? excluded, IReadOnlyList<PlanScreening>? alsoPlanned = null) =>
+        planner.Plan(new PlanContext(
+            request, data.Movies, data.Rooms, alsoPlanned is null ? data.Existing : [.. data.Existing, .. alsoPlanned],
             clock.Today, clock.TimeOfDay, options.Value.CleaningMinutes, options.Value.MaxScreeningsPerBatch, excluded,
             Codes.RoomTypes.NameOf,
-            code => formats.FirstOrDefault(f => f.Code == code)?.Name ?? code);
-        return planner.Plan(context);
-    }
+            code => data.Formats.FirstOrDefault(f => f.Code == code)?.Name ?? code));
+
+    private async Task<PlanResult> PlanAsync(ScheduleRequest request, IReadOnlySet<string>? excluded, bool lockRooms, CancellationToken ct) =>
+        Plan(request, await LoadPlanDataAsync(request.ComplexIds, request.MovieIds, request.Dates, lockRooms, ct), excluded);
 
     private async Task<IReadOnlyList<PlanRowDto>> ToDtoAsync(IReadOnlyList<PlannedRow> rows, CancellationToken ct)
     {

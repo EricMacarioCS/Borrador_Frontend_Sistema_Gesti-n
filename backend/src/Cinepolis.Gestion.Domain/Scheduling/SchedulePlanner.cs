@@ -1,6 +1,7 @@
 namespace Cinepolis.Gestion.Domain.Scheduling;
 
-public sealed record PlanRoom(int Id, int ComplexId, int Number, string Type, IReadOnlyList<string> Projections);
+/// <param name="HasSeats">Tiene plano en <c>asiento_plantilla</c>. Sin plano, la función se crearía sin asientos y no se podría vender.</param>
+public sealed record PlanRoom(int Id, int ComplexId, int Number, string Type, IReadOnlyList<string> Projections, bool HasSeats = true);
 public sealed record PlanMovie(int Id, string Title, int DurationMinutes);
 public sealed record PlanScreening(int MovieId, int RoomId, DateOnly Date, TimeOnly StartTime, string Projection, string Language, int DurationMinutes, string Title);
 
@@ -65,7 +66,7 @@ public sealed class SchedulePlanner(IRoomSelectionStrategy strategy)
 {
     private sealed record Busy(long Start, long End, string Title);
 
-    private sealed record Target(int ComplexId, string RoomType, string Projection, IReadOnlyList<PlanRoom> Matching, PlanRoom? Fixed);
+    private sealed record Target(int ComplexId, string RoomType, string Projection, IReadOnlyList<PlanRoom> Matching, PlanRoom? Fixed, int WithoutSeats);
 
     private sealed record Candidate(Target Target, PlanMovie Movie, DateOnly Date, TimeOnly Time, string Language, string Key);
 
@@ -78,11 +79,13 @@ public sealed class SchedulePlanner(IRoomSelectionStrategy strategy)
             from complexId in request.ComplexIds
             from roomType in request.RoomTypes
             from projection in request.Projections
-            let matching = strategy.Order(context.Rooms.Where(room =>
+            let compatible = strategy.Order(context.Rooms.Where(room =>
                 room.ComplexId == complexId && room.Type == roomType && room.Projections.Contains(projection)))
-            let chosen = matching.Where(room => request.RoomIds.Contains(room.Id)).ToList()
+            // Solo las salas con plano se asignan; una sin plano elegida a mano da problema.
+            let matching = compatible.Where(room => room.HasSeats).ToList()
+            let chosen = compatible.Where(room => request.RoomIds.Contains(room.Id)).ToList()
             from fixedRoom in chosen.Count > 0 ? chosen.Cast<PlanRoom?>() : [null]
-            select new Target(complexId, roomType, projection, matching, fixedRoom)).ToList();
+            select new Target(complexId, roomType, projection, matching, fixedRoom, compatible.Count - matching.Count)).ToList();
 
         long total = (long)movies.Count * request.Languages.Count * request.Dates.Count * request.Times.Count * targets.Count;
         if (total > context.MaxBatch) return new PlanResult([], TooMany: true);
@@ -170,7 +173,9 @@ public sealed class SchedulePlanner(IRoomSelectionStrategy strategy)
         if (c.Date < context.Today || (c.Date == context.Today && c.Time <= context.Now)) return "El horario ya pasó";
         if (scheduled.Contains(DuplicateKey(c.Movie.Id, c.Target.ComplexId, c.Date, c.Time, c.Target.RoomType, c.Target.Projection, c.Language)))
             return "Esta función ya está programada";
-        if (c.Target.Matching.Count == 0) return $"El complejo no tiene salas {label}";
+        if (c.Target.Fixed is { HasSeats: false } room) return $"La sala {room.Number} no tiene plano de asientos: no se puede programar en ella";
+        if (c.Target.Matching.Count == 0)
+            return c.Target.WithoutSeats > 0 ? $"Las salas {label} del complejo no tienen plano de asientos" : $"El complejo no tiene salas {label}";
         return null;
     }
 

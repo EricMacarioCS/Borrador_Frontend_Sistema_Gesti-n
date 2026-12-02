@@ -70,6 +70,96 @@ public sealed class ScreeningsTests(ApiFixture api)
     }
 
     [Fact]
+    public async Task La_lista_exacta_revisa_en_orden_y_crea_solo_las_validas()
+    {
+        using var admin = await api.SignedInAsync(ApiFixture.Admin);
+        var movieId = (await TestData.CreateMovieAsync(admin)).Text("id");
+        var roomId = (await admin.GetAsync("complexes/1/rooms")).Expect(HttpStatusCode.OK).Items[0].GetProperty("id").GetString();
+        var date = TestData.Date(34);
+        object Item(string time) => new { movieId, complexId = "1", roomId, date, startTime = time, projection = "2d", language = "sub" };
+        // La de las 10:30 choca con la de las 10:00 de la misma lista; la de las 12:00 ya cabe.
+        var list = new { items = new[] { Item("10:00"), Item("10:30"), Item("12:00") } };
+
+        var rows = (await admin.PostAsync("screening-lists/preview", list)).Expect(HttpStatusCode.OK).Body.GetProperty("rows").EnumerateArray().ToList();
+        Assert.Equal(3, rows.Count);
+        Assert.Equal(JsonValueKind.Null, rows[0].GetProperty("problem").ValueKind);
+        Assert.False(string.IsNullOrEmpty(rows[1].GetProperty("problem").GetString()));
+        Assert.Equal(JsonValueKind.Null, rows[2].GetProperty("problem").ValueKind);
+
+        var created = (await admin.PostAsync("screening-lists", list, Guid.NewGuid().ToString())).Expect(HttpStatusCode.Created).Items;
+        Assert.Equal(new[] { "10:00", "12:00" }, created.Select(s => s.GetProperty("startTime").GetString()!).ToArray());
+        Assert.Equal(2L, await api.ScalarAsync<long>(
+            "select count(*) from funcion where pelicula_id = @movie and idioma = 'Subtitulada'", new { movie = int.Parse(movieId) }));
+    }
+
+    [Fact]
+    public async Task No_se_programa_en_una_sala_sin_plano_de_asientos()
+    {
+        using var admin = await api.SignedInAsync(ApiFixture.Admin);
+        var movieId = (await TestData.CreateMovieAsync(admin)).Text("id");
+        var roomId = (await admin.GetAsync("complexes/1/rooms")).Expect(HttpStatusCode.OK).Items[0].GetProperty("id").GetString()!;
+        var template = await api.ScalarAsync<long>("select count(*) from asiento_plantilla where sala_id = @id", new { id = int.Parse(roomId) });
+        // Solo en la base temporal de la prueba: se quita el plano y se restaura al final.
+        await api.ExecuteAsync("create table plano_respaldo as select * from asiento_plantilla where sala_id = @id; delete from asiento_plantilla where sala_id = @id",
+            new { id = int.Parse(roomId) });
+        try
+        {
+            var listed = (await admin.GetAsync("complexes/1/rooms")).Expect(HttpStatusCode.OK).Items;
+            Assert.False(listed.Single(r => r.GetProperty("id").GetString() == roomId).GetProperty("hasSeatTemplate").GetBoolean());
+            Assert.All(listed.Where(r => r.GetProperty("id").GetString() != roomId), r => Assert.True(r.GetProperty("hasSeatTemplate").GetBoolean()));
+            var list = new { items = new[] { new { movieId, complexId = "1", roomId, date = TestData.Date(35), startTime = "10:00", projection = "2d", language = "es" } } };
+            var row = (await admin.PostAsync("screening-lists/preview", list)).Expect(HttpStatusCode.OK).Body.GetProperty("rows")[0];
+            Assert.Contains("no tiene plano de asientos", row.GetProperty("problem").GetString());
+            (await admin.PostAsync("screening-lists", list, Guid.NewGuid().ToString())).Expect((HttpStatusCode)422);
+            Assert.Equal(0L, await api.ScalarAsync<long>("select count(*) from funcion where pelicula_id = @movie", new { movie = int.Parse(movieId) }));
+        }
+        finally
+        {
+            await api.ExecuteAsync("insert into asiento_plantilla select * from plano_respaldo; drop table plano_respaldo");
+        }
+        Assert.Equal(template, await api.ScalarAsync<long>("select count(*) from asiento_plantilla where sala_id = @id", new { id = int.Parse(roomId) }));
+    }
+
+    [Fact]
+    public async Task Al_eliminar_se_liberan_los_carritos_vencidos_pero_no_uno_activo()
+    {
+        using var admin = await api.SignedInAsync(ApiFixture.Admin);
+        var movieId = (await TestData.CreateMovieAsync(admin)).Text("id");
+        var created = (await admin.PostAsync("screening-batches", TestData.Schedule(movieId, "1", TestData.Date(36), "10:00", "18:00"), Guid.NewGuid().ToString()))
+            .Expect(HttpStatusCode.Created).Items;
+        var (stale, live) = (int.Parse(created[0].GetProperty("id").GetString()!), int.Parse(created[1].GetProperty("id").GetString()!));
+
+        async Task<int> CartAsync(int screening, string state, string expires)
+        {
+            var cart = await api.ScalarAsync<int>($"insert into carrito (fecha_expiracion, estado) values ({expires}, '{state}') returning carrito_id");
+            await api.ExecuteAsync(
+                "insert into detalle_carrito (carrito_id, tipo_item, cantidad, precio_unitario, asiento_id) " +
+                "select @cart, 'boleto', 1, 80, min(asiento_id) from asiento where funcion_id = @screening",
+                new { cart, screening });
+            return cart;
+        }
+        // El sitio web deja los renglones aunque el carrito se abandone o venza; la llave RESTRICT impedía borrar.
+        var abandoned = await CartAsync(stale, "abandonado", "now() - interval '1 hour'");
+        var expired = await CartAsync(stale, "activo", "now() - interval '1 day'");
+        var buying = await CartAsync(live, "activo", "now() + interval '1 day'");
+
+        // Con un carrito activo vigente no se borra nada.
+        var refused = await admin.PostAsync("screenings/removals", new { ids = new[] { live.ToString() } });
+        Assert.Equal("RESOURCE_IN_USE", refused.Code);
+        Assert.Contains("carrito activo", refused.Text("detail"));
+        Assert.Equal(1L, await api.ScalarAsync<long>("select count(*) from funcion where funcion_id = @live", new { live }));
+
+        // Con carritos vencidos o abandonados se liberan y la función se borra con sus asientos.
+        (await admin.PostAsync("screenings/removals", new { ids = new[] { stale.ToString() } })).Expect(HttpStatusCode.NoContent);
+        Assert.Equal(0L, await api.ScalarAsync<long>("select count(*) from funcion where funcion_id = @stale", new { stale }));
+        Assert.Equal(0L, await api.ScalarAsync<long>("select count(*) from asiento where funcion_id = @stale", new { stale }));
+        Assert.Equal(0L, await api.ScalarAsync<long>("select count(*) from carrito where carrito_id = any(@carts)", new { carts = new[] { abandoned, expired } }));
+        Assert.Equal(1L, await api.ScalarAsync<long>("select count(*) from carrito where carrito_id = @buying", new { buying }));
+
+        await api.ExecuteAsync("delete from detalle_carrito where carrito_id = @buying; delete from carrito where carrito_id = @buying", new { buying });
+    }
+
+    [Fact]
     public async Task Mover_una_funcion_encima_de_otra_da_conflicto_de_horario()
     {
         using var admin = await api.SignedInAsync(ApiFixture.Admin);

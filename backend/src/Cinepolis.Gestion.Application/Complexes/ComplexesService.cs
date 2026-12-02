@@ -13,7 +13,8 @@ public sealed record ComplexInput(
     long? Version, string? Name, string? Slug, string? Kind, string? CityId, string? Address, string? PostalCode,
     string? OpenedOn, string? ImageUrl, string? VistaId);
 
-public sealed record RoomDto(string Id, long Version, string ComplexId, int Number, string Name, LabeledDto Type, IReadOnlyList<LabeledDto> Projections, int Capacity);
+/// <param name="HasSeatTemplate">Tiene plano en <c>asiento_plantilla</c>. Sin plano no se puede programar: las funciones quedarían sin asientos.</param>
+public sealed record RoomDto(string Id, long Version, string ComplexId, int Number, string Name, LabeledDto Type, IReadOnlyList<LabeledDto> Projections, int Capacity, bool HasSeatTemplate);
 public sealed record RoomInput(long? Version, string? Name, string? Type, IReadOnlyList<string>? Projections);
 
 public sealed record SeatDto(int Column, string Kind);
@@ -24,7 +25,7 @@ public sealed record SeatRowInput(string? Label, IReadOnlyList<SeatInput>? Seats
 public sealed record SeatInput(int? Column, string? Kind);
 
 public sealed record ComplexWrite(string Name, string Slug, string Kind, int CityId, string Address, string PostalCode, DateOnly OpenedOn, string? ImageUrl, string? VistaId);
-public sealed record RoomRecord(int Id, long Version, int ComplexId, int Number, string Name, string Type, int Capacity, IReadOnlyList<int> FormatIds);
+public sealed record RoomRecord(int Id, long Version, int ComplexId, int Number, string Name, string Type, int Capacity, IReadOnlyList<int> FormatIds, bool HasSeatTemplate = true);
 public sealed record TemplateSeat(string Row, int Column, string Kind, string? ApiId = null, string? AreaCategoryCode = null);
 public sealed record SeatTemplateRecord(long Version, IReadOnlyList<TemplateSeat> Seats);
 public sealed record FutureScreening(DateOnly Date, TimeOnly StartTime, int FormatId);
@@ -199,7 +200,7 @@ public sealed partial class ComplexesService(
         foreach (var formatId in room.FormatIds) labels.Add(await projections.LabelAsync(formatId, ct));
         var type = Codes.RoomTypes.ToCode(room.Type, "traditional");
         return new RoomDto(room.Id.ToString(), room.Version, room.ComplexId.ToString(), room.Number, room.Name,
-            new LabeledDto(type, Codes.RoomTypes.NameOf(type)), labels, room.Capacity);
+            new LabeledDto(type, Codes.RoomTypes.NameOf(type)), labels, room.Capacity, room.HasSeatTemplate);
     }
 
     private static SeatTemplateDto ToDto(RoomRecord room, SeatTemplateRecord template) => new(

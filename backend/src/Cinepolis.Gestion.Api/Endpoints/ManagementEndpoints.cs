@@ -75,6 +75,10 @@ public static class ManagementEndpoints
             .Need(P.ScreeningsManage);
         api.MapPost("/screening-batches", async (ScheduleInput input, [FromHeader(Name = "Idempotency-Key")] string? key, ScreeningsService s, CancellationToken ct) =>
             TypedResults.Created((string?)null, await s.CreateBatchAsync(input, key, ct))).Need(P.ScreeningsManage);
+        api.MapPost("/screening-lists/preview", (ScreeningListInput input, ScreeningsService s, CancellationToken ct) => s.PreviewListAsync(input, ct))
+            .Need(P.ScreeningsManage);
+        api.MapPost("/screening-lists", async (ScreeningListInput input, [FromHeader(Name = "Idempotency-Key")] string? key, ScreeningsService s, CancellationToken ct) =>
+            TypedResults.Created((string?)null, await s.CreateListAsync(input, key, ct))).Need(P.ScreeningsManage);
         api.MapPut("/screenings/{id}", (string id, ScreeningUpdateInput input, ScreeningsService s, CancellationToken ct) => s.UpdateAsync(id, input, ct))
             .Need(P.ScreeningsManage);
         api.MapPost("/screenings/removals", async (RemovalInput input, ScreeningsService s, CancellationToken ct) =>

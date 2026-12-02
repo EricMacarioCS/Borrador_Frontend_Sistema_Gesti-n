@@ -107,6 +107,13 @@ export function createHttpAdapters(options: HttpAdapterOptions): Omit<Services, 
         const body = await http.post('/screening-batches', { body: { ...request, excludedKeys }, idempotencyKey })
         return M.parse(S.ListOf(S.ScreeningDto), body, 'screening-batch').items.map(M.toScreening)
       },
+      async previewList(items, signal) {
+        return M.toSchedulePlan(M.parse(S.SchedulePlanDto, await http.post('/screening-lists/preview', { body: { items }, signal }), 'schedule-plan'))
+      },
+      async createList(items, idempotencyKey) {
+        const body = await http.post('/screening-lists', { body: { items }, idempotencyKey })
+        return M.parse(S.ListOf(S.ScreeningDto), body, 'screening-list').items.map(M.toScreening)
+      },
       async update(id, input) {
         return M.toScreening(M.parse(S.ScreeningDto, await http.put(path('/screenings/{id}', id), { body: input }), 'screening'))
       },

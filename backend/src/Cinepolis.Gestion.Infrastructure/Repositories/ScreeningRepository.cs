@@ -34,6 +34,7 @@ public sealed class ScreeningRepository(DbSession db) : Repository(db), IScreeni
         public int Number { get; set; }
         public string Type { get; set; } = "";
         public int[] FormatIds { get; set; } = [];
+        public bool HasSeatTemplate { get; set; }
     }
 
     private sealed class BookedRow
@@ -62,7 +63,8 @@ public sealed class ScreeningRepository(DbSession db) : Repository(db), IScreeni
                p.duracion_min as MovieDuration, s.complejo_id as ComplexId, s.sala_id as RoomId, s.numero_sala as RoomNumber,
                s.tipo_sala as RoomType, f.formato_id as FormatId, f.idioma as Language, f.fecha_funcion as Date,
                f.hora_inicio as StartTime, f.hora_termino as EndTime, f.es_preventa as IsPresale, f.activa as Active,
-               exists(select 1 from asiento a where a.funcion_id = f.funcion_id and a.estado = 'vendido') as HasTicketsSold,
+               (exists(select 1 from asiento a where a.funcion_id = f.funcion_id and a.estado = 'vendido')
+                or exists(select 1 from detalle_venta_boleto v join asiento a on a.asiento_id = v.asiento_id where a.funcion_id = f.funcion_id)) as HasTicketsSold,
                exists(select 1 from asiento a where a.funcion_id = f.funcion_id and a.estado = 'reservado') as HasReservedSeats
         from funcion f
         join sala s on s.sala_id = f.sala_id
@@ -88,14 +90,15 @@ public sealed class ScreeningRepository(DbSession db) : Repository(db), IScreeni
     public async Task<IReadOnlyList<RoomForPlanning>> RoomsAsync(IReadOnlyList<int> complexIds, CancellationToken ct) =>
         (await QueryAsync<RoomRow>("""
             select s.sala_id as Id, s.complejo_id as ComplexId, s.numero_sala as Number, s.tipo_sala as Type,
-                   coalesce(array_agg(sf.formato_id order by sf.formato_id) filter (where sf.formato_id is not null), '{}') as FormatIds
+                   coalesce(array_agg(sf.formato_id order by sf.formato_id) filter (where sf.formato_id is not null), '{}') as FormatIds,
+                   exists(select 1 from asiento_plantilla ap where ap.sala_id = s.sala_id) as HasSeatTemplate
             from sala s
             left join sala_formato_sala sf on sf.sala_id = s.sala_id
             where s.complejo_id = any(@complexIds)
             group by s.sala_id
             order by s.complejo_id, s.numero_sala
             """, new { complexIds = complexIds.ToArray() }, ct))
-        .Select(r => new RoomForPlanning(r.Id, r.ComplexId, r.Number, r.Type, r.FormatIds)).ToList();
+        .Select(r => new RoomForPlanning(r.Id, r.ComplexId, r.Number, r.Type, r.FormatIds, r.HasSeatTemplate)).ToList();
 
     public Task LockRoomsAsync(IReadOnlyList<int> roomIds, CancellationToken ct) =>
         ExecuteAsync("select 1 from sala where sala_id = any(@roomIds) order by sala_id for update", new { roomIds = roomIds.ToArray() }, ct);
@@ -157,6 +160,36 @@ public sealed class ScreeningRepository(DbSession db) : Repository(db), IScreeni
     /// <summary>Los asientos de la función se borran en cascada.</summary>
     public Task DeleteManyAsync(IReadOnlyList<int> screeningIds, CancellationToken ct) =>
         ExecuteAsync("delete from funcion where funcion_id = any(@ids)", new { ids = screeningIds.ToArray() }, ct);
+
+    // carrito.fecha_expiracion es timestamp sin zona en hora local: se compara con la hora local del negocio.
+    public Task<bool> InLiveCartAsync(IReadOnlyList<int> screeningIds, DateTime now, CancellationToken ct) =>
+        ScalarAsync<bool>("""
+            select exists(
+                select 1 from detalle_carrito d
+                join asiento a on a.asiento_id = d.asiento_id
+                join carrito c on c.carrito_id = d.carrito_id
+                where a.funcion_id = any(@ids) and c.estado = 'activo' and c.fecha_expiracion > @now)
+            """, new { ids = screeningIds.ToArray(), now }, ct);
+
+    public async Task<int> ReleaseStaleCartsAsync(IReadOnlyList<int> screeningIds, DateTime now, CancellationToken ct)
+    {
+        var carts = (await QueryAsync<int>("""
+            delete from detalle_carrito d
+            using asiento a, carrito c
+            where d.asiento_id = a.asiento_id and c.carrito_id = d.carrito_id
+              and a.funcion_id = any(@ids)
+              and (c.estado = 'abandonado' or (c.estado = 'activo' and c.fecha_expiracion <= @now))
+            returning d.carrito_id
+            """, new { ids = screeningIds.ToArray(), now }, ct)).ToList();
+        if (carts.Count == 0) return 0;
+        // Solo los carritos que se tocaron, y solo si quedaron vacíos.
+        await ExecuteAsync("""
+            delete from carrito c
+            where c.carrito_id = any(@carts) and c.estado <> 'convertido'
+              and not exists (select 1 from detalle_carrito d where d.carrito_id = c.carrito_id)
+            """, new { carts = carts.Distinct().ToArray() }, ct);
+        return carts.Count;
+    }
 
     private static ScreeningRecord ToRecord(Row r) => new(
         r.Id, r.Version, r.MovieId, r.MovieTitle, r.MovieDuration, r.ComplexId, r.RoomId, r.RoomNumber, r.RoomType, r.FormatId,

@@ -15,6 +15,7 @@ public sealed class ComplexRepository(DbSession db) : Repository(db), IComplexRe
         public string Type { get; set; } = "";
         public int Capacity { get; set; }
         public int[] FormatIds { get; set; } = [];
+        public bool HasSeatTemplate { get; set; }
     }
 
     private sealed class SeatRow
@@ -36,7 +37,8 @@ public sealed class ComplexRepository(DbSession db) : Repository(db), IComplexRe
     private static readonly string RoomSelect = $"""
         select s.sala_id as Id, s.{Version} as Version, s.complejo_id as ComplexId, s.numero_sala as Number, s.nombre_sala as Name,
                s.tipo_sala as Type, s.capacidad_asientos as Capacity,
-               coalesce(array_agg(sf.formato_id order by sf.formato_id) filter (where sf.formato_id is not null), array[]::int[]) as FormatIds
+               coalesce(array_agg(sf.formato_id order by sf.formato_id) filter (where sf.formato_id is not null), array[]::int[]) as FormatIds,
+               exists(select 1 from asiento_plantilla ap where ap.sala_id = s.sala_id) as HasSeatTemplate
         from sala s
         left join sala_formato_sala sf on sf.sala_id = s.sala_id
         """;
@@ -118,5 +120,5 @@ public sealed class ComplexRepository(DbSession db) : Repository(db), IComplexRe
         await ExecuteAsync("update sala set capacidad_asientos = @count where sala_id = @roomId", new { roomId, count = seats.Count }, ct);
     }
 
-    private static RoomRecord ToRecord(RoomRow r) => new(r.Id, r.Version, r.ComplexId, r.Number, r.Name, r.Type, r.Capacity, r.FormatIds);
+    private static RoomRecord ToRecord(RoomRow r) => new(r.Id, r.Version, r.ComplexId, r.Number, r.Name, r.Type, r.Capacity, r.FormatIds, r.HasSeatTemplate);
 }

@@ -39,7 +39,8 @@ export const capacityOf = (template: TemplateRec) => template.rows.reduce((sum, 
 export function roomJson(state: MockState, room: RoomRec): RoomJson {
   return {
     id: room.id, version: room.version, complexId: room.complexId, number: room.number, name: room.name,
-    type: roomTypeLabel(room.type), projections: room.projections.map(projectionLabel), capacity: capacityOf(templateOf(state, room))
+    type: roomTypeLabel(room.type), projections: room.projections.map(projectionLabel), capacity: capacityOf(templateOf(state, room)),
+    hasSeatTemplate: capacityOf(templateOf(state, room)) > 0
   }
 }
 
