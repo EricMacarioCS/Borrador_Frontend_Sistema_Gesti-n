@@ -41,14 +41,12 @@ export default function LoginView() {
 
   return (
     <div className="login">
-      <aside className="side">
-        <img className="logo" src="/logo.svg" alt="Cinépolis" />
-        <blockquote>Cartelera, funciones y precios en un solo lugar.<span>Panel de administración de Cinépolis.</span></blockquote>
-        <small>Sistema interno para el personal autorizado.</small>
+      <aside className="side" aria-hidden="true">
+        <div className="mosaic">{Array.from({ length: 24 }, (_, i) => <i key={i} className={`p p${i % 8}`} />)}</div>
       </aside>
       <main className="main">
       <section className="panel" aria-labelledby="titulo-acceso">
-        <img className="mobile-logo" src="/logo.svg" alt="Cinépolis" />
+        <img className="form-logo" src="/logo.svg" alt="Cinépolis" />
         <h1 id="titulo-acceso">Inicia sesión</h1>
         <p className="muted">Usa tu correo o usuario para continuar.</p>
         {notice && <p className="notice warning" role="status">{notice}</p>}
@@ -67,7 +65,7 @@ export default function LoginView() {
             </div>
           </div>
           {error && <p className="notice danger" role="alert">{error}</p>}
-          <button type="submit" className="btn btn-primary btn-block" disabled={busy}>{busy ? 'Entrando…' : 'Continuar'}</button>
+          <button type="submit" className="btn btn-primary btn-block btn-indigo" disabled={busy}>{busy ? 'Entrando…' : 'Continuar'}</button>
         </form>
         {services.mode === 'mock' && (
           <div className="demo">
