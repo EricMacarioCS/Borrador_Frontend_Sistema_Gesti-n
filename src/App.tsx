@@ -6,7 +6,7 @@ import AppTopbar from '@/app/layout/AppTopbar'
 import FeedbackHost from '@/app/layout/FeedbackHost'
 import { firstAllowed } from '@/app/navigation'
 import type { RouteHandle } from '@/app/router'
-import { useConfig, useServices } from '@/app/services'
+import { useConfig } from '@/app/services'
 import { useSession } from '@/app/stores/session'
 import { useIdleTimer } from '@/shared/hooks/idle'
 import './App.css'
@@ -39,7 +39,6 @@ function guard(handle: RouteHandle, store: ReturnType<typeof useSession>, fullPa
 export default function App() {
   const store = useSession()
   const config = useConfig()
-  const services = useServices()
   const queryClient = useQueryClient()
   const navigate = useNavigate()
   const location = useLocation()
@@ -75,13 +74,11 @@ export default function App() {
           {menuOpen && <div className="scrim" aria-hidden="true" onClick={() => setMenuOpen(false)} />}
           <div className="main-area">
             <AppTopbar onMenu={() => setMenuOpen(true)} />
-            {services.mode === 'mock' && <p className="demo-bar" role="note">Ambiente de demostración: datos simulados que solo existen en este navegador.</p>}
             <main id="contenido" className="page" tabIndex={-1}>
               <Outlet />
             </main>
             <footer className="footer">
-              <span>Proyecto académico, sin relación comercial con Cinépolis.</span>
-              <span>Versión {config.environmentName} · {services.mode === 'mock' ? 'simulación' : 'API'}</span>
+              <span>Proyecto académico, sin relación con Cinépolis.</span>
             </footer>
           </div>
         </div>

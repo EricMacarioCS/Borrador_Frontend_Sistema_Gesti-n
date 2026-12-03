@@ -34,6 +34,26 @@
 
   /* Series de las gráficas: boletos, alimentos y otros. */
 
+  /* Panel principal: marca y barra lateral */
+  --brand: #2b3a9f;
+  --brand-soft: #eef0fb;
+  --page-bg: #f6f7fb;
+  --card-line: #e5e8ef;
+  --sidebar-bg: rgba(52, 70, 170, .92);
+  --sidebar-ink: rgba(255, 255, 255, .88);
+  --sidebar-title: rgba(255, 255, 255, .82);
+  --sidebar-hover: rgba(255, 255, 255, .10);
+  --sidebar-active: rgba(255, 255, 255, .18);
+  --demo-bg: #fdf8ea;
+  --demo-line: #f1dfb4;
+  --demo-ink: #7a5b10;
+
+
+  /* Películas: estilo de cartelera, un color por sección y por clasificación */
+  --cine-red: #e4003a; --cine-red-strong: #b8002f;
+  --tone-red: #e4003a; --tone-purple: #7b2ff7; --tone-blue: #1565e0; --tone-amber: #c26a00; --tone-teal: #00857a;
+  --rating-aa: #15803d; --rating-a: #16a34a; --rating-b: #facc15; --rating-b15: #ea580c; --rating-c: #dc2626; --rating-d: #111827;
+
   --font-title: 'Montserrat Variable', 'Montserrat', system-ui, sans-serif;
   --font-body: 'Inter Variable', 'Inter', system-ui, sans-serif;
 

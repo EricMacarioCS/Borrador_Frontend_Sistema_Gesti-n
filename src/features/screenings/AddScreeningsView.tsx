@@ -282,7 +282,6 @@ export default function AddScreeningsView() {
       <div className="page-head">
         <div>
           <h1>Agregar funciones</h1>
-          <p>Una película en un complejo: cuántas funciones, de qué versión y a qué hora. Nada se guarda hasta que pulses Crear.</p>
         </div>
       </div>
 

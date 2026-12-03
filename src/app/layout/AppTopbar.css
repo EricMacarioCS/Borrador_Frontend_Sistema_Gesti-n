@@ -1,18 +1,17 @@
 .topbar { position: sticky; top: 0; z-index: 40; height: var(--topbar-height); padding: 0 var(--page-gutter); display: flex; align-items: center; gap: 12px; border-bottom: 1px solid var(--line); background: var(--surface); }
 .topbar .menu { display: none; }
-.topbar .crumb { color: var(--muted); font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.topbar .crumb span { margin: 0 6px; color: var(--line-strong); }
-.topbar .crumb strong { color: var(--ink); }
 .topbar .right { margin-left: auto; display: flex; align-items: center; gap: 14px; }
 .topbar .scope { display: inline-flex; align-items: center; gap: 8px; padding: 3px 10px; border-radius: 6px; border: 1px solid var(--line); color: var(--muted); font-size: 13px; font-weight: 500; }
-.topbar .dot { width: 7px; height: 7px; border-radius: 50%; background: #22a06b; }
 .topbar .user { display: flex; align-items: center; gap: 10px; }
-.topbar .avatar { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 50%; background: #eceef3; color: var(--ink); font-size: 12px; font-weight: 600; }
+.topbar .demo-pill { width: 30px; height: 30px; display: grid; place-items: center; border: 1px solid var(--demo-line); border-radius: 999px; background: var(--demo-bg); color: var(--demo-ink); }
+.wink-avatar { width: 36px; height: 36px; flex: none; display: grid; place-items: center; padding: 0; border: 1px solid var(--card-line); border-radius: 50%; background: var(--brand-soft); color: var(--brand); }
+.wink-avatar svg { transition: transform .12s ease-out; }
+.wink-avatar.winking svg { transform: rotate(-6deg); }
+@media (prefers-reduced-motion: reduce) { .wink-avatar svg { transition: none; } .wink-avatar.winking svg { transform: none; } }
 .topbar .who { display: grid; line-height: 1.25; }
 .topbar .who strong { font-size: 14px; }
-.topbar .who small { color: var(--muted); font-size: 12px; }
 @media (max-width: 1080px) { .topbar .menu { display: inline-grid; } }
+
 @media (max-width: 720px) {
-  .topbar .scope, .topbar .who { display: none; }
-  .topbar .crumb, .topbar .crumb span { font-size: 13px; }
+  .topbar .scope, .topbar .who, .topbar .demo-pill { display: none; }
 }

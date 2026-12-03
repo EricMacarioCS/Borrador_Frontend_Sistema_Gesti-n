@@ -1,17 +1,17 @@
 import { useNavigate } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
-import { LogOut, Menu } from 'lucide-react'
+import { FlaskConical, LogOut, MapPin, Menu } from 'lucide-react'
+import WinkAvatar from '@/app/layout/WinkAvatar'
+import { useServices } from '@/app/services'
 import { useSession } from '@/app/stores/session'
-import { useRouteHandle } from '@/App'
 import './AppTopbar.css'
 
 export default function AppTopbar({ onMenu }: { onMenu: () => void }) {
   const store = useSession()
-  const handle = useRouteHandle()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const user = store.session.user
-  const initials = (user?.name ?? '').split(' ').map(word => word[0]).slice(0, 2).join('').toUpperCase()
+  const services = useServices()
   const scope = store.chainAdmin ? 'Toda la cadena' : store.complexes[0]?.name ?? 'Sin complejo'
 
   async function signOut() {
@@ -23,12 +23,12 @@ export default function AppTopbar({ onMenu }: { onMenu: () => void }) {
   return (
     <header className="topbar">
       <button type="button" className="icon-btn menu" aria-label="Abrir menú" onClick={onMenu}><Menu size={20} /></button>
-      <p className="crumb">Administración <span aria-hidden="true">/</span> <strong>{handle.title}</strong></p>
       <div className="right">
-        <span className="scope"><span className="dot" aria-hidden="true" /> {scope}</span>
+        {services.mode === 'mock' && <span className="demo-pill" role="img" aria-label="Demostración con datos simulados" title="Demostración con datos simulados"><FlaskConical size={16} aria-hidden="true" /></span>}
+        <span className="scope"><MapPin size={14} aria-hidden="true" /> {scope}</span>
         <div className="user">
-          <span className="avatar" aria-hidden="true">{initials}</span>
-          <span className="who"><strong>{user?.name}</strong><small>{user?.roleName}</small></span>
+          <WinkAvatar name={user?.name ?? ''} />
+          <span className="who" title={user?.roleName}><strong>{user?.name}</strong></span>
         </div>
         <button type="button" className="icon-btn" aria-label="Cerrar sesión" title="Cerrar sesión" onClick={signOut}><LogOut size={18} /></button>
       </div>

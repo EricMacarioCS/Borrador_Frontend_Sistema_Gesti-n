@@ -115,7 +115,6 @@ export default function CopyWeekView() {
       <div className="page-head">
         <div>
           <h1>Copiar semana</h1>
-          <p>Repite la programación de una semana de cartelera en otra. Quita las películas que salen y luego agrega los estrenos.</p>
         </div>
         <Link to="/funciones" className="btn btn-secondary"><ArrowLeft size={16} /> Ver programación</Link>
       </div>

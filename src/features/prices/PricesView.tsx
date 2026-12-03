@@ -83,7 +83,6 @@ export default function PricesView() {
       <div className="page-head">
         <div>
           <h1>Tarifas</h1>
-          <p>Cada precio es explícito por complejo, tipo de sala, proyección y tipo de boleto. Las compras hechas conservan el precio que se cobró.</p>
         </div>
         {tab === 'prices' ? (
           <div className="page-actions">

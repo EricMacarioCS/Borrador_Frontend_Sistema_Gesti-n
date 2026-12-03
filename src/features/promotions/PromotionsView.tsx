@@ -31,7 +31,6 @@ export default function PromotionsView() {
       <div className="page-head">
         <div>
           <h1>Promociones y Club</h1>
-          <p>Una promoción por compra. Las del Club pueden limitarse a un nivel de socio.</p>
         </div>
         {tab === 'promotions' && <button type="button" className="btn btn-primary" onClick={() => setEditing({ promotion: null })}><Plus size={16} /> Nueva promoción</button>}
       </div>

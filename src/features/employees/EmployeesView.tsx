@@ -38,7 +38,6 @@ export default function EmployeesView() {
       <div className="page-head">
         <div>
           <h1>Empleados</h1>
-          <p>Personal de los complejos. Los salarios solo se muestran al editar un registro.</p>
         </div>
         {tab === 'staff' ? (
           <button type="button" className="btn btn-primary" disabled={!roles.data?.length} onClick={() => setEditing({ employee: null })}><Plus size={16} /> Registrar empleado</button>

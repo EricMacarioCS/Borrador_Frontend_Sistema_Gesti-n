@@ -16,7 +16,6 @@ export default function SettingsView() {
       <div className="page-head">
         <div>
           <h1>Configuración</h1>
-          <p>Tu cuenta, el ambiente en el que trabajas y los datos generales de la organización.</p>
         </div>
       </div>
 

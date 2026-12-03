@@ -113,7 +113,6 @@ export default function ProductsView() {
       <div className="page-head">
         <div>
           <h1>Dulcería</h1>
-          <p>Los productos se definen una vez para toda la cadena; cada complejo decide cuáles vende, a qué precio y con qué opciones.</p>
         </div>
         <div className="page-actions">
           {tab === 'products' && chainAdmin ? (

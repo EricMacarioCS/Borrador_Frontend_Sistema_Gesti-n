@@ -39,7 +39,6 @@ export default function ContentView() {
       <div className="page-head">
         <div>
           <h1>Banners</h1>
-          <p>Banners que el sitio público muestra en toda la cadena o en complejos específicos.</p>
         </div>
         <button type="button" className="btn btn-primary" onClick={() => setBannerDialog({ banner: null })}><Plus size={16} /> Nuevo banner</button>
       </div>

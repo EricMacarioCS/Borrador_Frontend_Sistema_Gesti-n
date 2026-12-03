@@ -71,7 +71,6 @@ export default function ScreeningsView() {
       <div className="page-head">
         <div>
           <h1>Funciones y horarios</h1>
-          <p>Consulta la programación o crea funciones en varios complejos, salas y horarios a la vez.</p>
         </div>
         <Link to="/funciones/programar" className="btn btn-primary"><CalendarPlus size={17} /> Programar funciones</Link>
       </div>

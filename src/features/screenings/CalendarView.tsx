@@ -99,7 +99,6 @@ export default function CalendarView() {
       <div className="page-head">
         <div>
           <h1>Calendario de salas</h1>
-          <p>Elige un complejo y un día para ver qué película ocupa cada sala y a qué hora. Toca una función para editarla.</p>
         </div>
         <Link to={`/funciones/programar?complejo=${encodeURIComponent(complexId)}&fecha=${date}`} className={`btn btn-primary${date < today ? ' disabled' : ''}`}
           aria-disabled={date < today} onClick={e => { if (date < today) e.preventDefault() }}>

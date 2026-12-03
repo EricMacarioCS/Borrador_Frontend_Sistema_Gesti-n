@@ -1,18 +1,18 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { useQueries } from '@tanstack/react-query'
-import { ArrowUpRight, Building2, CalendarPlus, Clapperboard, Clock, Sparkles } from 'lucide-react'
-import { keys, useActivity, useMovies, useScreenings } from '@/app/queries'
+import { Armchair, BadgePercent, CalendarDays, CalendarPlus, CircleCheck, Clapperboard, MapPin, PackageX, Popcorn, Sparkles, Tags, Ticket, TriangleAlert } from 'lucide-react'
+import { keys, useMovies, useScreenings } from '@/app/queries'
 import { useServices } from '@/app/services'
 import { useSession } from '@/app/stores/session'
 import StateView from '@/shared/ui/StateView'
-import { addDays, formatDate, formatDateTime } from '@/shared/lib/datetime'
+import { addDays } from '@/shared/lib/datetime'
 import './DashboardView.css'
 
 const count = (n: number) => n.toLocaleString('es-MX')
 
 /**
- * Panel operativo: lo que pasa hoy y lo que requiere atención. No muestra ventas ni ingresos;
+ * Panel operativo: cifras del día y pendientes. No muestra ventas ni ingresos;
  * esas cifras se consultan en Vista y en los sistemas de la cadena.
  */
 export default function DashboardView() {
@@ -23,27 +23,16 @@ export default function DashboardView() {
 
   const [complexId, setComplexId] = useState('')
   const scopeComplexes = complexId ? store.complexes.filter(c => c.id === complexId) : store.complexes
-  const scopeLabel = complexId ? store.complexName(complexId) : store.chainAdmin ? 'Toda la cadena' : store.complexes[0]?.name ?? 'Tu complejo'
-
   const week = useScreenings({ from: today, to: weekEnd, complexId: complexId || undefined })
   const movies = useMovies()
-  const activity = useActivity(8)
 
-  /* Funciones de hoy */
   const todays = (week.data ?? []).filter(s => s.date === today && s.active)
-  const pending = todays.filter(s => s.startTime > store.nowTime())
-  const nextUp = pending.slice().sort((a, b) => a.startTime.localeCompare(b.startTime)).slice(0, 8)
 
-  /* Cartelera */
-  // Sale de la base: funciones activas de la semana y la categoría de cada película (pelicula.categoria).
-  const categoryName = (code: string) => store.reference?.movieCategories.find(c => c.code === code)?.name ?? code
+  /* Cartelera: funciones activas de la semana y categoría de cada película (pelicula.categoria). */
   const scheduledMovieIds = new Set((week.data ?? []).filter(s => s.active).map(s => s.movieId))
   const showing = (movies.data ?? []).filter(m => scheduledMovieIds.has(m.id))
   const releases = (movies.data ?? []).filter(m => m.category === 'estreno' || m.category === 'preventa')
     .sort((a, b) => a.title.localeCompare(b.title, 'es'))
-
-  /* Atención: estrenos y preventas sin funciones en los próximos 7 días */
-  const withoutScreenings = releases.filter(m => !scheduledMovieIds.has(m.id))
 
   /* Dulcería: productos marcados como no disponibles en los complejos que se ven */
   const showProducts = store.can('products.manage')
@@ -59,16 +48,26 @@ export default function DashboardView() {
     .map(entry => ({ key: `${entry.complexId}-${entry.product.id}`, name: entry.product.name, complex: store.complexName(entry.complexId) }))
   const catalogsLoading = catalogs.some(query => query.isPending)
 
-  const attentionCount = withoutScreenings.length
   const canSchedule = store.can('screenings.manage')
+  const quickLinks = [
+    { to: '/funciones', label: 'Funciones', Icon: CalendarDays, show: canSchedule },
+    { to: '/peliculas', label: 'Películas', Icon: Clapperboard, show: store.can('movies.manage') },
+    { to: '/dulceria', label: 'Dulcería', Icon: Popcorn, show: showProducts },
+    { to: '/tarifas', label: 'Tarifas', Icon: Tags, show: store.can('prices.manage') },
+    { to: '/promociones', label: 'Promociones', Icon: BadgePercent, show: store.can('promotions.manage') }
+  ].filter(link => link.show)
+
+  const metrics = [
+    { label: 'Funciones hoy', value: week.isPending ? '—' : count(todays.length), Icon: Ticket, tone: 'time' },
+    { label: 'En cartelera', value: movies.isPending || week.isPending ? '—' : count(showing.length), Icon: Clapperboard, tone: 'film' },
+    { label: 'Estrenos', value: movies.isPending ? '—' : count(releases.length), Icon: Sparkles, tone: 'new' },
+    { label: 'Salas', value: count(scopeComplexes.reduce((sum, c) => sum + c.roomCount, 0)), Icon: Armchair, tone: 'cx' }
+  ]
 
   return (
     <section className="dashboard-view">
       <div className="page-head">
-        <div>
-          <h1>Panel principal</h1>
-          <p>Operación de {store.chainAdmin ? 'la cadena' : store.complexes[0]?.name ?? 'tu complejo'}: funciones de hoy, cartelera y pendientes.</p>
-        </div>
+        <h1>Inicio</h1>
         <div className="page-actions">
           {store.complexes.length > 1 && (
             <div className="field scope">
@@ -79,130 +78,65 @@ export default function DashboardView() {
               </select>
             </div>
           )}
-          {canSchedule && <Link to="/funciones/programar" className="btn btn-primary"><CalendarPlus size={16} /> Programar funciones</Link>}
+          {canSchedule && <Link to="/funciones/programar" className="btn btn-primary"><CalendarPlus size={16} /> Programar</Link>}
         </div>
       </div>
 
-      <div className="metric-grid">
-        <article className="panel metric">
-          <div className="metric-top"><span>Funciones hoy</span><span className="metric-icon"><Clock size={17} /></span></div>
-          <strong>{week.isPending ? '—' : count(todays.length)}</strong>
-          <span className="foot">{count(pending.length)} por empezar · {scopeLabel}</span>
-        </article>
-        <article className="panel metric">
-          <div className="metric-top"><span>Películas con funciones</span><span className="metric-icon"><Clapperboard size={17} /></span></div>
-          <strong>{movies.isPending || week.isPending ? '—' : count(showing.length)}</strong>
-          <span className="foot">En los próximos 7 días · {scopeLabel}</span>
-        </article>
-        <article className="panel metric">
-          <div className="metric-top"><span>Estrenos y preventas</span><span className="metric-icon"><Sparkles size={17} /></span></div>
-          <strong>{movies.isPending ? '—' : count(releases.length)}</strong>
-          <span className="foot">Películas con categoría Estreno o Preventa</span>
-        </article>
-        <article className="panel metric">
-          <div className="metric-top"><span>Complejos</span><span className="metric-icon"><Building2 size={17} /></span></div>
-          <strong>{scopeComplexes.length}</strong>
-          <span className="foot">{scopeComplexes.reduce((sum, c) => sum + c.roomCount, 0)} salas · {count(scopeComplexes.reduce((sum, c) => sum + c.seatCount, 0))} asientos</span>
-        </article>
+      <div className="metrics">
+        {metrics.map(({ label, value, Icon, tone }) => (
+          <article key={label} className="panel metric">
+            <span className={`metric-icon ${tone}`}><Icon size={24} strokeWidth={1.75} aria-hidden="true" /></span>
+            <strong>{value}</strong>
+            <span className="label">{label}</span>
+          </article>
+        ))}
       </div>
+
+      {quickLinks.length > 0 && (
+        <nav className="quick" aria-label="Accesos rápidos">
+          {quickLinks.map(({ to, label, Icon }) => <Link key={to} to={to} className="panel"><Icon size={28} strokeWidth={1.5} aria-hidden="true" />{label}</Link>)}
+        </nav>
+      )}
 
       <div className="grid">
         <article className="panel">
-          <div className="panel-head">
-            <div><h2>Próximas funciones de hoy</h2><p>{scopeLabel} · {formatDate(today)}</p></div>
-            <Link to="/funciones" className="action">Ver programación <ArrowUpRight size={14} /></Link>
-          </div>
-          <StateView loading={week.isPending} error={week.error} empty={!nextUp.length} skeleton="rows"
-            emptyTitle="No quedan funciones hoy" emptyText="Las funciones de hoy ya empezaron o no hay programación." onRetry={() => void week.refetch()}>
-            <div className="table-wrap">
-              <table className="data">
-                <thead><tr><th>Hora</th><th>Película</th><th>Complejo</th><th>Sala</th><th>Proyección</th></tr></thead>
-                <tbody>
-                  {nextUp.map(s => (
-                    <tr key={s.id}>
-                      <td className="time">{s.startTime}</td>
-                      <td><span className="stack"><strong>{s.movieTitle}</strong><small>{s.language.name}</small></span></td>
-                      <td>{store.complexName(s.complexId)}</td>
-                      <td>Sala {s.roomNumber} · {s.roomType.name}</td>
-                      <td><span className="tag">{s.projection.name}</span></td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </StateView>
-        </article>
-
-        <article className="panel">
-          <div className="panel-head"><div><h2>Estrenos y preventas</h2><p>Según la categoría de cada película</p></div></div>
-          <StateView loading={movies.isPending} error={movies.error} empty={!releases.length} skeleton="rows"
-            emptyTitle="Sin estrenos ni preventas" onRetry={() => void movies.refetch()}>
+          <div className="panel-head"><h2><Sparkles size={18} aria-hidden="true" />Estrenos</h2></div>
+          <StateView loading={movies.isPending || week.isPending} error={movies.error ?? week.error} empty={!releases.length} skeleton="rows"
+            emptyTitle="Sin estrenos" onRetry={() => { void movies.refetch(); void week.refetch() }}>
             <ul className="list" role="list">
-              {releases.map(m => (
-                <li key={m.id}>
-                  <span className="stack"><strong>{m.title}</strong><small>{m.upcomingScreenings} {m.upcomingScreenings === 1 ? 'función programada' : 'funciones programadas'}</small></span>
-                  <span className={`pill ${m.category === 'preventa' ? 'info' : 'muted'}`}>{categoryName(m.category)}</span>
-                </li>
-              ))}
-            </ul>
-          </StateView>
-        </article>
-      </div>
-
-      <div className="grid">
-        <article className="panel">
-          <div className="panel-head">
-            <div><h2>Requiere atención</h2><p>Cartelera de los próximos 7 días · {scopeLabel}</p></div>
-            {attentionCount > 0 && <span className="pill warning">{attentionCount}</span>}
-          </div>
-          <StateView loading={movies.isPending || week.isPending} error={movies.error ?? week.error} empty={!attentionCount} skeleton="rows"
-            emptyTitle="Todo en orden" emptyText="Los estrenos y las preventas tienen funciones esta semana."
-            onRetry={() => { void movies.refetch(); void week.refetch() }}>
-            <ul className="list" role="list">
-              {withoutScreenings.map(m => (
-                <li key={`sin-${m.id}`}>
-                  <span className="stack"><strong>{m.title}</strong><small>{categoryName(m.category)} sin funciones en los próximos 7 días</small></span>
-                  {canSchedule && <Link to="/funciones/programar" className="action">Programar</Link>}
-                </li>
-              ))}
+              {releases.map(m => {
+                const scheduled = scheduledMovieIds.has(m.id)
+                return (
+                  <li key={m.id}>
+                    {scheduled
+                      ? <CircleCheck size={18} className="ok" role="img" aria-label="Con funciones esta semana" />
+                      : <TriangleAlert size={18} className="warn" role="img" aria-label="Sin funciones esta semana" />}
+                    <strong>{m.title}</strong>
+                    <span className="meta" title="Funciones programadas"><CalendarDays size={15} aria-hidden="true" />{count(m.upcomingScreenings)}<span className="visually-hidden"> funciones programadas</span></span>
+                    {!scheduled && canSchedule && <Link to="/funciones/programar" className="icon-btn" aria-label={`Programar ${m.title}`} title="Programar"><CalendarPlus size={17} /></Link>}
+                  </li>
+                )
+              })}
             </ul>
           </StateView>
         </article>
 
         {showProducts && (
           <article className="panel">
-            <div className="panel-head">
-              <div><h2>Productos no disponibles</h2><p>Dulcería · {scopeLabel}</p></div>
-              <Link to="/dulceria" className="action">Ver dulcería <ArrowUpRight size={14} /></Link>
-            </div>
-            <StateView loading={catalogsLoading} empty={!unavailable.length} skeleton="rows"
-              emptyTitle="Todo disponible" emptyText="Ningún producto está marcado como no disponible.">
+            <div className="panel-head"><h2><PackageX size={18} aria-hidden="true" />Agotados</h2></div>
+            <StateView loading={catalogsLoading} empty={!unavailable.length} skeleton="rows" emptyTitle="Todo disponible">
               <ul className="list" role="list">
                 {unavailable.map(item => (
                   <li key={item.key}>
-                    <span className="stack"><strong>{item.name}</strong><small>{item.complex}</small></span>
-                    <span className="pill danger">No disponible</span>
+                    <Popcorn size={18} className="off" aria-hidden="true" />
+                    <strong>{item.name}</strong>
+                    <span className="meta"><MapPin size={15} aria-hidden="true" />{item.complex}</span>
                   </li>
                 ))}
               </ul>
             </StateView>
           </article>
         )}
-
-        <article className="panel">
-          <div className="panel-head"><div><h2>Actividad reciente</h2><p>Cambios hechos en el sistema</p></div></div>
-          <StateView loading={activity.isPending} error={activity.error} empty={!activity.data?.length} skeleton="rows" emptyTitle="Sin actividad" onRetry={() => void activity.refetch()}>
-            <ol className="activity" role="list">
-              {activity.data?.map(item => (
-                <li key={item.id}>
-                  <span className="tag">{item.area}</span>
-                  <p>{item.summary}</p>
-                  <small>{item.actor} · {formatDateTime(item.at)}</small>
-                </li>
-              ))}
-            </ol>
-          </StateView>
-        </article>
       </div>
     </section>
   )

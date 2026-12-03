@@ -23,7 +23,6 @@ export default function ComplexesView() {
       <div className="page-head">
         <div>
           <h1>Complejos y salas</h1>
-          <p>Datos de cada complejo, sus salas, las proyecciones que admiten y el plano de asientos.</p>
         </div>
       </div>
 

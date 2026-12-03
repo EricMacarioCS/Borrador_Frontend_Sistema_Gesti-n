@@ -22,14 +22,13 @@ export default function AppSidebar({ open, onClose }: { open: boolean; onClose: 
       </div>
       <nav className="nav">
         {groups.map(entry => (
-          <div key={entry.group}>
-            <p className="group">{entry.group}</p>
+          <div key={entry.group} className="section" role="group" aria-label={entry.group}>
             {entry.items.map(item => {
               const Icon = item.icon
               const active = handle.name === item.name || (handle.name === 'schedule' && item.name === 'screenings')
               return (
                 <NavLink key={item.name} to={item.path} end className={`link${active ? ' active' : ''}`}>
-                  <Icon size={18} strokeWidth={1.8} aria-hidden="true" />
+                  <Icon size={20} strokeWidth={1.75} aria-hidden="true" />
                   <span>{item.label}</span>
                 </NavLink>
               )

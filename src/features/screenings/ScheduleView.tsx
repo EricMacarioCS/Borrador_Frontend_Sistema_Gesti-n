@@ -324,7 +324,6 @@ function ScheduleWizard() {
       <div className="page-head">
         <div>
           <h1>Programar funciones</h1>
-          <p>Completa cuatro pasos. Nada se guarda hasta que pulses Crear.</p>
         </div>
         <Link to="/funciones" className="btn btn-secondary"><ArrowLeft size={16} /> Ver programación</Link>
       </div>
