@@ -2,7 +2,7 @@ import type { ComponentType } from 'react'
 import { createBrowserRouter, useRouteError, type RouteObject } from 'react-router'
 import type { Permission } from '@/domain/models'
 import App from '@/App'
-import { NAV_ITEMS } from './navigation'
+import { navItems } from './navigation'
 
 /** Datos de cada ruta: título, si es pública y el permiso que exige. Los lee el guardia de `App`. */
 export interface RouteHandle {
@@ -52,7 +52,8 @@ function RouteError() {
 export function createAppRouter() {
   const children: RouteObject[] = [
     { path: 'acceso', lazy: lazy(() => import('@/features/auth/LoginView')), handle: { name: 'login', title: 'Acceso', public: true } satisfies RouteHandle },
-    ...NAV_ITEMS.map((item): RouteObject => ({
+    // Solo los módulos activos: los demás responden "Página no encontrada".
+    ...navItems().map((item): RouteObject => ({
       path: item.path, lazy: lazy(VIEWS[item.name]!), handle: { name: item.name, title: item.label, permission: item.permission } satisfies RouteHandle
     })),
     { path: 'funciones/programar', lazy: lazy(() => import('@/features/screenings/ScheduleView')), handle: { name: 'schedule', title: 'Programar funciones', permission: 'screenings.manage' } satisfies RouteHandle },

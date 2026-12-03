@@ -615,7 +615,8 @@ const MODES = [
   { key: 'calendario', label: 'Calendario', icon: CalendarDays },
   { key: '', label: 'Agregar funciones', icon: CalendarPlus },
   { key: 'copiar', label: 'Copiar semana', icon: Copy },
-  { key: 'lote', label: 'Por lote (varios complejos)', icon: Layers }
+  // Oculto: la programación se hace por complejo. El código se conserva por si se vuelve a pedir (?modo=lote).
+  { key: 'lote', label: 'Por lote (varios complejos)', icon: Layers, hidden: true }
 ]
 
 /** Programación de funciones: calendario del complejo, asistente para agregar y copia de semanas. */
@@ -625,7 +626,7 @@ export default function ScheduleView() {
   return (
     <>
       <nav className="schedule-tabs" aria-label="Programación de funciones">
-        {MODES.map(m => (
+        {MODES.filter(m => !m.hidden).map(m => (
           <Link key={m.key} to={m.key ? `?modo=${m.key}` : { search: '' }} className={mode === m.key ? 'on' : undefined} aria-current={mode === m.key ? 'page' : undefined}>
             <m.icon size={16} /> {m.label}
           </Link>

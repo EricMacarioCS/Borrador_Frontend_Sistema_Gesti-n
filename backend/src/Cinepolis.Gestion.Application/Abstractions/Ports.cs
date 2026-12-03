@@ -47,7 +47,8 @@ public interface IUnitOfWork
     Task<T> InTransactionAsync<T>(Func<CancellationToken, Task<T>> work, CancellationToken cancellationToken);
 }
 
-public enum AuditAction { Insert, Update, Delete, Login }
+/// <summary>Se guarda en mayúsculas en <c>auditoria_cambio.accion</c> (ck_auditoria_accion).</summary>
+public enum AuditAction { Insert, Update, Delete, Login, Cancelacion, Reembolso }
 
 /// <summary>Bitácora de cambios (tabla <c>auditoria_cambio</c>).</summary>
 public interface IAuditLog

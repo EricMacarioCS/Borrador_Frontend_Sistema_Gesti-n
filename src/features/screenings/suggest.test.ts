@@ -37,6 +37,17 @@ describe('bloque sugerido', () => {
     expect(noOverlap(placements)).toBe(true)
   })
 
+  it('si repartidas a lo largo del día no caben todas, las acomoda juntas antes de rendirse', () => {
+    // Una sala ocupada de 14:00 a 16:40. Caben 6: dos en la mañana (10:00 y 12:00) y cuatro en la tarde.
+    // Separadas a lo largo del día, la primera quedaba a las 10:10 y la segunda ya no cabía antes de las 14:00.
+    const one = [rooms[0]!]
+    const busy = [{ roomId: 'r1', start: 840, end: 1000 }]
+    const { placements, unplaced } = suggest({ ...base, rooms: one, busy, versions: [{ id: 'v', roomType: 'traditional', projection: '2d', count: 6 }] })
+    expect(unplaced).toEqual({})
+    expect(placements).toHaveLength(6)
+    expect(clashes(placements.map((p, i) => ({ id: String(i), ...p })), busy, 100, 20).size).toBe(0)
+  })
+
   it('varias versiones comparten salas sin encimarse; primero la que tiene menos salas', () => {
     const { placements, unplaced } = suggest({
       ...base,

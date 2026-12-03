@@ -17,13 +17,15 @@ export interface GridBlock {
   detail: string
   hue: number
   /** Programada, inactiva, propuesta (aún no se crea) o propuesta que choca. */
-  kind: 'existing' | 'inactive' | 'proposed' | 'conflict'
+  kind: 'existing' | 'inactive' | 'proposed' | 'conflict' | 'cancelled'
   label: string
   onClick?: () => void
   /** En modo de selección: marcada para eliminar. */
   selected?: boolean
   /** Texto del botón para lectores de pantalla; por omisión "Editar …". */
   action?: string
+  /** Viene del día anterior (pasa de la medianoche): se recorta al inicio del rango. */
+  carried?: boolean
 }
 
 const duration = (minutes: number) => {
@@ -39,7 +41,7 @@ export default function RoomDayGrid({ rooms, blocks, now = null, busy = false }:
   now?: number | null
   busy?: boolean
 }) {
-  const asCalendar = (b: GridBlock) => ({ start: b.start, end: b.end, cleanEnd: b.cleanEnd, screening: { active: b.kind !== 'inactive' } }) as unknown as CalendarBlock
+  const asCalendar = (b: GridBlock) => ({ start: b.start, end: b.end, cleanEnd: b.cleanEnd, carried: b.carried, screening: { active: b.kind !== 'inactive' && b.kind !== 'cancelled' } }) as unknown as CalendarBlock
   const range = visibleRange(blocks.map(asCalendar))
   const span = range.end - range.start
   const at = (minutes: number) => `${((minutes - range.start) / span) * 100}%`
@@ -64,8 +66,9 @@ export default function RoomDayGrid({ rooms, blocks, now = null, busy = false }:
           </div>
 
           {sortedRooms.map(room => {
-            const own = blocks.filter(b => b.roomId === room.id).sort((a, b) => a.start - b.start)
-            const taken = own.filter(b => b.kind !== 'inactive')
+            // Lo del día anterior que ya terminó antes del inicio del rango no se dibuja.
+            const own = blocks.filter(b => b.roomId === room.id && b.cleanEnd > range.start).sort((a, b) => a.start - b.start)
+            const taken = own.filter(b => b.kind !== 'inactive' && b.kind !== 'cancelled')
             const free = freeGaps(own.map(asCalendar), range).reduce((sum, gap) => sum + gap.end - gap.start, 0)
             const proposed = own.filter(b => b.kind === 'proposed').length
             return (
@@ -87,7 +90,8 @@ export default function RoomDayGrid({ rooms, blocks, now = null, busy = false }:
                     <span className="tick half" style={{ left: at(h + 30) }} aria-hidden="true" />
                   </Fragment>)}
                   {own.map(b => {
-                    const style = { left: at(b.start), width: width(b.start, b.end), '--hue': b.hue } as CSSProperties
+                    const from = Math.max(b.start, range.start)
+                    const style = { left: at(from), width: width(from, Math.max(from, b.end)), '--hue': b.hue } as CSSProperties
                     const className = `block${b.kind === 'existing' ? '' : ` ${b.kind}`}${b.selected ? ' selected' : ''}`
                     const body = <><strong>{b.title}</strong><small>{b.detail}</small></>
                     return (
@@ -96,7 +100,7 @@ export default function RoomDayGrid({ rooms, blocks, now = null, busy = false }:
                           ? <button type="button" className={className} style={style} title={b.label} aria-label={`${b.action ?? 'Editar'} ${b.label}`}
                               aria-pressed={b.selected === undefined ? undefined : b.selected} onClick={b.onClick}>{body}</button>
                           : <span className={className} style={style} title={b.label} role="img" aria-label={b.label}>{body}</span>}
-                        {b.kind !== 'inactive' && <span className="cleaning" style={{ left: at(b.end), width: width(b.end, b.cleanEnd) }} title={`Limpieza hasta ${clock(b.cleanEnd)}`} aria-hidden="true" />}
+                        {b.kind !== 'inactive' && b.kind !== 'cancelled' && <span className="cleaning" style={{ left: at(Math.max(b.end, range.start)), width: width(Math.max(b.end, range.start), b.cleanEnd) }} title={`Limpieza hasta ${clock(Math.max(0, b.cleanEnd))}`} aria-hidden="true" />}
                       </Fragment>
                     )
                   })}

@@ -22,6 +22,8 @@ export interface MovieRec {
 }
 export interface ScreeningRec {
   id: string; version: number; movieId: string; roomId: string; date: string; startTime: string; projection: string; language: string; active: boolean
+  cancelled?: boolean
+  presale?: boolean
 }
 export interface TicketTypeRec { id: string; version: number; name: string; description: string; isPromotional: boolean; fixedPriceCents: number | null }
 export interface PriceRec { roomType: string; projection: string; ticketTypeId: string; priceCents: number; onlineFeeCents: number }

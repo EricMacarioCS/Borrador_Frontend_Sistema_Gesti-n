@@ -34,6 +34,16 @@ const overlaps = (busy: Busy[], roomId: string, start: number, end: number) =>
   busy.some(b => b.roomId === roomId && start < b.end && b.start < end)
 
 export function suggest(input: SuggestInput): { placements: Placement[]; unplaced: Record<string, number> } {
+  // Primero repartidas a lo largo del día. Si así no caben todas, se prueban juntas (cada una en el
+  // primer hueco libre), que aprovecha mejor los huecos entre funciones, y se queda la que acomode más.
+  const spread = place(input, true)
+  if (!Object.keys(spread.unplaced).length) return spread
+  const packed = place(input, false)
+  const missing = (r: typeof spread) => Object.values(r.unplaced).reduce((a, b) => a + b, 0)
+  return missing(packed) < missing(spread) ? packed : spread
+}
+
+function place(input: SuggestInput, spreadOut: boolean): { placements: Placement[]; unplaced: Record<string, number> } {
   const { rooms, durationMinutes, cleaningMinutes, first, last, round = 5, stagger = 15 } = input
   const length = durationMinutes + cleaningMinutes
   const occupied = [...input.busy]
@@ -63,9 +73,9 @@ export function suggest(input: SuggestInput): { placements: Placement[]; unplace
   for (const { v, index, matching } of versions) {
     const span = last - first
     // Repartidas a lo largo del día; si no alcanzan separadas, una tras otra.
-    const even = span / v.count >= length
+    const even = spreadOut && span / v.count >= length
     for (let k = 0; k < v.count; k++) {
-      const target = (even ? first + (k + 0.5) * (span / v.count) - length / 2 : first + k * length) + index * stagger
+      const target = !spreadOut ? first : (even ? first + (k + 0.5) * (span / v.count) - length / 2 : first + k * length) + index * stagger
       const spot = earliest(matching, Math.min(Math.max(target, first), last)) ?? earliest(matching, first)
       if (!spot) {
         unplaced[v.id] = (unplaced[v.id] ?? 0) + 1

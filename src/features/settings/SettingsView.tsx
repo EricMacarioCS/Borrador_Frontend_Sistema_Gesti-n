@@ -1,5 +1,5 @@
 import { Building2, Server, ShieldCheck } from 'lucide-react'
-import { NAV_ITEMS } from '@/app/navigation'
+import { navItems } from '@/app/navigation'
 import { useConfig, useServices } from '@/app/services'
 import { useSession } from '@/app/stores/session'
 import './SettingsView.css'
@@ -9,7 +9,7 @@ export default function SettingsView() {
   const config = useConfig()
   const services = useServices()
   const user = store.session.user
-  const modules = NAV_ITEMS.filter(item => store.can(item.permission)).map(item => item.label)
+  const modules = navItems().filter(item => store.can(item.permission)).map(item => item.label)
 
   return (
     <section className="settings-view">

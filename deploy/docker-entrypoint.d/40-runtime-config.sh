@@ -22,6 +22,18 @@ case "${IDLE_MINUTES}" in
   ''|*[!0-9]*) echo "40-runtime-config: IDLE_MINUTES debe ser un entero" >&2; exit 1 ;;
 esac
 
+# MODULES: "all" muestra todos; "dashboard,movies,screenings" solo esos; vacío usa el valor de la compilación.
+modules=""
+if [ -n "${MODULES:-}" ]; then
+  if [ "$MODULES" = "all" ]; then
+    modules=',
+  "modules": null'
+  else
+    modules=",
+  \"modules\": [$(printf '%s' "$MODULES" | sed 's/[^a-z,-]//g; s/[a-z-][a-z-]*/"&"/g')]"
+  fi
+fi
+
 cat > "$target" <<EOF
 {
   "apiMode": $(json_string "$API_MODE"),
@@ -29,7 +41,7 @@ cat > "$target" <<EOF
   "environmentName": $(json_string "$ENVIRONMENT_NAME"),
   "supportEmail": $support,
   "idleMinutes": ${IDLE_MINUTES},
-  "mock": { "latencyMs": [80, 300], "failureRate": 0 }
+  "mock": { "latencyMs": [80, 300], "failureRate": 0 }${modules}
 }
 EOF
 

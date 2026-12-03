@@ -1,4 +1,5 @@
 import { useId, type FormEvent } from 'react'
+import TimeField from './TimeField'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { keys, useRooms } from '@/app/queries'
 import { useServices } from '@/app/services'
@@ -57,7 +58,7 @@ export default function ScreeningDialog({ screening, onClose }: { screening: Scr
           </div>
           <div className="field">
             <label htmlFor={`${id}-time`}>Hora de inicio</label>
-            <input id={`${id}-time`} value={draft.startTime} onChange={e => update({ startTime: e.target.value })} className="input" type="time" step={300} disabled={sold} />
+            <TimeField id={`${id}-time`} value={draft.startTime} onChange={startTime => update({ startTime })} disabled={sold} />
           </div>
           <div className="field">
             <label htmlFor={`${id}-projection`}>Proyección</label>

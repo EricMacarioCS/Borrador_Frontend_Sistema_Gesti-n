@@ -81,6 +81,11 @@ public static class ManagementEndpoints
             TypedResults.Created((string?)null, await s.CreateListAsync(input, key, ct))).Need(P.ScreeningsManage);
         api.MapPut("/screenings/{id}", (string id, ScreeningUpdateInput input, ScreeningsService s, CancellationToken ct) => s.UpdateAsync(id, input, ct))
             .Need(P.ScreeningsManage);
+        // Cancelar funciones con boletos vendidos (corte de luz, falla técnica). El reembolso solo se registra.
+        api.MapPost("/screenings/cancellations/preview", (CancellationInput input, CancellationsService s, CancellationToken ct) => s.PreviewAsync(input, ct))
+            .Need(P.ScreeningsManage);
+        api.MapPost("/screenings/cancellations", (CancellationInput input, [FromHeader(Name = "Idempotency-Key")] string? key, CancellationsService s, CancellationToken ct) =>
+            s.CancelAsync(input, key, ct)).Need(P.ScreeningsManage);
         api.MapPost("/screenings/removals", async (RemovalInput input, ScreeningsService s, CancellationToken ct) =>
         {
             await s.RemoveAsync(input, ct);

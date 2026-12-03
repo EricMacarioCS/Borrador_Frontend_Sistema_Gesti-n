@@ -56,8 +56,8 @@ public sealed class ScreeningsService(
     /// <summary>Revisa una lista exacta de funciones, en orden: cada una cuenta las anteriores como ocupadas.</summary>
     public async Task<SchedulePlanDto> PreviewListAsync(ScreeningListInput input, CancellationToken ct)
     {
-        var requests = await ReadItemsAsync(input, ct);
-        var rows = await PlanListAsync(requests, lockRooms: false, ct);
+        var items = await ReadItemsAsync(input, ct);
+        var rows = await PlanListAsync(items.Select(i => i.Request).ToList(), lockRooms: false, ct);
         return new SchedulePlanDto(false, await ToDtoAsync(rows, ct));
     }
 
@@ -69,10 +69,13 @@ public sealed class ScreeningsService(
 
         return await idempotency.RunAsync($"{user.UserId}|screening-list", idempotencyKey, fingerprint, async () =>
         {
-            var requests = await ReadItemsAsync(input, ct);
+            var items = await ReadItemsAsync(input, ct);
             var ids = await unitOfWork.InTransactionAsync(async token =>
             {
-                var rows = (await PlanListAsync(requests, lockRooms: true, token)).Where(r => r.Problem is null && r.Room is not null).ToList();
+                // Un renglón por elemento y en el mismo orden: así cada función conserva su marca de preventa.
+                var planned = await PlanListAsync(items.Select(i => i.Request).ToList(), lockRooms: true, token);
+                var rows = planned.Select((row, index) => (Row: row, items[index].Presale))
+                    .Where(x => x.Row.Problem is null && x.Row.Room is not null).ToList();
                 if (rows.Count == 0) throw Fail.Validation("No hay funciones válidas para crear.");
                 return await InsertRowsAsync(rows, token);
             }, ct);
@@ -96,24 +99,24 @@ public sealed class ScreeningsService(
                 if (result.TooMany) throw Fail.Validation($"El lote supera {options.Value.MaxScreeningsPerBatch} funciones.");
                 var rows = result.Rows.Where(r => r.Problem is null && r.Room is not null && !excluded.Contains(r.Key)).ToList();
                 if (rows.Count == 0) throw Fail.Validation("No hay funciones válidas para crear.");
-                return await InsertRowsAsync(rows, token);
+                return await InsertRowsAsync(rows.Select(r => (r, false)).ToList(), token);
             }, ct);
             return await ToListAsync(ids, ct);
         }, ct);
     }
 
-    private async Task<IReadOnlyList<int>> InsertRowsAsync(IReadOnlyList<PlannedRow> rows, CancellationToken ct)
+    /// <param name="rows">Cada función con su marca de preventa (<c>funcion.es_preventa</c>).</param>
+    private async Task<IReadOnlyList<int>> InsertRowsAsync(IReadOnlyList<(PlannedRow Row, bool Presale)> rows, CancellationToken ct)
     {
         var created = new List<NewScreening>();
-        foreach (var row in rows)
+        foreach (var (row, presale) in rows)
         {
             var format = await projections.ByCodeAsync(row.Projection, "projections", ct);
-            // es_preventa queda en su valor por omisión: el panel no maneja etapas de cartelera.
             created.Add(new NewScreening(row.Movie.Id, row.Room!.Id, row.Date, row.StartTime, row.EndTime, format.FormatId,
-                Codes.Languages.ToDb(row.Language, "languages"), IsPresale: false));
+                Codes.Languages.ToDb(row.Language, "languages"), presale));
         }
         var ids = await screenings.InsertManyAsync(created, ct);
-        var titles = string.Join(", ", rows.Select(r => r.Movie.Title).Distinct());
+        var titles = string.Join(", ", rows.Select(r => r.Row.Movie.Title).Distinct());
         await audit.RecordAsync("Funciones", $"Programó {ids.Count} {(ids.Count == 1 ? "función" : "funciones")} de {titles}.",
             "funcion", string.Join(",", ids.Take(20)), AuditAction.Insert, ct);
         return ids;
@@ -244,8 +247,8 @@ public sealed class ScreeningsService(
         return new ScheduleRequest(movieIds, languages, complexIds, roomTypes, projectionCodes, roomIds, dates, times);
     }
 
-    /// <summary>Cada función de la lista como una solicitud de una sola combinación, con su sala fija.</summary>
-    private async Task<IReadOnlyList<ScheduleRequest>> ReadItemsAsync(ScreeningListInput input, CancellationToken ct)
+    /// <summary>Cada función de la lista como una solicitud de una sola combinación, con su sala fija, y si es de preventa.</summary>
+    private async Task<IReadOnlyList<(ScheduleRequest Request, bool Presale)>> ReadItemsAsync(ScreeningListInput input, CancellationToken ct)
     {
         var items = Input.List(input.Items, "items");
         if (items.Count == 0) throw Fail.Validation("Agrega al menos una función.", "items");
@@ -256,7 +259,7 @@ public sealed class ScreeningsService(
         foreach (var complexId in complexIds) user.RequireScope(complexId);
         var rooms = (await screenings.RoomsAsync(complexIds, ct)).ToDictionary(r => r.Id);
 
-        var requests = new List<ScheduleRequest>(items.Count);
+        var requests = new List<(ScheduleRequest, bool)>(items.Count);
         foreach (var item in items)
         {
             var complexId = Input.BodyId(item.ComplexId, "El complejo", "items");
@@ -266,10 +269,10 @@ public sealed class ScreeningsService(
             if (!ClockTime.IsValid(item.StartTime)) throw Fail.Validation("Hay un horario inválido.", "items");
             if (!Codes.Languages.IsKnownCode(item.Language)) throw Fail.Validation("Idioma desconocido.", "items");
             var projection = await projections.ByCodeAsync(item.Projection, "items", ct);
-            requests.Add(new ScheduleRequest(
+            requests.Add((new ScheduleRequest(
                 [Input.BodyId(item.MovieId, "La película", "items")], [item.Language!], [complexId], [Codes.RoomTypes.ToCode(room.Type)],
                 [projection.Code], [roomId], [ClockTime.ParseDate(item.Date, "items", "Hay una fecha inválida")],
-                [ClockTime.Parse(item.StartTime, "items")]));
+                [ClockTime.Parse(item.StartTime, "items")]), item.IsPresale ?? false));
         }
         return requests;
     }
@@ -358,6 +361,6 @@ public sealed class ScreeningsService(
             await projections.LabelAsync(s.FormatId, ct),
             new LabeledDto(language, Codes.Languages.NameOf(language)),
             s.Date, ClockTime.Format(s.StartTime), ClockTime.Format(s.EndTime), s.EndTime < s.StartTime || s.EndTime == s.StartTime,
-            s.IsPresale, s.Active, s.HasTicketsSold);
+            s.IsPresale, s.Active, s.HasTicketsSold, s.IsCancelled);
     }
 }

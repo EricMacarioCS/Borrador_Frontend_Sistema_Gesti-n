@@ -25,6 +25,7 @@ public sealed class ScreeningRepository(DbSession db) : Repository(db), IScreeni
         public bool Active { get; set; }
         public bool HasTicketsSold { get; set; }
         public bool HasReservedSeats { get; set; }
+        public bool IsCancelled { get; set; }
     }
 
     private sealed class RoomRow
@@ -65,7 +66,9 @@ public sealed class ScreeningRepository(DbSession db) : Repository(db), IScreeni
                f.hora_inicio as StartTime, f.hora_termino as EndTime, f.es_preventa as IsPresale, f.activa as Active,
                (exists(select 1 from asiento a where a.funcion_id = f.funcion_id and a.estado = 'vendido')
                 or exists(select 1 from detalle_venta_boleto v join asiento a on a.asiento_id = v.asiento_id where a.funcion_id = f.funcion_id)) as HasTicketsSold,
-               exists(select 1 from asiento a where a.funcion_id = f.funcion_id and a.estado = 'reservado') as HasReservedSeats
+               exists(select 1 from asiento a where a.funcion_id = f.funcion_id and a.estado = 'reservado') as HasReservedSeats,
+               (not f.activa and exists(select 1 from detalle_venta_boleto v join asiento a on a.asiento_id = v.asiento_id
+                                        where a.funcion_id = f.funcion_id and v.estado = 'cancelado')) as IsCancelled
         from funcion f
         join sala s on s.sala_id = f.sala_id
         join pelicula p on p.pelicula_id = f.pelicula_id
@@ -193,5 +196,5 @@ public sealed class ScreeningRepository(DbSession db) : Repository(db), IScreeni
 
     private static ScreeningRecord ToRecord(Row r) => new(
         r.Id, r.Version, r.MovieId, r.MovieTitle, r.MovieDuration, r.ComplexId, r.RoomId, r.RoomNumber, r.RoomType, r.FormatId,
-        r.Language, r.Date, r.StartTime, r.EndTime, r.IsPresale, r.Active, r.HasTicketsSold, r.HasReservedSeats);
+        r.Language, r.Date, r.StartTime, r.EndTime, r.IsPresale, r.Active, r.HasTicketsSold, r.HasReservedSeats, r.IsCancelled);
 }

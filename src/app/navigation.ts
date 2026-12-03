@@ -27,9 +27,22 @@ export const NAV_ITEMS: NavItem[] = [
   { name: 'settings', path: '/configuracion', label: 'Configuración', group: 'Sistema', icon: Settings, permission: 'settings.view' }
 ]
 
-export const NAV_GROUPS = [...new Set(NAV_ITEMS.map(item => item.group))]
+/* Módulos activos según la configuración (`modules`). Los apagados no se borran: solo no se muestran. */
+let enabled: Set<string> | null = null
 
-/** Primer módulo al que el usuario tiene acceso. */
+/** Se llama una vez al arrancar, antes de crear las rutas. `null` activa todos. */
+export function setEnabledModules(modules: string[] | null) {
+  enabled = modules ? new Set(modules) : null
+}
+
+export const isModuleEnabled = (name: string) => !enabled || enabled.has(name)
+
+/** Los módulos visibles, en el orden del menú. */
+export const navItems = () => NAV_ITEMS.filter(item => isModuleEnabled(item.name))
+
+export const navGroups = () => [...new Set(navItems().map(item => item.group))]
+
+/** Primer módulo visible al que el usuario tiene acceso. */
 export function firstAllowed(can: (permission: Permission) => boolean): NavItem | null {
-  return NAV_ITEMS.find(item => can(item.permission)) ?? null
+  return navItems().find(item => can(item.permission)) ?? null
 }

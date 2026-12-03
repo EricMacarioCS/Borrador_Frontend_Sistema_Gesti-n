@@ -78,7 +78,12 @@ export const ScreeningDto = z.object({
   room: z.object({ id: z.string(), number: z.number().int().positive(), type: LabeledDto }),
   projection: LabeledDto, language: LabeledDto,
   date: BusinessDate, startTime: LocalTime, endTime: LocalTime, endsNextDay: z.boolean(),
-  isPresale: z.boolean(), active: z.boolean(), hasTicketsSold: z.boolean()
+  isPresale: z.boolean(), active: z.boolean(), hasTicketsSold: z.boolean(), isCancelled: z.boolean().default(false)
+})
+
+export const CancellationSummaryDto = z.object({
+  screenings: z.number().int(), tickets: z.number().int(), sales: z.number().int(),
+  fullSales: z.number().int(), partialSales: z.number().int(), refund: MoneyDto
 })
 
 export const SchedulePlanDto = z.object({

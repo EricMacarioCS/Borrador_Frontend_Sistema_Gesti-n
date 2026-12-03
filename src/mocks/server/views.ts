@@ -96,9 +96,8 @@ export function screeningJson(state: MockState, screening: ScreeningRec): Screen
     complexId: room.complexId, room: { id: room.id, number: room.number, type: roomTypeLabel(room.type) },
     projection: projectionLabel(screening.projection), language: languageLabel(screening.language),
     date: screening.date, startTime: screening.startTime, endTime: end.time, endsNextDay: end.nextDay,
-    // funcion.es_preventa: el panel no maneja etapas de cartelera, así que queda en su valor por omisión.
-    isPresale: false,
-    active: screening.active, hasTicketsSold: ticketsSold(state, screening.id) > 0
+    isPresale: !!screening.presale,
+    active: screening.active, hasTicketsSold: ticketsSold(state, screening.id) > 0, isCancelled: !!screening.cancelled
   }
 }
 

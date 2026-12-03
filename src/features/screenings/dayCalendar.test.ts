@@ -28,6 +28,20 @@ describe('calendario del día', () => {
     expect(clock(1545)).toBe('01:45 (+1)')
   })
 
+  it('la función del día anterior que pasa de la medianoche ocupa la sala de madrugada', () => {
+    const blocks = blocksFor('r1', [
+      screening('anoche', '23:30', '01:45', { date: '2026-12-02', endsNextDay: true }),
+      screening('temprano', '21:00', '23:00', { date: '2026-12-02' }),
+      screening('hoy', '11:00', '13:00')
+    ], '2026-12-03', 20)
+    expect(blocks.map(b => b.screening.id)).toEqual(['anoche', 'hoy'])
+    expect(blocks[0]).toMatchObject({ start: -30, end: 105, cleanEnd: 125, carried: true })
+    // Sin funciones de madrugada, el rango no se estira hasta la medianoche.
+    expect(visibleRange(blocks)).toEqual({ start: 600, end: 1560 })
+    const withEarly = [...blocks, ...blocksFor('r1', [screening('madrugada', '01:00', '03:00')], '2026-12-03', 20)]
+    expect(visibleRange(withEarly).start).toBe(0)
+  })
+
   it('el rango se amplía si hay funciones antes de las 10:00', () => {
     const blocks = blocksFor('r1', [screening('t', '09:15', '11:00')], '2026-12-03', 20)
     expect(visibleRange(blocks)).toEqual({ start: 540, end: 1560 })

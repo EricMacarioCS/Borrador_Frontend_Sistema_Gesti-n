@@ -291,6 +291,19 @@ describe('funciones con boletos vendidos', () => {
     expect((await rejection(ports.screenings.update(sold.id, { ...base, active: false }))).code).toBe('RESOURCE_IN_USE')
     expect((await rejection(ports.screenings.remove([sold.id]))).code).toBe('RESOURCE_IN_USE')
   })
+
+  it('se pueden cancelar: quedan inactivas, marcadas como canceladas y con el reembolso registrado', async () => {
+    const ports = await signedIn('admin-m')
+    const sold = await soldScreening(ports)
+    const preview = await ports.screenings.previewCancellation([sold.id])
+    expect(preview.tickets).toBeGreaterThan(0)
+    expect(preview.refundCents).toBeGreaterThan(0)
+    const done = await ports.screenings.cancel([sold.id], 'Corte de luz', crypto.randomUUID())
+    expect(done.tickets).toBe(preview.tickets)
+    const after = (await ports.screenings.list({ from: sold.date, to: sold.date })).find(s => s.id === sold.id)!
+    expect(after.active).toBe(false)
+    expect(after.isCancelled).toBe(true)
+  })
 })
 
 describe('sesión vencida', () => {

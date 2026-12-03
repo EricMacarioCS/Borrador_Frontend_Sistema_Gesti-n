@@ -304,6 +304,11 @@ route('POST', '/screening-batches', 'screenings.manage', ctx => ok(idempotent(ct
 
 /* Programación por día: lista exacta de funciones */
 
+/** Si cada función de la lista es de preventa, en el mismo orden que `readItems`. */
+function readPresale(ctx: Context): boolean[] {
+  return list(body(ctx), 'items').map(raw => (raw as Record<string, unknown>).isPresale === true)
+}
+
 function readItems(ctx: Context): ScheduleRequest[] {
   const items = list(body(ctx), 'items')
   if (!items.length) invalid('Agrega al menos una función.', 'items')
@@ -344,11 +349,12 @@ function planList(ctx: Context, requests: ScheduleRequest[]) {
 route('POST', '/screening-lists/preview', 'screenings.manage', ctx => ok({ tooMany: false, rows: planJson(planList(ctx, readItems(ctx))) }))
 
 route('POST', '/screening-lists', 'screenings.manage', ctx => ok(idempotent(ctx, 'screening-list', () => {
-  const rows = planList(ctx, readItems(ctx)).filter(row => !row.problem && row.room)
+  const presale = readPresale(ctx)
+  const rows = planList(ctx, readItems(ctx)).map((row, index) => ({ row, presale: presale[index]! })).filter(({ row }) => !row.problem && row.room)
   if (!rows.length) invalid('No hay funciones válidas para crear.')
-  const created: ScreeningRec[] = rows.map(row => ({
+  const created: ScreeningRec[] = rows.map(({ row, presale }) => ({
     id: nextId(ctx.state, 's'), version: 1, movieId: row.movie.id, roomId: row.room!.id, date: row.date, startTime: row.startTime,
-    projection: row.projection, language: row.language, active: true
+    projection: row.projection, language: row.language, active: true, presale
   }))
   ctx.state.screenings.push(...created)
   const titles = [...new Set(created.map(s => ctx.state.movies.find(m => m.id === s.movieId)?.title))].join(', ')
@@ -393,6 +399,34 @@ route('PUT', '/screenings/:id', 'screenings.manage', ctx => {
   logActivity(ctx, 'Funciones', `Modificó ${movie.title} del ${screening.date} a las ${screening.startTime}.`)
   return ok(screeningJson(ctx.state, screening))
 })
+
+/* Cancelación con boletos vendidos. Simulado: un boleto por venta a $80; el reembolso solo se registra. */
+function cancellationTargets(ctx: Context) {
+  const ids = strings(body(ctx), 'ids')
+  if (!ids.length) invalid('Elige al menos una función.', 'ids')
+  return ids.map(id => {
+    const screening = ctx.state.screenings.find(s => s.id === id) ?? fail(404, 'NOT_FOUND')
+    requireScope(ctx, ctx.state.rooms.find(r => r.id === screening.roomId)!.complexId)
+    return screening
+  })
+}
+function cancellationJson(ctx: Context, targets: ScreeningRec[]) {
+  const tickets = targets.filter(s => !s.cancelled).reduce((sum, s) => sum + ticketsSold(ctx.state, s.id), 0)
+  return { screenings: targets.length, tickets, sales: tickets, fullSales: tickets, partialSales: 0, refund: { amount: tickets * 8000, currency: 'MXN' } }
+}
+route('POST', '/screenings/cancellations/preview', 'screenings.manage', ctx => ok(cancellationJson(ctx, cancellationTargets(ctx))))
+route('POST', '/screenings/cancellations', 'screenings.manage', ctx => ok(idempotent(ctx, 'screening-cancellation', () => {
+  const reason = text(body(ctx), 'reason', 'el motivo')
+  const targets = cancellationTargets(ctx)
+  const summary = cancellationJson(ctx, targets)
+  for (const s of targets) {
+    s.active = false
+    s.cancelled = ticketsSold(ctx.state, s.id) > 0 || !!s.cancelled
+    s.version++
+  }
+  logActivity(ctx, 'Funciones', `Canceló ${targets.length} ${targets.length === 1 ? 'función' : 'funciones'} (${summary.tickets} boletos). Motivo: ${reason}`)
+  return summary
+})))
 
 route('POST', '/screenings/removals', 'screenings.manage', ctx => {
   const ids = strings(body(ctx), 'ids')

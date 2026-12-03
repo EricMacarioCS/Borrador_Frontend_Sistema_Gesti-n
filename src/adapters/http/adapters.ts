@@ -119,6 +119,14 @@ export function createHttpAdapters(options: HttpAdapterOptions): Omit<Services, 
       },
       async remove(ids) {
         await http.post('/screenings/removals', { body: { ids } })
+      },
+      async previewCancellation(ids, signal) {
+        const body = await http.post('/screenings/cancellations/preview', { body: { ids }, signal })
+        return M.toCancellationSummary(M.parse(S.CancellationSummaryDto, body, 'cancellation'))
+      },
+      async cancel(ids, reason, idempotencyKey) {
+        const body = await http.post('/screenings/cancellations', { body: { ids, reason }, idempotencyKey })
+        return M.toCancellationSummary(M.parse(S.CancellationSummaryDto, body, 'cancellation'))
       }
     },
 

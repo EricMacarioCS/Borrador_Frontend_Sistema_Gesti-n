@@ -29,6 +29,7 @@ public static class DependencyInjection
         services.AddScoped<ComplexesService>();
         services.AddScoped<MoviesService>();
         services.AddScoped<ScreeningsService>();
+        services.AddScoped<CancellationsService>();
         services.AddScoped<PricesService>();
         services.AddScoped<ProductsService>();
         services.AddScoped<CatalogService>();
