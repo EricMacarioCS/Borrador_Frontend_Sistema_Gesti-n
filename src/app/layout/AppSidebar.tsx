@@ -1,6 +1,6 @@
 import { Link, NavLink } from 'react-router'
 import { X } from 'lucide-react'
-import { NAV_GROUPS, NAV_ITEMS } from '@/app/navigation'
+import { navGroups, navItems } from '@/app/navigation'
 import { useSession } from '@/app/stores/session'
 import { useRouteHandle } from '@/App'
 import './AppSidebar.css'
@@ -8,8 +8,8 @@ import './AppSidebar.css'
 export default function AppSidebar({ open, onClose }: { open: boolean; onClose: () => void }) {
   const store = useSession()
   const handle = useRouteHandle()
-  const groups = NAV_GROUPS
-    .map(group => ({ group, items: NAV_ITEMS.filter(item => item.group === group && store.can(item.permission)) }))
+  const groups = navGroups()
+    .map(group => ({ group, items: navItems().filter(item => item.group === group && store.can(item.permission)) }))
     .filter(entry => entry.items.length)
 
   return (

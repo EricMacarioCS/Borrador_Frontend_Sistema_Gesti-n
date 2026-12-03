@@ -58,6 +58,7 @@ public static class DependencyInjection
         services.AddScoped<IComplexRepository, ComplexRepository>();
         services.AddScoped<IMovieRepository, MovieRepository>();
         services.AddScoped<IScreeningRepository, ScreeningRepository>();
+        services.AddScoped<ICancellationRepository, CancellationRepository>();
         services.AddScoped<IPriceRepository, PriceRepository>();
         services.AddScoped<IProductRepository, ProductRepository>();
         services.AddScoped<ICatalogRepository, CatalogRepository>();

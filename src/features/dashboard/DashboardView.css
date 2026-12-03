@@ -1,6 +1,7 @@
 .dashboard-view .scope { min-width: 220px; }
 .dashboard-view .foot { color: var(--muted); font-size: 12px; }
 .dashboard-view .grid { margin-top: 16px; display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 16px; align-items: start; }
+.dashboard-view .grid.single { grid-template-columns: minmax(0, 1fr); }
 .dashboard-view .grid + .grid { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
 .dashboard-view .time { font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
 .dashboard-view .list { padding: 4px 20px 12px; display: grid; }

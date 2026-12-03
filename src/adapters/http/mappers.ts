@@ -75,7 +75,12 @@ export const toScreening = (dto: Out<typeof S.ScreeningDto>): M.Screening => ({
   id: dto.id, version: dto.version, movieId: dto.movieId, movieTitle: dto.movieTitle, complexId: dto.complexId,
   roomId: dto.room.id, roomNumber: dto.room.number, roomType: dto.room.type, projection: dto.projection, language: dto.language,
   date: dto.date, startTime: dto.startTime, endTime: dto.endTime, endsNextDay: dto.endsNextDay,
-  isPresale: dto.isPresale, active: dto.active, hasTicketsSold: dto.hasTicketsSold
+  isPresale: dto.isPresale, active: dto.active, hasTicketsSold: dto.hasTicketsSold, isCancelled: dto.isCancelled
+})
+
+export const toCancellationSummary = (dto: Out<typeof S.CancellationSummaryDto>): M.CancellationSummary => ({
+  screenings: dto.screenings, tickets: dto.tickets, sales: dto.sales, fullSales: dto.fullSales, partialSales: dto.partialSales,
+  refundCents: dto.refund.amount
 })
 
 export const toSchedulePlan = (dto: Out<typeof S.SchedulePlanDto>): M.SchedulePlan => ({

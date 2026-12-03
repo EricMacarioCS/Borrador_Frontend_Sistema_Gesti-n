@@ -17,7 +17,7 @@ Estas funciones existían en el borrador del frontend, pero la base no tiene dó
 | Si un producto exige folio de boleto | `producto_dulceria.requiere_folio boolean not null default false`. |
 | Si una regla permite mitad y mitad | `modificador_regla.permite_mitades boolean not null default false`. |
 
-Al crear funciones, `funcion.es_preventa` queda en su valor por omisión (`false`); al editarlas se conserva el valor que ya tengan.
+Al crear funciones por día (`/screening-lists`), `funcion.es_preventa` se marca desde la casilla Preventa (por omisión `false`; viene marcada si la película tiene categoría Preventa). El lote antiguo (`/screening-batches`) la deja en `false`. Al editar se conserva. No hay fecha de estreno en `pelicula`, así que no se calcula sola.
 
 ## Valores que se usan tal como están en la base
 

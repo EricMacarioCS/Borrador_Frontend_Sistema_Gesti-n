@@ -27,9 +27,9 @@ export const keys = {
   activity: () => ['activity'] as const
 }
 
-export function useMovies() {
+export function useMovies(enabled = true) {
   const { movies } = useServices()
-  return useQuery({ queryKey: keys.movies(), queryFn: ({ signal }) => movies.list(signal) })
+  return useQuery({ queryKey: keys.movies(), queryFn: ({ signal }) => movies.list(signal), enabled })
 }
 
 export function useScreenings(query: ScreeningQuery) {
@@ -130,7 +130,7 @@ export function useRoles() {
   return useQuery({ queryKey: keys.roles(), queryFn: ({ signal }) => employees.listRoles(signal), staleTime: 5 * 60_000 })
 }
 
-export function useActivity(limit = 8) {
+export function useActivity(limit = 8, enabled = true) {
   const { activity } = useServices()
-  return useQuery({ queryKey: keys.activity(), queryFn: ({ signal }) => activity.list(limit, signal), staleTime: 0 })
+  return useQuery({ queryKey: keys.activity(), queryFn: ({ signal }) => activity.list(limit, signal), staleTime: 0, enabled })
 }

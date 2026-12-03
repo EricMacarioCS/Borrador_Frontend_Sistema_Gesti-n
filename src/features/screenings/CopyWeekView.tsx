@@ -56,7 +56,7 @@ export default function CopyWeekView() {
   // Cada función se copia al mismo día de la semana destino; las que caerían en el pasado se omiten.
   const toItem = (s: Screening): ScreeningItem => ({
     movieId: s.movieId, complexId: s.complexId, roomId: s.roomId, date: addDays(s.date, offset),
-    startTime: s.startTime, projection: s.projection.code, language: s.language.code
+    startTime: s.startTime, projection: s.projection.code, language: s.language.code, isPresale: s.isPresale
   })
   const rooms = useRooms(complexId || null)
   const noPlan = new Set((rooms.data ?? []).filter(r => r.hasSeatTemplate === false).map(r => r.id))
@@ -115,7 +115,6 @@ export default function CopyWeekView() {
       <div className="page-head">
         <div>
           <h1>Copiar semana</h1>
-          <p>Repite la programación de una semana de cartelera en otra. Quita las películas que salen y luego agrega los estrenos.</p>
         </div>
         <Link to="/funciones" className="btn btn-secondary"><ArrowLeft size={16} /> Ver programación</Link>
       </div>
@@ -149,7 +148,6 @@ export default function CopyWeekView() {
             ) : (
               <fieldset className="cartelera">
                 <legend className="field-label">Películas que se copian</legend>
-                <p className="field-hint">Desmarca las que salen de cartelera.</p>
                 <ul className="picked" role="list">
                   {groups.map(group => {
                     const on = !leaving.includes(group.movieId)
@@ -165,9 +163,9 @@ export default function CopyWeekView() {
                 </ul>
                 {target !== source && offset !== 0 && (
                   <p className="field-hint">
-                    Se copiarán {items.length} funciones del {weekLabel(target)}, en la misma sala, día y hora.
-                    {pastSkipped > 0 && ` Se omiten ${pastSkipped} que caerían en días que ya pasaron.`}
-                    {skippedNoPlan > 0 && ` Se omiten ${skippedNoPlan} de salas sin plano de asientos.`}
+                    {items.length} funciones al {weekLabel(target)}.
+                    {pastSkipped > 0 && ` ${pastSkipped} omitidas por caer en días pasados.`}
+                    {skippedNoPlan > 0 && ` ${skippedNoPlan} omitidas por salas sin plano.`}
                   </p>
                 )}
               </fieldset>

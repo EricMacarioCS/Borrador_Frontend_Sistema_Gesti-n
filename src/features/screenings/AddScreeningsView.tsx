@@ -4,11 +4,12 @@
  * calendario, y repetirlo en la semana. Sábado y domingo pueden tener otro plan, y cualquier día
  * puede cambiarse por separado. El servidor revisa cada función al previsualizar y al crear.
  */
-import { useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, Check, Plus, RotateCcw, Sparkles, Trash2 } from 'lucide-react'
 import MoviePicker from './MoviePicker'
+import TimeField from './TimeField'
 import RoomDayGrid, { type GridBlock } from './RoomDayGrid'
 import { dayLetter, dayName, isWeekend, weekDates, weekLabel, weekStart } from './carteleraWeek'
 import { blocksFor, clock, minutesOf, movieHue } from './dayCalendar'
@@ -25,7 +26,7 @@ import './ScheduleView.css'
 
 interface Version { id: string; language: string; roomType: string; projection: string; count: number }
 interface Slot { id: string; versionId: string; roomId: string; start: number }
-interface DayPlan { total: number; versions: Version[]; first: string; last: string; slots: Slot[] }
+interface DayPlan { versions: Version[]; first: string; last: string; slots: Slot[] }
 type PlanKey = 'weekday' | 'weekend'
 
 let seq = 0
@@ -72,16 +73,16 @@ export default function AddScreeningsView() {
   }
 
   /* Planes: uno para todos los días y, si se pide, otro para sábado y domingo. Cada día puede cambiarse aparte. */
-  const blankPlan = (): DayPlan => ({ total: 4, versions: [], first: '10:00', last: '23:30', slots: [] })
+  const blankPlan = (): DayPlan => ({ versions: [], first: '10:00', last: '23:30', slots: [] })
   const [plans, setPlans] = useState<Record<PlanKey, DayPlan>>({ weekday: blankPlan(), weekend: blankPlan() })
   const [overrides, setOverrides] = useState<Record<string, Slot[]>>({})
   const [weekendApart, setWeekendApart] = useState(false)
   const [editing, setEditing] = useState<PlanKey>('weekday')
   const planKey: PlanKey = weekendApart ? editing : 'weekday'
   const plan = plans[planKey]
-  // Sin versiones todavía: una con todo el total en Español 2D tradicional.
-  const versions = plan.versions.length || !roomTypes.length ? plan.versions : [{ ...newVersion(plan.total), id: 'v-inicial' }]
-  const assigned = versions.reduce((sum, v) => sum + v.count, 0)
+  // Sin versiones todavía: una de 4 funciones en Español 2D tradicional. El total es la suma de las versiones.
+  const versions = plan.versions.length || !roomTypes.length ? plan.versions : [{ ...newVersion(4), id: 'v-inicial' }]
+  const total = versions.reduce((sum, v) => sum + v.count, 0)
 
   /* Días: el elegido y, si se repite, otros de su semana de cartelera */
   const [days, setDays] = useState<string[]>([date])
@@ -96,7 +97,12 @@ export default function AddScreeningsView() {
   const viewDate = target ?? planDays[0] ?? date
   const slotsOf = (day: string) => overrides[day] ?? plans[planOf(day)].slots
 
-  /** Cambios al plan: las versiones, el total o la sugerencia descartan los cambios por día de ese plan. */
+  /* Preventa (funcion.es_preventa): por día. Viene marcada si la película está en Preventa; se puede cambiar. */
+  const movieInPresale = movie?.category === 'preventa'
+  const [presalePick, setPresalePick] = useState<string[] | null>(null)
+  const presaleDays = (presalePick ?? (movieInPresale ? chosenDays : [])).filter(d => chosenDays.includes(d))
+
+  /** Cambios al plan: las versiones o la sugerencia descartan los cambios por día de ese plan. */
   const setPlan = (changes: Partial<DayPlan>, keepDays = false) => {
     setPlans(all => ({ ...all, [planKey]: { ...all[planKey], ...changes } }))
     if (!keepDays) setOverrides(all => Object.fromEntries(Object.entries(all).filter(([day]) => planOf(day) !== planKey)))
@@ -116,13 +122,21 @@ export default function AddScreeningsView() {
   const from = addDays(chosenDays[0] ?? date, -1)
   const to = chosenDays.at(-1) ?? date
   const booked = useScreenings({ from, to, complexId })
-  const busyOn = (day: string): Busy[] => roomList.flatMap(room => blocksFor(room.id, (booked.data ?? []).filter(s => s.active), day, cleaning)
-    .map(b => ({ roomId: room.id, start: b.start, end: b.cleanEnd })))
+  /** Funciones nuevas del día anterior (si también se programa) que pasan de la medianoche. */
+  const carriedNew = (day: string) => {
+    const previous = addDays(day, -1)
+    return chosenDays.includes(previous) ? slotsOf(previous).filter(s => s.start + duration + cleaning > 1440) : []
+  }
+  const busyOn = (day: string): Busy[] => [
+    ...roomList.flatMap(room => blocksFor(room.id, (booked.data ?? []).filter(s => s.active), day, cleaning)
+      .map(b => ({ roomId: room.id, start: b.start, end: b.cleanEnd }))),
+    ...carriedNew(day).map(s => ({ roomId: s.roomId, start: s.start - 1440, end: s.start + duration + cleaning - 1440 }))
+  ]
 
   /* Bloque sugerido */
   function suggestPlan() {
     if (!movie) return toast('Elige la película.', 'error')
-    if (assigned !== plan.total) return toast('La suma de las versiones debe ser igual al total de funciones.', 'error')
+    if (!total) return toast('Indica cuántas funciones de cada versión.', 'error')
     const day = planDays[0] ?? date
     const nowFloor = day === today ? minutesOf(store.nowTime()) + 5 : 0
     const result = suggest({
@@ -136,11 +150,12 @@ export default function AddScreeningsView() {
     setOverrides(all => ({ ...all, ...fitted }))
     setTarget(null)
     const missing = Object.values(result.unplaced).reduce((a, b) => a + b, 0)
-    if (missing) toast(`No cupieron ${missing} ${missing === 1 ? 'función' : 'funciones'}. Revisa las versiones o amplía el horario.`, 'error')
+    if (missing) toast(`No ${missing === 1 ? 'cupo' : 'cupieron'} ${missing} ${missing === 1 ? 'función' : 'funciones'}. Revisa las versiones o amplía el horario.`, 'error')
   }
 
   /* Edición a mano: del plan o de un solo día */
-  const slots = [...(target ? slotsOf(target) : plan.slots)].sort((a, b) => a.start - b.start)
+  // Por sala y, dentro de cada sala, por hora.
+  const slots = [...(target ? slotsOf(target) : plan.slots)].sort((a, b) => (roomNumber(a.roomId) ?? 0) - (roomNumber(b.roomId) ?? 0) || a.start - b.start)
   const setSlots = (next: Slot[]) => target ? setOverrides(all => ({ ...all, [target]: next })) : setPlan({ versions, slots: next }, true)
   const bad = clashes(slots, busyOn(viewDate), duration, cleaning)
   const [moved, setMoved] = useState<Record<string, string>>({})
@@ -204,25 +219,33 @@ export default function AddScreeningsView() {
   /* Calendario */
   const gridBlocks: GridBlock[] = [
     ...roomList.flatMap(room => blocksFor(room.id, booked.data ?? [], viewDate, cleaning).map(b => ({
-      id: b.screening.id, roomId: room.id, start: b.start, end: b.end, cleanEnd: b.cleanEnd, hue: movieHue(b.screening.movieId),
-      title: b.screening.movieTitle, detail: `${b.screening.startTime}–${b.screening.endTime} · ya programada`,
+      id: b.screening.id, roomId: room.id, start: b.start, end: b.end, cleanEnd: b.cleanEnd, hue: movieHue(b.screening.movieId), carried: b.carried,
+      title: b.screening.movieTitle, detail: `${b.carried ? 'Del día anterior · ' : ''}${b.screening.startTime}–${b.screening.endTime} · ya programada`,
       kind: b.screening.active ? 'existing' as const : 'inactive' as const, label: `${b.screening.movieTitle}, ya programada a las ${b.screening.startTime}`
     }))),
     ...slots.map(s => {
       const v = versionOf(s.versionId)
       return {
         id: s.id, roomId: s.roomId, start: s.start, end: s.start + duration, cleanEnd: s.start + duration + cleaning, hue: movieHue(movieId),
-        title: movie?.title ?? '', detail: `${toTime(s.start)}–${clock(s.start + duration)} · ${versionLabel(v)}`,
+        title: movie?.title ?? '', detail: `${presaleDays.includes(viewDate) ? 'Preventa · ' : ''}${toTime(s.start)}–${clock(s.start + duration)} · ${versionLabel(v)}`,
         kind: bad.has(s.id) ? 'conflict' as const : 'proposed' as const,
         label: `Nueva: ${movie?.title}, ${toTime(s.start)}, ${versionLabel(v)}${bad.has(s.id) ? ', choca con otra función' : ''}`
       }
-    })
+    }),
+    // Las nuevas de la noche anterior que pasan de la medianoche.
+    ...carriedNew(viewDate).map(s => ({
+      id: `anterior-${s.id}`, roomId: s.roomId, start: s.start - 1440, end: s.start + duration - 1440, cleanEnd: s.start + duration + cleaning - 1440,
+      hue: movieHue(movieId), carried: true, title: movie?.title ?? '', kind: 'proposed' as const,
+      detail: `Del día anterior · ${toTime(s.start)}–${clock(s.start + duration).replace(' (+1)', '')}`,
+      label: `Nueva del día anterior: ${movie?.title}, ${toTime(s.start)}`
+    }))
   ]
 
   /* Revisar y crear: cada día con su plan o con sus cambios */
   const items: ScreeningItem[] = chosenDays.flatMap(day => [...slotsOf(day)].sort((a, b) => a.start - b.start).flatMap(s => {
     const v = plans[planOf(day)].versions.find(x => x.id === s.versionId) ?? (s.versionId === 'v-inicial' ? versions[0] : undefined)
-    return v ? [{ movieId, complexId, roomId: s.roomId, date: day, startTime: toTime(s.start), projection: v.projection, language: v.language }] : []
+    return v ? [{ movieId, complexId, roomId: s.roomId, date: day, startTime: toTime(s.start), projection: v.projection, language: v.language,
+      isPresale: presaleDays.includes(day) }] : []
   }))
   const [reviewing, setReviewing] = useState(false)
   const [excluded, setExcluded] = useState<number[]>([])
@@ -273,6 +296,47 @@ export default function AddScreeningsView() {
     setOverrides({})
     setTarget(null)
   }
+  const lastAuto = useRef<string | null>(null)
+  /** Otro cine: todo empieza de nuevo (película, días, versiones, horarios y preventa); solo se conserva el día. */
+  const switchComplex = (next: string) => {
+    setComplexId(next)
+    setMoviePick('')
+    setDays([date])
+    setPlans({ weekday: blankPlan(), weekend: blankPlan() })
+    setOverrides({})
+    setTarget(null)
+    setMoved({})
+    setWeekendApart(false)
+    setEditing('weekday')
+    setPresalePick(null)
+    setExcluded([])
+    setReviewing(false)
+    lastAuto.current = null
+  }
+  /** Cambia los días. Si de varios días se vuelve a uno solo, la programación empieza de nuevo. */
+  const pickDays = (next: string[]) => {
+    setDays(next)
+    if (chosenDays.length > 1 && new Set([date, ...next].filter(d => d >= today)).size === 1) {
+      clearAll()
+      setMoved({})
+      setWeekendApart(false)
+      setEditing('weekday')
+    }
+  }
+  /*
+   * Sugerencia automática: en cuanto hay película y alguna versión con funciones
+   * (y ya se sabe qué está ocupado), se proponen los horarios sin pulsar nada. Solo cuando no hay
+   * horarios todavía y una sola vez por configuración: si se borran a mano, no vuelven solos.
+   */
+  const autoKey = movie && total > 0 && !plan.slots.length && roomList.length > 0 && booked.isSuccess && !booked.isFetching
+    ? JSON.stringify([movieId, complexId, planKey, plan.first, plan.last, chosenDays, versions.map(v => [v.language, v.roomType, v.projection, v.count])])
+    : null
+  const autoSuggest = useEffectEvent(() => change(suggestPlan))
+  useEffect(() => {
+    if (!autoKey || lastAuto.current === autoKey) return
+    lastAuto.current = autoKey
+    autoSuggest()
+  }, [autoKey])
   const anyClash = chosenDays.some(day => dayClashes(day) > 0)
   // Se puede revisar aunque algo choque: el servidor lo marca y no lo crea; lo demás sí.
   const ready = !!movie && items.length > 0
@@ -282,7 +346,6 @@ export default function AddScreeningsView() {
       <div className="page-head">
         <div>
           <h1>Agregar funciones</h1>
-          <p>Una película en un complejo: cuántas funciones, de qué versión y a qué hora. Nada se guarda hasta que pulses Crear.</p>
         </div>
       </div>
 
@@ -291,7 +354,7 @@ export default function AddScreeningsView() {
         <div className="form-grid three">
           <label className="field">
             <span className="field-label">Complejo *</span>
-            <select className="input" value={complexId} onChange={e => change(() => { setComplexId(e.target.value); setPlans({ weekday: blankPlan(), weekend: blankPlan() }); setOverrides({}); setTarget(null) })}>
+            <select className="input" value={complexId} onChange={e => change(() => switchComplex(e.target.value))}>
               {store.complexes.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
           </label>
@@ -299,13 +362,14 @@ export default function AddScreeningsView() {
             onChange={next => {
               if (next !== movieId) change(clearAll)
               setMoviePick(next)
+              if (next !== movieId) setPresalePick(null)
             }} />
           <label className="field">
             <span className="field-label">Día *</span>
             <input className="input" type="date" min={today} value={date} onChange={e => e.target.value && change(() => { setDate(e.target.value); setDays([e.target.value]); setOverrides({}); setTarget(null) })} />
           </label>
         </div>
-        {movie && <p className="field-hint">Cada función ocupa {duration} min de película + {cleaning} de limpieza.</p>}
+        {movie && <p className="field-hint">{duration} min + {cleaning} de limpieza</p>}
 
         <StateView loading={rooms.isPending} error={rooms.error} skeleton="rows" onRetry={() => void rooms.refetch()}>
           {/* 2. Repetir en la semana */}
@@ -316,15 +380,15 @@ export default function AddScreeningsView() {
                 const on = chosenDays.includes(day)
                 return (
                   <button key={day} type="button" className={`day${on ? ' on' : ''}`} disabled={day < today || day === date} aria-pressed={on}
-                    aria-label={`${dayName(day)} ${formatDate(day, 'short')}`} onClick={() => change(() => setDays(on ? days.filter(d => d !== day) : [...days, day]))}>
+                    aria-label={`${dayName(day)} ${formatDate(day, 'short')}`} onClick={() => change(() => pickDays(on ? days.filter(d => d !== day) : [...days, day]))}>
                     <strong>{dayLetter(day)}</strong><small>{formatDate(day, 'short')}</small>
                   </button>
                 )
               })}
             </div>
             <div className="presets">
-              <button type="button" className="btn btn-secondary btn-small" onClick={() => change(() => setDays(week))}>Toda la semana</button>
-              <button type="button" className="btn btn-ghost btn-small" onClick={() => change(() => setDays([date]))}>Solo {dayName(date)}</button>
+              <button type="button" className="btn btn-secondary btn-small" onClick={() => change(() => pickDays(week))}>Toda la semana</button>
+              <button type="button" className="btn btn-ghost btn-small" onClick={() => change(() => pickDays([date]))}>Solo {dayName(date)}</button>
               <label className="check">
                 <input type="checkbox" checked={weekendApart} disabled={!hasWeekend} onChange={e => change(() => {
                   setWeekendApart(e.target.checked)
@@ -336,7 +400,29 @@ export default function AddScreeningsView() {
                 Sábado y domingo con otra programación
               </label>
             </div>
-            <p className="field-hint">{chosenDays.length} {chosenDays.length === 1 ? 'día' : 'días'}: {chosenDays.map(d => `${dayLetter(d)} ${formatDate(d, 'short')}`).join(', ')}. Se repiten los mismos horarios; abajo puedes cambiar un día por separado.</p>
+          </fieldset>
+
+          {/* Preventa */}
+          <fieldset className="cartelera presale">
+            <legend className="field-label">Preventa</legend>
+            <label className="check">
+              <input type="checkbox" checked={presaleDays.length > 0} onChange={e => change(() => setPresalePick(e.target.checked ? chosenDays : []))} />
+              Funciones de preventa
+              {movieInPresale && <span className="pill info">La película está en Preventa</span>}
+            </label>
+            {presaleDays.length > 0 && chosenDays.length > 1 && (
+              <div className="days" role="group" aria-label="Días de preventa">
+                {chosenDays.map(day => {
+                  const on = presaleDays.includes(day)
+                  return (
+                    <button key={day} type="button" className={`day${on ? ' on' : ''}`} aria-pressed={on} aria-label={`Preventa ${dayName(day)} ${formatDate(day, 'short')}`}
+                      onClick={() => change(() => setPresalePick(on ? presaleDays.filter(d => d !== day) : [...presaleDays, day]))}>
+                      <strong>{dayLetter(day)}</strong><small>{formatDate(day, 'short')}</small>
+                    </button>
+                  )
+                })}
+              </div>
+            )}
           </fieldset>
 
           {weekendApart && (
@@ -353,18 +439,7 @@ export default function AddScreeningsView() {
           {/* 3. Cuántas y de qué versión */}
           <fieldset className="cartelera">
             <legend className="field-label">{weekendApart ? (planKey === 'weekend' ? 'Sábado y domingo' : 'Entre semana') : 'Funciones por día'}</legend>
-            <div className="split-head">
-              <label className="field">
-                <span className="field-label">Total de funciones en el día *</span>
-                <input className="input" type="number" min={1} max={60} value={plan.total} onChange={e => change(() => {
-                  const total = Math.max(0, Math.min(60, Number(e.target.value) || 0))
-                  setPlan({ total, versions: versions.length === 1 ? [{ ...versions[0]!, count: total }] : versions, slots: [] })
-                })} />
-              </label>
-              <p className={`split-sum ${assigned === plan.total ? 'ok' : 'off'}`} aria-live="polite">
-                {assigned === plan.total ? `✓ Repartidas ${assigned} de ${plan.total}` : assigned < plan.total ? `Faltan ${plan.total - assigned} por repartir` : `Sobran ${assigned - plan.total}`}
-              </p>
-            </div>
+            <p className="split-total" aria-live="polite">{total} {total === 1 ? 'función' : 'funciones'} en total</p>
             {!roomTypes.length && <p className="notice">Este complejo no tiene salas registradas.</p>}
             <div className="table-wrap">
               <table className="data versions">
@@ -393,16 +468,15 @@ export default function AddScreeningsView() {
               </table>
             </div>
             <div className="presets">
-              <button type="button" className="btn btn-secondary btn-small" disabled={!roomTypes.length} onClick={() => change(() => setPlan({ versions: [...versions, newVersion(Math.max(0, plan.total - assigned), languages.find(l => !versions.some(v => v.language === l.code))?.code)], slots: [] }))}>
+              <button type="button" className="btn btn-secondary btn-small" disabled={!roomTypes.length} onClick={() => change(() => setPlan({ versions: [...versions, newVersion(1, languages.find(l => !versions.some(v => v.language === l.code))?.code)], slots: [] }))}>
                 <Plus size={15} /> Agregar versión
               </button>
-              <span className="field-hint">Ej.: 4 en Español 2D, 2 Subtituladas 2D y 2 en Macro XE 3D.</span>
             </div>
 
             <div className="autofill-row">
-              <label className="field"><span className="field-label">Primera función</span><input className="input" type="time" value={plan.first} onChange={e => setPlan({ first: e.target.value }, true)} /></label>
-              <label className="field"><span className="field-label">Última a más tardar</span><input className="input" type="time" value={plan.last} onChange={e => setPlan({ last: e.target.value }, true)} /></label>
-              <button type="button" className="btn btn-primary" disabled={!movie || assigned !== plan.total || !plan.total} onClick={() => change(suggestPlan)}>
+              <div className="field"><span className="field-label">Primera función</span><TimeField label="Primera función" value={plan.first} step={15} onChange={first => setPlan({ first }, true)} /></div>
+              <div className="field"><span className="field-label">Última a más tardar</span><TimeField label="Última a más tardar" value={plan.last} step={15} onChange={last => setPlan({ last }, true)} /></div>
+              <button type="button" className="btn btn-primary" disabled={!movie || !total} onClick={() => change(suggestPlan)}>
                 <Sparkles size={16} /> {plan.slots.length ? 'Volver a sugerir' : 'Sugerir horarios'}
               </button>
             </div>
@@ -429,13 +503,6 @@ export default function AddScreeningsView() {
                   })}
                 </div>
               )}
-              <p className="field-hint">
-                {target
-                  ? overrides[target]
-                    ? `Solo ${dayName(target)} ${formatDate(target, 'short')}: tiene sus propios horarios.`
-                    : `Al cambiar algo aquí, solo cambia ${dayName(target)} ${formatDate(target, 'short')}; los demás días siguen igual.`
-                  : `Se aplica a ${planDays.filter(d => !overrides[d]).length} ${planDays.filter(d => !overrides[d]).length === 1 ? 'día' : 'días'}${planDays.some(d => overrides[d]) ? ' (los días cambiados conservan sus horarios)' : ''}. Los choques se revisan contra ${dayName(viewDate)} ${formatDate(viewDate, 'short')}.`}
-              </p>
               {!target && clashingDays.length > 0 && (
                 <p className="notice warning">
                   {clashingDays.length === 1 ? 'Un día tiene' : `${clashingDays.length} días tienen`} funciones que chocan con lo ya programado
@@ -450,16 +517,16 @@ export default function AddScreeningsView() {
               )}
               <div className="table-wrap">
                 <table className="data slots">
-                  <thead><tr><th>Hora</th><th>Termina</th><th>Versión</th><th>Sala</th><th>Estado</th><th /></tr></thead>
+                  <thead><tr><th>Sala</th><th>Hora</th><th>Termina</th><th>Versión</th><th>Estado</th><th /></tr></thead>
                   <tbody>
-                    {slots.map(s => (
-                      <tr key={s.id} className={bad.has(s.id) ? 'row-bad' : undefined}>
-                        <td><input className="input" type="time" value={toTime(s.start)} aria-label="Hora de inicio" onChange={e => e.target.value && change(() => changeTime(s, minutesOf(e.target.value)))} /></td>
-                        <td>{clock(s.start + duration)}</td>
-                        <td>{versionLabel(versionOf(s.versionId))}</td>
+                    {slots.map((s, i) => (
+                      <tr key={s.id} className={[bad.has(s.id) && 'row-bad', i > 0 && slots[i - 1]!.roomId !== s.roomId && 'room-start'].filter(Boolean).join(' ') || undefined}>
                         <td><select className="input" value={s.roomId} aria-label="Sala" onChange={e => change(() => changeRoom(s, e.target.value))}>
                           {matchingFor(s.versionId).map(r => <option key={r.id} value={r.id}>Sala {r.number}</option>)}
                         </select></td>
+                        <td><TimeField label="Hora de inicio" value={toTime(s.start)} onChange={time => change(() => changeTime(s, minutesOf(time)))} /></td>
+                        <td>{clock(s.start + duration)}</td>
+                        <td>{versionLabel(versionOf(s.versionId))}</td>
                         <td>
                           {bad.has(s.id)
                             ? <span className="problem">Choca y no hay otra sala libre a esa hora</span>
@@ -482,7 +549,6 @@ export default function AddScreeningsView() {
           <section className="day-preview" aria-label="Calendario del día">
             <div className="day-preview-head">
               <h3 className="field-label">Así queda {dayName(viewDate)} {formatDate(viewDate, 'short')}</h3>
-              <span className="field-hint">Punteadas: nuevas. Rojas: chocan. Cambia la hora o la sala en la tabla y el calendario se actualiza.</span>
             </div>
             {roomList.length > 0 && <RoomDayGrid rooms={roomList} blocks={gridBlocks} busy={booked.isFetching} />}
           </section>
@@ -507,7 +573,7 @@ export default function AddScreeningsView() {
                             onChange={() => setExcluded(off ? excluded.filter(i => i !== index) : [...excluded, index])} /></td>
                           <td><span className="stack"><span>{dayName(row.date)} {formatDate(row.date, 'short')}</span><small>{row.startTime}–{row.endTime}{row.endsNextDay ? ' (+1 día)' : ''}</small></span></td>
                           <td>Sala {row.roomNumber ?? roomNumber(items[index]!.roomId)}</td>
-                          <td>{row.language.name} · {row.roomType.name} {row.projection.name}</td>
+                          <td>{row.language.name} · {row.roomType.name} {row.projection.name}{items[index]?.isPresale && <> <span className="pill info">Preventa</span></>}</td>
                           <td>{row.problem ? <span className="problem">{row.problem}</span> : <span className={`pill ${off ? 'muted' : 'success'}`}>{off ? 'No se creará' : 'Lista'}</span>}</td>
                         </tr>
                       )

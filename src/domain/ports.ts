@@ -5,7 +5,7 @@
 import type {
   Activity, Banner, BannerInput, CatalogEntry, CatalogEntryInput, ClubLevel, Employee, EmployeeInput,
   Id, Movie, MovieInput, PriceChange, PriceSheet, Product, ProductCategory, ProductInput,
-  Promotion, PromotionInput, ReferenceData, Role, Room, Complex, Screening, ScreeningItem, ScreeningUpdate,
+  Promotion, PromotionInput, ReferenceData, Role, Room, Complex, Screening, ScreeningItem, ScreeningUpdate, CancellationSummary,
   ScheduleRequest, SchedulePlan, SeatTemplate, Session, TicketPrice, TicketType
 } from './models'
 
@@ -45,6 +45,10 @@ export interface ScreeningsPort {
   createList(items: ScreeningItem[], idempotencyKey: string): Promise<Screening[]>
   update(id: Id, input: ScreeningUpdate): Promise<Screening>
   remove(ids: Id[]): Promise<void>
+  /** Cuántos boletos, ventas y cuánto reembolso implica cancelar estas funciones. */
+  previewCancellation(ids: Id[], signal?: AbortSignal): Promise<CancellationSummary>
+  /** Desactiva las funciones, cancela sus boletos y registra el reembolso. */
+  cancel(ids: Id[], reason: string, idempotencyKey: string): Promise<CancellationSummary>
 }
 
 export interface ComplexesPort {

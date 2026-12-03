@@ -6,7 +6,8 @@ public sealed record ScreeningRoomDto(string Id, int Number, LabeledDto Type);
 
 public sealed record ScreeningDto(
     string Id, long Version, string MovieId, string MovieTitle, string ComplexId, ScreeningRoomDto Room, LabeledDto Projection,
-    LabeledDto Language, DateOnly Date, string StartTime, string EndTime, bool EndsNextDay, bool IsPresale, bool Active, bool HasTicketsSold);
+    LabeledDto Language, DateOnly Date, string StartTime, string EndTime, bool EndsNextDay, bool IsPresale, bool Active, bool HasTicketsSold,
+    bool IsCancelled);
 
 public sealed record PlanRoomDto(string Id, int Number);
 
@@ -21,9 +22,10 @@ public sealed record ScheduleInput(
     IReadOnlyList<string>? Projections, IReadOnlyList<string>? RoomIds, IReadOnlyList<string>? Dates, IReadOnlyList<string>? Times,
     IReadOnlyList<string>? ExcludedKeys);
 
-/// <summary>Una función exacta: película, sala, fecha, hora, proyección e idioma.</summary>
+/// <summary>Una función exacta: película, sala, fecha, hora, proyección e idioma. <c>IsPresale</c> va a <c>funcion.es_preventa</c>.</summary>
 public sealed record ScreeningItemInput(
-    string? MovieId, string? ComplexId, string? RoomId, string? Date, string? StartTime, string? Projection, string? Language);
+    string? MovieId, string? ComplexId, string? RoomId, string? Date, string? StartTime, string? Projection, string? Language,
+    bool? IsPresale = null);
 
 public sealed record ScreeningListInput(IReadOnlyList<ScreeningItemInput>? Items);
 
@@ -35,7 +37,7 @@ public sealed record RemovalInput(IReadOnlyList<string>? Ids);
 public sealed record ScreeningRecord(
     int Id, long Version, int MovieId, string MovieTitle, int MovieDuration, int ComplexId, int RoomId, int RoomNumber, string RoomType,
     int FormatId, string Language, DateOnly Date, TimeOnly StartTime, TimeOnly EndTime, bool IsPresale, bool Active,
-    bool HasTicketsSold, bool HasReservedSeats);
+    bool HasTicketsSold, bool HasReservedSeats, bool IsCancelled = false);
 
 public sealed record RoomForPlanning(int Id, int ComplexId, int Number, string Type, IReadOnlyList<int> FormatIds, bool HasSeatTemplate = true);
 

@@ -9,6 +9,7 @@ import { RouterProvider } from 'react-router/dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import BootError from './app/BootError'
 import { loadConfig } from './app/config'
+import { setEnabledModules } from './app/navigation'
 import { createAppRouter } from './app/router'
 import { ConfigContext, createServices, ServicesContext } from './app/services'
 import { useSessionStore } from './app/stores/session'
@@ -33,6 +34,7 @@ async function start() {
     }
   })
 
+  setEnabledModules(config.modules)
   const router = createAppRouter()
 
   // Si el servidor da la sesión por terminada, se limpia todo y se pide acceso de nuevo.

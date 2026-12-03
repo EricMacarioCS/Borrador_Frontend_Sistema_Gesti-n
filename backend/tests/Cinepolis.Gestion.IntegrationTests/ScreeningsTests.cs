@@ -76,9 +76,10 @@ public sealed class ScreeningsTests(ApiFixture api)
         var movieId = (await TestData.CreateMovieAsync(admin)).Text("id");
         var roomId = (await admin.GetAsync("complexes/1/rooms")).Expect(HttpStatusCode.OK).Items[0].GetProperty("id").GetString();
         var date = TestData.Date(34);
-        object Item(string time) => new { movieId, complexId = "1", roomId, date, startTime = time, projection = "2d", language = "sub" };
-        // La de las 10:30 choca con la de las 10:00 de la misma lista; la de las 12:00 ya cabe.
-        var list = new { items = new[] { Item("10:00"), Item("10:30"), Item("12:00") } };
+        object Item(string time, bool presale = false) =>
+            new { movieId, complexId = "1", roomId, date, startTime = time, projection = "2d", language = "sub", isPresale = presale };
+        // La de las 10:30 choca con la de las 10:00 de la misma lista; la de las 12:00 ya cabe y es de preventa.
+        var list = new { items = new[] { Item("10:00"), Item("10:30", presale: true), Item("12:00", presale: true) } };
 
         var rows = (await admin.PostAsync("screening-lists/preview", list)).Expect(HttpStatusCode.OK).Body.GetProperty("rows").EnumerateArray().ToList();
         Assert.Equal(3, rows.Count);
@@ -88,6 +89,10 @@ public sealed class ScreeningsTests(ApiFixture api)
 
         var created = (await admin.PostAsync("screening-lists", list, Guid.NewGuid().ToString())).Expect(HttpStatusCode.Created).Items;
         Assert.Equal(new[] { "10:00", "12:00" }, created.Select(s => s.GetProperty("startTime").GetString()!).ToArray());
+        // La marca sigue a su función aunque la de en medio no se haya creado.
+        Assert.Equal(new[] { false, true }, created.Select(s => s.GetProperty("isPresale").GetBoolean()).ToArray());
+        Assert.Equal(1L, await api.ScalarAsync<long>(
+            "select count(*) from funcion where pelicula_id = @movie and es_preventa and hora_inicio = '12:00'", new { movie = int.Parse(movieId) }));
         Assert.Equal(2L, await api.ScalarAsync<long>(
             "select count(*) from funcion where pelicula_id = @movie and idioma = 'Subtitulada'", new { movie = int.Parse(movieId) }));
     }

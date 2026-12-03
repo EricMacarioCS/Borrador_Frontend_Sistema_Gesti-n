@@ -3,6 +3,7 @@ import { Link } from 'react-router'
 import { useQueries } from '@tanstack/react-query'
 import { ArrowUpRight, Building2, CalendarPlus, Clapperboard, Clock, Sparkles } from 'lucide-react'
 import { keys, useActivity, useMovies, useScreenings } from '@/app/queries'
+import { isModuleEnabled } from '@/app/navigation'
 import { useServices } from '@/app/services'
 import { useSession } from '@/app/stores/session'
 import StateView from '@/shared/ui/StateView'
@@ -10,6 +11,12 @@ import { addDays, formatDate, formatDateTime } from '@/shared/lib/datetime'
 import './DashboardView.css'
 
 const count = (n: number) => n.toLocaleString('es-MX')
+
+/**
+ * Secciones ocultas por ahora (no se borran): películas con funciones, estrenos y preventas,
+ * requiere atención y actividad reciente. Se vuelven a mostrar poniendo esto en true.
+ */
+const SHOW_EXTRAS = false
 
 /**
  * Panel operativo: lo que pasa hoy y lo que requiere atención. No muestra ventas ni ingresos;
@@ -26,8 +33,8 @@ export default function DashboardView() {
   const scopeLabel = complexId ? store.complexName(complexId) : store.chainAdmin ? 'Toda la cadena' : store.complexes[0]?.name ?? 'Tu complejo'
 
   const week = useScreenings({ from: today, to: weekEnd, complexId: complexId || undefined })
-  const movies = useMovies()
-  const activity = useActivity(8)
+  const movies = useMovies(SHOW_EXTRAS)
+  const activity = useActivity(8, SHOW_EXTRAS)
 
   /* Funciones de hoy */
   const todays = (week.data ?? []).filter(s => s.date === today && s.active)
@@ -46,7 +53,7 @@ export default function DashboardView() {
   const withoutScreenings = releases.filter(m => !scheduledMovieIds.has(m.id))
 
   /* Dulcería: productos marcados como no disponibles en los complejos que se ven */
-  const showProducts = store.can('products.manage')
+  const showProducts = store.can('products.manage') && isModuleEnabled('products')
   const catalogs = useQueries({
     queries: (showProducts ? scopeComplexes : []).map(complex => ({
       queryKey: keys.catalog(complex.id),
@@ -67,7 +74,7 @@ export default function DashboardView() {
       <div className="page-head">
         <div>
           <h1>Panel principal</h1>
-          <p>Operación de {store.chainAdmin ? 'la cadena' : store.complexes[0]?.name ?? 'tu complejo'}: funciones de hoy, cartelera y pendientes.</p>
+          <p>Operación de {store.chainAdmin ? 'la cadena' : store.complexes[0]?.name ?? 'tu complejo'}: funciones de hoy y complejos.</p>
         </div>
         <div className="page-actions">
           {store.complexes.length > 1 && (
@@ -89,6 +96,7 @@ export default function DashboardView() {
           <strong>{week.isPending ? '—' : count(todays.length)}</strong>
           <span className="foot">{count(pending.length)} por empezar · {scopeLabel}</span>
         </article>
+        {SHOW_EXTRAS && <>
         <article className="panel metric">
           <div className="metric-top"><span>Películas con funciones</span><span className="metric-icon"><Clapperboard size={17} /></span></div>
           <strong>{movies.isPending || week.isPending ? '—' : count(showing.length)}</strong>
@@ -99,6 +107,7 @@ export default function DashboardView() {
           <strong>{movies.isPending ? '—' : count(releases.length)}</strong>
           <span className="foot">Películas con categoría Estreno o Preventa</span>
         </article>
+        </>}
         <article className="panel metric">
           <div className="metric-top"><span>Complejos</span><span className="metric-icon"><Building2 size={17} /></span></div>
           <strong>{scopeComplexes.length}</strong>
@@ -106,7 +115,7 @@ export default function DashboardView() {
         </article>
       </div>
 
-      <div className="grid">
+      <div className={`grid${SHOW_EXTRAS ? '' : ' single'}`}>
         <article className="panel">
           <div className="panel-head">
             <div><h2>Próximas funciones de hoy</h2><p>{scopeLabel} · {formatDate(today)}</p></div>
@@ -133,7 +142,7 @@ export default function DashboardView() {
           </StateView>
         </article>
 
-        <article className="panel">
+        {SHOW_EXTRAS && <article className="panel">
           <div className="panel-head"><div><h2>Estrenos y preventas</h2><p>Según la categoría de cada película</p></div></div>
           <StateView loading={movies.isPending} error={movies.error} empty={!releases.length} skeleton="rows"
             emptyTitle="Sin estrenos ni preventas" onRetry={() => void movies.refetch()}>
@@ -146,11 +155,11 @@ export default function DashboardView() {
               ))}
             </ul>
           </StateView>
-        </article>
+        </article>}
       </div>
 
-      <div className="grid">
-        <article className="panel">
+      {(SHOW_EXTRAS || showProducts) && <div className="grid">
+        {SHOW_EXTRAS && <article className="panel">
           <div className="panel-head">
             <div><h2>Requiere atención</h2><p>Cartelera de los próximos 7 días · {scopeLabel}</p></div>
             {attentionCount > 0 && <span className="pill warning">{attentionCount}</span>}
@@ -167,7 +176,7 @@ export default function DashboardView() {
               ))}
             </ul>
           </StateView>
-        </article>
+        </article>}
 
         {showProducts && (
           <article className="panel">
@@ -189,7 +198,7 @@ export default function DashboardView() {
           </article>
         )}
 
-        <article className="panel">
+        {SHOW_EXTRAS && <article className="panel">
           <div className="panel-head"><div><h2>Actividad reciente</h2><p>Cambios hechos en el sistema</p></div></div>
           <StateView loading={activity.isPending} error={activity.error} empty={!activity.data?.length} skeleton="rows" emptyTitle="Sin actividad" onRetry={() => void activity.refetch()}>
             <ol className="activity" role="list">
@@ -202,8 +211,8 @@ export default function DashboardView() {
               ))}
             </ol>
           </StateView>
-        </article>
-      </div>
+        </article>}
+      </div>}
     </section>
   )
 }

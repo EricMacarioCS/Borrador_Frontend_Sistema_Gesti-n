@@ -86,6 +86,7 @@ export default function MoviesView() {
               <div className="art" style={{ '--hue': hashHue(movie.title) } as CSSProperties} aria-hidden="true">
                 <span className="rating">{movie.rating}</span>
                 <span className="initials">{movie.title.split(' ').filter(w => w.length > 2).slice(0, 2).map(w => w[0]).join('').toUpperCase()}</span>
+                {movie.posterUrl && <Poster url={movie.posterUrl} />}
               </div>
               <div className="body">
                 <div className="tags">
@@ -114,4 +115,11 @@ export default function MoviesView() {
       <MovieDialog open={dialogOpen} movie={editing} onClose={() => setDialogOpen(false)} />
     </section>
   )
+}
+
+/** Póster sobre las iniciales: si la imagen no carga, se oculta y quedan las iniciales. */
+function Poster({ url }: { url: string }) {
+  const [failed, setFailed] = useState(false)
+  if (failed) return null
+  return <img className="poster" src={url} alt="" loading="lazy" decoding="async" onError={() => setFailed(true)} />
 }

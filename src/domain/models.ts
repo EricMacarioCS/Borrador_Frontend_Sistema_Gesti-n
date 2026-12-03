@@ -182,6 +182,20 @@ export interface Screening extends Versioned {
   active: boolean
   /** Ya tiene boletos vendidos: no se mueve, no se desactiva y no se retira. */
   hasTicketsSold: boolean
+  /** Se canceló con boletos vendidos (corte de luz, falla…): sus boletos se cancelaron y se registró el reembolso. */
+  isCancelled?: boolean
+}
+
+/** Lo que afecta cancelar funciones. El reembolso es académico: solo se registra. */
+export interface CancellationSummary {
+  screenings: number
+  tickets: number
+  sales: number
+  /** Ventas que quedan sin boletos activos: se reembolsan completas. */
+  fullSales: number
+  /** Ventas con boletos de otras funciones: se reembolsa solo la parte cancelada. */
+  partialSales: number
+  refundCents: number
 }
 
 export interface ScreeningUpdate {
@@ -215,6 +229,8 @@ export interface ScreeningItem {
   startTime: string
   projection: string
   language: string
+  /** `funcion.es_preventa`: se vende antes del estreno. */
+  isPresale?: boolean
 }
 
 export interface SchedulePlanRow {
