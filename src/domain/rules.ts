@@ -2,7 +2,25 @@
  * Reglas puras que la interfaz usa para guiar al usuario. El servidor las vuelve a aplicar:
  * lo que valida el navegador se puede alterar.
  */
-import type { Permission, Session } from './models'
+import type { Movie, MovieStage, Permission, Session } from './models'
+import { addDays } from '@/shared/lib/datetime'
+
+/** Etapa de cartelera calculada con la fecha de negocio del servidor. */
+export function movieStage(movie: Pick<Movie, 'releaseDate' | 'presaleFrom' | 'lastDay'>, today: string): MovieStage {
+  if (movie.lastDay && movie.lastDay < today) return 'finished'
+  if (!movie.releaseDate || movie.releaseDate > today) {
+    return movie.presaleFrom && movie.presaleFrom <= today ? 'presale' : 'coming-soon'
+  }
+  return addDays(movie.releaseDate, 14) >= today ? 'premiere' : 'now-showing'
+}
+
+/** Problemas de las fechas de cartelera de una película. */
+export function movieDatesProblem(movie: Pick<Movie, 'releaseDate' | 'presaleFrom' | 'lastDay'>): string | null {
+  if (!movie.releaseDate) return movie.presaleFrom || movie.lastDay ? 'Escribe la fecha de estreno.' : null
+  if (movie.presaleFrom && movie.presaleFrom > movie.releaseDate) return 'La preventa debe empezar antes del estreno.'
+  if (movie.lastDay && movie.lastDay < movie.releaseDate) return 'El último día no puede ser anterior al estreno.'
+  return null
+}
 
 /** URL amigable a partir del título: sin acentos, minúsculas y guiones. */
 export function slugify(value: string): string {

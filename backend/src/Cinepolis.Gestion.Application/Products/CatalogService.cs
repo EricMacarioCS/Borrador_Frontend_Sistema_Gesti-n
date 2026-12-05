@@ -10,7 +10,7 @@ namespace Cinepolis.Gestion.Application.Products;
 /// No hay inventario: el personal marca a mano si un producto se vende.
 /// </summary>
 public sealed class CatalogService(
-    ICatalogRepository catalogs, IProductRepository products, ICurrentUser user, IBusinessClock clock,
+    ICatalogRepository catalogs, IProductRepository products, ProductFlagsStore flags, ICurrentUser user, IBusinessClock clock,
     IAuditLog audit, IUnitOfWork unitOfWork)
 {
     public async Task<ListDto<CatalogEntryDto>> ListAsync(string complexId, CancellationToken ct)
@@ -136,6 +136,7 @@ public sealed class CatalogService(
     private async Task<List<CatalogEntryDto>> ToDtoAsync(int complexId, IReadOnlyList<CatalogEntryRecord> entries, CancellationToken ct)
     {
         var all = (await products.ProductsAsync(entries.Count == 1 ? entries[0].ProductId : null, ct)).ToDictionary(p => p.Id);
+        var allFlags = await flags.AllAsync(ct);
         return entries.Where(e => all.ContainsKey(e.ProductId)).Select(entry =>
         {
             var product = all[entry.ProductId];
@@ -145,7 +146,7 @@ public sealed class CatalogService(
                 ? new OptionSettingDto(o.Id.ToString(), s.Active, MoneyDto.FromPesos(s.Extra))
                 : new OptionSettingDto(o.Id.ToString(), true, MoneyDto.FromPesos(o.Extra))).ToList();
             return new CatalogEntryDto(complexId.ToString(), entry.Version,
-                ProductMapper.ToDto(product),
+                ProductMapper.ToDto(product, allFlags.GetValueOrDefault(product.Id, ProductFlagsStore.Flags.Default)),
                 MoneyDto.FromPesos(entry.Price), entry.Available, optionSettings);
         }).ToList();
     }

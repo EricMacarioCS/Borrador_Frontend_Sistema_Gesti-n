@@ -103,17 +103,7 @@ public sealed class SessionTests(ApiFixture api)
         using var client = await api.SignedInAsync(ApiFixture.Admin);
         client.CsrfToken = "token-falso";
 
-        (await client.PostAsync("banners", new
-        {
-            title = TestData.Unique("Banner"),
-            imageUrl = "https://example.test/banner.jpg",
-            targetUrl = "/cartelera",
-            startsOn = TestData.Date(0),
-            endsOn = (string?)null,
-            active = true,
-            appliesToAll = true,
-            complexIds = Array.Empty<string>()
-        }))
+        (await client.PutAsync("content/faq", new { version = 0, items = Array.Empty<object>() }))
             .ExpectProblem(HttpStatusCode.Forbidden, "CSRF_INVALID");
     }
 

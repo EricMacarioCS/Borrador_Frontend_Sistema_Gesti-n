@@ -19,7 +19,7 @@ export const NAV_ITEMS: NavItem[] = [
   { name: 'movies', path: '/peliculas', label: 'Películas', group: 'Cartelera', icon: Clapperboard, permission: 'movies.manage' },
   { name: 'screenings', path: '/funciones', label: 'Funciones y horarios', group: 'Cartelera', icon: CalendarDays, permission: 'screenings.manage' },
   { name: 'products', path: '/dulceria', label: 'Dulcería', group: 'Cartelera', icon: Popcorn, permission: 'products.manage' },
-  { name: 'content', path: '/contenido', label: 'Banners', group: 'Cartelera', icon: PanelsTopLeft, permission: 'content.manage' },
+  { name: 'content', path: '/contenido', label: 'Contenido web', group: 'Cartelera', icon: PanelsTopLeft, permission: 'content.manage' },
   { name: 'prices', path: '/tarifas', label: 'Tarifas', group: 'Comercial', icon: Tags, permission: 'prices.manage' },
   { name: 'promotions', path: '/promociones', label: 'Promociones y Club', group: 'Comercial', icon: BadgePercent, permission: 'promotions.manage' },
   { name: 'complexes', path: '/complejos', label: 'Complejos y salas', group: 'Operación', icon: Building2, permission: 'complexes.manage' },

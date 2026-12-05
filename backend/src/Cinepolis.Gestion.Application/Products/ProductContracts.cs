@@ -6,18 +6,18 @@ public sealed record CategoryDto(string Id, string Name);
 public sealed record CategoryInput(string? Name);
 
 public sealed record OptionDto(string Id, string? ApiId, string Name, MoneyDto Extra, bool IsDefault);
-public sealed record RuleDto(string Id, string Title, string Kind, int Min, int Max, IReadOnlyList<OptionDto> Options);
+public sealed record RuleDto(string Id, string Title, string Kind, int Min, int Max, bool AllowSplit, IReadOnlyList<OptionDto> Options);
 
 public sealed record ProductDto(
     string Id, long Version, string? ApiId, string Name, string Description, string? ImageUrl, CategoryDto Category, string Structure,
-    IReadOnlyList<RuleDto> Rules, int ComplexCount);
+    bool RequiresTicketCode, IReadOnlyList<RuleDto> Rules, int ComplexCount);
 
 public sealed record OptionInput(string? Id, string? ApiId, string? Name, MoneyInput? Extra, bool? IsDefault);
-public sealed record RuleInput(string? Id, string? Title, string? Kind, int? Min, int? Max, IReadOnlyList<OptionInput>? Options);
+public sealed record RuleInput(string? Id, string? Title, string? Kind, int? Min, int? Max, bool? AllowSplit, IReadOnlyList<OptionInput>? Options);
 
 public sealed record ProductInput(
     long? Version, string? ApiId, string? Name, string? Description, string? ImageUrl, string? CategoryId, string? Structure,
-    IReadOnlyList<RuleInput>? Rules);
+    bool? RequiresTicketCode, IReadOnlyList<RuleInput>? Rules);
 
 public sealed record OptionSettingDto(string OptionId, bool Active, MoneyDto Extra);
 public sealed record CatalogEntryDto(string ComplexId, long Version, ProductDto Product, MoneyDto Price, bool Available, IReadOnlyList<OptionSettingDto> OptionSettings);

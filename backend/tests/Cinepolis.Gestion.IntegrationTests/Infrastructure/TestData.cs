@@ -28,7 +28,10 @@ public static class TestData
         category = "cartelera",
         isSpecialEvent = false,
         media = new { },
-        cast = new[] { new { name = "Persona de Prueba", role = "director" } }
+        cast = new[] { new { name = "Persona de Prueba", role = "director" } },
+        releaseDate = Date(0),
+        presaleFrom = (string?)null,
+        lastDay = Date(60)
     };
 
     public static async Task<ApiResponse> CreateMovieAsync(ApiClient admin, string? title = null) =>

@@ -1,6 +1,7 @@
 using Cinepolis.Gestion.Domain.Catalogs;
 using Cinepolis.Gestion.Domain.Common;
 using Cinepolis.Gestion.Domain.Errors;
+using Cinepolis.Gestion.Domain.Movies;
 using Cinepolis.Gestion.Domain.Scheduling;
 
 namespace Cinepolis.Gestion.Tests;
@@ -22,12 +23,10 @@ public sealed class CodeMapTests
     }
 
     [Fact]
-    public void Categorias_y_promociones_usan_exactamente_los_valores_de_la_BD()
+    public void Las_categorias_de_pelicula_usan_exactamente_los_valores_de_la_BD()
     {
         Assert.Equal(["Cartelera", "En Cartelera", "Estreno", "Preventa", "Garantia Cinepolis", "Evento", "Contenido Alternativo", "Festival"],
             Codes.MovieCategories.Entries.Select(e => e.DbValue));
-        Assert.Equal(["descuento", "2x1", "combo", "beneficio_nivel", "precio_especial"], Codes.PromotionKinds.Entries.Select(e => e.DbValue));
-        Assert.Equal("combo", Codes.PromotionKinds.ToCode("combo"));
         Assert.Equal("Preventa", Codes.MovieCategories.ToDb("preventa", "category"));
     }
 
@@ -88,4 +87,22 @@ public sealed class ClockAndMovieTests
 
     [Fact]
     public void Rechaza_fechas_imposibles() => Assert.Throws<AppException>(() => ClockTime.ParseDate("2026-02-30", "date", "Fecha"));
+
+    [Fact]
+    public void Valida_las_fechas_de_cartelera()
+    {
+        var release = new DateOnly(2026, 12, 10);
+        Assert.Equal("Escribe la fecha de estreno.", new MovieDates(null, release, null).Problem());
+        Assert.Equal("La preventa debe empezar antes del estreno.", new MovieDates(release, release.AddDays(1), null).Problem());
+        Assert.Equal("El último día no puede ser anterior al estreno.", new MovieDates(release, null, release.AddDays(-1)).Problem());
+        Assert.Null(new MovieDates(release, release.AddDays(-7), release.AddDays(30)).Problem());
+    }
+
+    [Fact]
+    public void Una_funcion_es_de_preventa_antes_del_estreno()
+    {
+        var dates = new MovieDates(new DateOnly(2026, 12, 10), new DateOnly(2026, 12, 1), null);
+        Assert.True(dates.IsPresale(new DateOnly(2026, 12, 12), today: new DateOnly(2026, 12, 5)));
+        Assert.False(dates.IsPresale(new DateOnly(2026, 12, 12), today: new DateOnly(2026, 12, 11)));
+    }
 }

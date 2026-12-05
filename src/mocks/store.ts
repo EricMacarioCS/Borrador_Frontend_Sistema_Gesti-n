@@ -4,9 +4,9 @@
  */
 import type { Permission } from '@/domain/models'
 
-const KEY = 'cp-admin-mock-v4'
+const KEY = 'cp-admin-mock-v3'
 /** Versiones anteriores del estado. Se borran al cargar. */
-const OLD_KEYS = ['cp-admin-mock-v1', 'cp-admin-mock-v2', 'cp-admin-mock-v3']
+const OLD_KEYS = ['cp-admin-mock-v1', 'cp-admin-mock-v2']
 const SESSION_KEY = 'cp-admin-mock-session'
 
 export interface ComplexRec {
@@ -18,7 +18,7 @@ export interface TemplateRec { version: number; rows: { label: string; seats: { 
 export interface MovieRec {
   id: string; version: number; title: string; slug: string; rating: string; genres: string[]; durationMinutes: number; synopsis: string
   category: string; isSpecialEvent: boolean; posterUrl: string | null; bannerUrl: string | null; trailerUrl: string | null; vistaId: string | null
-  cast: { name: string; role: string }[]
+  cast: { name: string; role: string }[]; releaseDate: string | null; presaleFrom: string | null; lastDay: string | null
 }
 export interface ScreeningRec {
   id: string; version: number; movieId: string; roomId: string; date: string; startTime: string; projection: string; language: string; active: boolean
@@ -28,10 +28,10 @@ export interface ScreeningRec {
 export interface TicketTypeRec { id: string; version: number; name: string; description: string; isPromotional: boolean; fixedPriceCents: number | null }
 export interface PriceRec { roomType: string; projection: string; ticketTypeId: string; priceCents: number; onlineFeeCents: number }
 export interface OptionRec { id: string; apiId: string | null; name: string; extraCents: number; isDefault: boolean }
-export interface RuleRec { id: string; title: string; kind: string; min: number; max: number; options: OptionRec[] }
+export interface RuleRec { id: string; title: string; kind: string; min: number; max: number; allowSplit: boolean; options: OptionRec[] }
 export interface ProductRec {
   id: string; version: number; apiId: string | null; name: string; description: string; imageUrl: string | null; categoryId: string
-  structure: string; rules: RuleRec[]
+  structure: string; requiresTicketCode: boolean; rules: RuleRec[]
 }
 export interface CatalogRec {
   productId: string; version: number; priceCents: number; available: boolean
@@ -41,6 +41,7 @@ export interface PriceChangeRec { id: string; productId: string; previousCents: 
 export interface PromotionRec {
   id: string; version: number; name: string; kind: string; description: string; restrictions: string; validFrom: string; validTo: string | null
   appliesToAll: boolean; complexIds: string[]; clubLevelId: string | null
+  rules: { weekdays: number[]; roomTypes: string[]; projections: string[]; percent: number | null }
 }
 export interface ClubLevelRec { id: string; version: number; name: string; minVisits: number; maxVisits: number | null; pointsPercent: number; benefits: string }
 export interface BannerRec {
@@ -84,6 +85,10 @@ export interface MockState {
   /** Boletos vendidos por función. Los registra el sitio web; la gestión solo los consulta para proteger la función. */
   ticketSales: Record<string, number>
   banners: BannerRec[]
+  home: { version: number; featuredMovieIds: string[] }
+  faq: { version: number; items: { question: string; answer: string }[] }
+  pages: { slug: string; version: number; title: string; body: string }[]
+  rules: { version: number; maxSeatsPerPurchase: number; holdMinutes: number; cancelMinutesBefore: number; scheduleDays: number }
   roles: RoleRec[]
   employees: EmployeeRec[]
   activity: ActivityRec[]

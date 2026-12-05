@@ -73,12 +73,10 @@ public static class Codes
 
     public static readonly CodeMap PromotionKinds = new("Tipo de promoción",
     [
-        // Los mismos valores que acepta promocion_tipo_promocion_check.
-        new("descuento", "descuento", "Descuento"),
         new("2x1", "2x1", "2×1"),
-        new("combo", "combo", "Combo"),
-        new("beneficio-nivel", "beneficio_nivel", "Beneficio de nivel"),
-        new("precio-especial", "precio_especial", "Precio especial")
+        new("percent", "descuento", "Porcentaje"),
+        new("double-points", "beneficio_nivel", "Puntos dobles"),
+        new("informative", "precio_especial", "Informativa", "combo")
     ]);
 
     /// <summary>Categorías de película: los mismos valores que acepta <c>pelicula_categoria_check</c>.</summary>

@@ -26,6 +26,7 @@ public sealed class ApiFixture : IAsyncLifetime
         .WithDatabase("cinepolis_vision")
         .Build();
 
+    private readonly string documentsDirectory = Path.Combine(Path.GetTempPath(), $"cinepolis-pruebas-{Guid.NewGuid():N}");
     private WebApplicationFactory<Program>? factory;
     private NpgsqlDataSource? dataSource;
 
@@ -36,6 +37,8 @@ public sealed class ApiFixture : IAsyncLifetime
         await database.StartAsync();
         await RunScriptAsync("schema.sql");
         await RunScriptAsync("seed.sql");
+        Directory.CreateDirectory(documentsDirectory);
+
         factory = new WebApplicationFactory<Program>().WithWebHostBuilder(host =>
         {
             // Un ambiente propio: no se leen los user-secrets ni appsettings.Development.json del desarrollador.
@@ -45,6 +48,8 @@ public sealed class ApiFixture : IAsyncLifetime
             host.UseSetting("Security:SecureCookie", "false");
             // Todas las pruebas entran desde la misma "IP": con el límite normal de 10 por minuto se bloquearían entre sí.
             host.UseSetting("Security:LoginAttemptsPerMinute", "10000");
+            host.UseSetting("Documents:Provider", "File");
+            host.UseSetting("Documents:FilePath", Path.Combine(documentsDirectory, "documentos.json"));
         });
 
         await SeedAccountAsync(Admin, "admin", roleId: 1, complexId: null);
@@ -58,6 +63,7 @@ public sealed class ApiFixture : IAsyncLifetime
         if (factory is not null) await factory.DisposeAsync();
         if (dataSource is not null) await dataSource.DisposeAsync();
         await database.DisposeAsync();
+        try { Directory.Delete(documentsDirectory, recursive: true); } catch (IOException) { }
     }
 
     /// <summary>Cliente nuevo, con su propio frasco de cookies (sesión independiente).</summary>

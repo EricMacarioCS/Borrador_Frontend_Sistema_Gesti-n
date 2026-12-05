@@ -87,6 +87,7 @@ public sealed class PricesAndCatalogTests(ApiFixture api)
             description = "Nachos con queso",
             categoryId = "1",
             structure = "simple",
+            requiresTicketCode = false,
             rules = Array.Empty<object>()
         })).Expect(HttpStatusCode.Created);
         var productId = product.Text("id");

@@ -4,7 +4,7 @@ import ClubLevelDialog from './ClubLevelDialog'
 import PromotionDialog from './PromotionDialog'
 import { useClubLevels, usePromotions } from '@/app/queries'
 import { useSession } from '@/app/stores/session'
-import { PROMOTION_LABELS } from '@/domain/labels'
+import { PROMOTION_LABELS, WEEKDAYS, labelOf } from '@/domain/labels'
 import type { ClubLevel, Promotion } from '@/domain/models'
 import StateView from '@/shared/ui/StateView'
 import { formatDate } from '@/shared/lib/datetime'
@@ -25,6 +25,10 @@ export default function PromotionsView() {
   }
   const sorted = [...(promotions.data ?? [])].sort((a, b) => Number(state(a).label === 'Vencida') - Number(state(b).label === 'Vencida') || a.name.localeCompare(b.name))
   const levelName = (id: string | null) => id ? levels.data?.find(l => l.id === id)?.name ?? '—' : 'Todo público'
+  const formats = (p: Promotion) => [
+    ...p.rules.roomTypes.map(code => store.reference?.roomTypes.find(t => t.code === code)?.name ?? code),
+    ...p.rules.projections.map(code => store.reference?.projections.find(x => x.code === code)?.name ?? code)
+  ].join(', ') || 'Todos'
 
   return (
     <section className="promotions-view">
@@ -46,13 +50,14 @@ export default function PromotionsView() {
           emptyTitle="Sin promociones" onRetry={() => void promotions.refetch()}>
           <div className="panel table-wrap">
             <table className="data">
-              <thead><tr><th>Promoción</th><th>Tipo</th><th>Restricciones</th><th>Complejos</th><th>Socios</th><th>Vigencia</th><th>Estado</th><th className="actions-col"><span className="visually-hidden">Acciones</span></th></tr></thead>
+              <thead><tr><th>Promoción</th><th>Tipo</th><th>Días</th><th>Formatos</th><th>Complejos</th><th>Socios</th><th>Vigencia</th><th>Estado</th><th className="actions-col"><span className="visually-hidden">Acciones</span></th></tr></thead>
               <tbody>
                 {sorted.map(p => (
                   <tr key={p.id} className={state(p).label === 'Vencida' ? 'row-off' : undefined}>
                     <td><span className="stack"><strong>{p.name}</strong><small>{p.description}</small></span></td>
-                    <td>{PROMOTION_LABELS[p.kind]}</td>
-                    <td className="small">{p.restrictions}</td>
+                    <td>{p.kind === 'percent' ? `${p.rules.percent} % de descuento` : labelOf(PROMOTION_LABELS, p.kind)}</td>
+                    <td>{p.rules.weekdays.length ? p.rules.weekdays.map(d => WEEKDAYS[d]).join(', ') : 'Todos'}</td>
+                    <td>{formats(p)}</td>
                     <td>{p.appliesToAll ? 'Toda la cadena' : `${p.complexIds.length} ${p.complexIds.length === 1 ? 'complejo' : 'complejos'}`}</td>
                     <td>{levelName(p.clubLevelId)}</td>
                     <td>{formatDate(p.validFrom, 'short')} – {p.validTo ? formatDate(p.validTo, 'short') : 'sin fin'}</td>

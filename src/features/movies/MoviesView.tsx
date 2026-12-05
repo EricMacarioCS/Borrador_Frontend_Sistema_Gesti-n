@@ -6,11 +6,16 @@ import MovieDialog from './MovieDialog'
 import { keys, useMovies } from '@/app/queries'
 import { useServices } from '@/app/services'
 import { useSession } from '@/app/stores/session'
-import type { Movie } from '@/domain/models'
+import { STAGE_LABELS } from '@/domain/labels'
+import type { Movie, MovieStage } from '@/domain/models'
+import { movieStage } from '@/domain/rules'
 import StateView from '@/shared/ui/StateView'
 import { confirmAction, toast, toastError } from '@/shared/hooks/feedback'
+import { formatDate } from '@/shared/lib/datetime'
 import { hashHue, normalizeText } from '@/shared/lib/text'
 import './MoviesView.css'
+
+const STAGE_TONE: Record<MovieStage, string> = { 'coming-soon': 'info', 'presale': 'warning', 'premiere': 'success', 'now-showing': 'success', 'finished': 'muted' }
 
 export default function MoviesView() {
   const store = useSession()
@@ -18,17 +23,16 @@ export default function MoviesView() {
   const queryClient = useQueryClient()
   const movies = useMovies()
   const [search, setSearch] = useState('')
-  // "all", "scheduled", "events" o un código de pelicula.categoria.
-  const [filter, setFilter] = useState('all')
+  const [filter, setFilter] = useState<'all' | MovieStage | 'events'>('all')
   const [editing, setEditing] = useState<Movie | null>(null)
   const [dialogOpen, setDialogOpen] = useState(false)
 
-  const categoryName = (code: string) => store.reference?.movieCategories.find(c => c.code === code)?.name ?? code
+  const stageOf = (movie: Movie) => movieStage(movie, store.today())
   const shown = (movies.data ?? [])
-    .filter(movie => filter === 'all' ? true
-      : filter === 'scheduled' ? movie.upcomingScreenings > 0
-        : filter === 'events' ? movie.isSpecialEvent : movie.category === filter)
+    .filter(movie => filter === 'all' ? stageOf(movie) !== 'finished'
+      : filter === 'events' ? movie.isSpecialEvent : stageOf(movie) === filter)
     .filter(movie => normalizeText(`${movie.title} ${movie.genres.join(' ')} ${movie.cast.map(p => p.name).join(' ')}`).includes(normalizeText(search)))
+    .sort((a, b) => (b.releaseDate ?? '').localeCompare(a.releaseDate ?? ''))
 
   function open(movie: Movie | null) {
     setEditing(movie)
@@ -67,12 +71,15 @@ export default function MoviesView() {
           <input id="buscar-pelicula" value={search} onChange={event => setSearch(event.target.value)} className="input" type="search" placeholder="Título, género o reparto" />
         </div>
         <div className="field">
-          <label htmlFor="filtro-categoria" className="visually-hidden">Categoría</label>
-          <select id="filtro-categoria" value={filter} onChange={event => setFilter(event.target.value)} className="select">
-            <option value="all">Todas</option>
-            <option value="scheduled">Con funciones programadas</option>
+          <label htmlFor="filtro-etapa" className="visually-hidden">Etapa</label>
+          <select id="filtro-etapa" value={filter} onChange={event => setFilter(event.target.value as typeof filter)} className="select">
+            <option value="all">Vigentes</option>
+            <option value="now-showing">En cartelera</option>
+            <option value="premiere">Estreno</option>
+            <option value="presale">Preventa</option>
+            <option value="coming-soon">Próximamente</option>
             <option value="events">Eventos especiales</option>
-            {store.reference?.movieCategories.map(c => <option key={c.code} value={c.code}>{c.name}</option>)}
+            <option value="finished">Finalizadas</option>
           </select>
         </div>
         <span className="count">{shown.length} {shown.length === 1 ? 'película' : 'películas'}</span>
@@ -90,14 +97,16 @@ export default function MoviesView() {
               </div>
               <div className="body">
                 <div className="tags">
-                  <span className="pill muted">{categoryName(movie.category)}</span>
+                  <span className={`pill ${STAGE_TONE[stageOf(movie)]}`}>{STAGE_LABELS[stageOf(movie)]}</span>
                   {movie.isSpecialEvent && <span className="pill info">Evento especial</span>}
+                  <span className="pill muted">{store.reference?.movieCategories.find(c => c.code === movie.category)?.name ?? movie.category}</span>
                 </div>
                 <h2>{movie.title}</h2>
                 <p className="meta">{movie.genres.join(', ')} · {movie.durationMinutes} min</p>
+                <p className="meta">Estreno: {movie.releaseDate ? formatDate(movie.releaseDate, 'short') : 'sin fecha'}{movie.lastDay && <> · Hasta {formatDate(movie.lastDay, 'short')}</>}</p>
                 <p className="meta"><strong>{movie.upcomingScreenings}</strong> {movie.upcomingScreenings === 1 ? 'función programada' : 'funciones programadas'}</p>
                 <div className="actions">
-                  {store.can('screenings.manage') && (
+                  {store.can('screenings.manage') && stageOf(movie) !== 'finished' && (
                     <Link to={`/funciones/programar?pelicula=${encodeURIComponent(movie.id)}`} className="btn btn-secondary btn-small">
                       <CalendarPlus size={15} /> Programar
                     </Link>

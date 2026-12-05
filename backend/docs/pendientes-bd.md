@@ -1,29 +1,27 @@
-# Lo que la base no guarda
+# Pendientes en la base de datos
 
-El backend solo lee y escribe lo que existe en `cinepolis_vision`. No hay tablas ni columnas extra, ni archivos con datos aparte.
+El backend funciona con el esquema actual de `cinepolis_vision`. Lo que el esquema todavía no guarda vive en el **almacén de documentos** (`IDocumentStore`). Cuando exista cada columna o tabla de esta lista, se cambia el repositorio correspondiente; los casos de uso y el contrato del API no cambian.
 
-## Lo que se quitó del panel
+| # | Dato | Dónde vive hoy | Propuesta para la BD |
+| --- | --- | --- | --- |
+| 1 | Fechas de cartelera: estreno, inicio de preventa y último día | Documento `movie-dates` | `pelicula.fecha_estreno`, `inicio_preventa`, `fecha_fin` (`date`, nulas). |
+| 2 | Reglas automáticas de promoción: días, tipos de sala, proyecciones y porcentaje | Documento `promotion-rules` | Tabla `promocion_regla` o columnas en `promocion` (`dias smallint[]`, `tipos_sala text[]`, `formatos int[]`, `porcentaje numeric(5,2)`). |
+| 3 | Si un producto exige folio de boleto | Documento `product-flags` | `producto_dulceria.requiere_folio boolean not null default false`. |
+| 4 | Si una regla permite mitades (mitad y mitad) | Documento `product-flags` | `modificador_regla.permite_mitades boolean not null default false`. |
+| 5 | Portada, preguntas frecuentes y páginas legales | Documentos `content-*` | Tablas simples o la tabla `gestion_documento`. |
+| 6 | Reglas de compra: asientos por compra, minutos de apartado, minutos para cancelar, días de cartelera | Documento `settings-purchase-rules` | Tabla `configuracion`. **El sitio web también debe leerla**: hoy el carrito usa 15 minutos fijos. |
 
-Estas funciones existían en el borrador del frontend, pero la base no tiene dónde guardarlas, así que se quitaron:
+## Lo más fácil: una sola tabla
 
-| Función | Lo que haría falta en la base |
-| --- | --- |
-| Fechas de cartelera (estreno, preventa, último día) y la etapa calculada | `pelicula.fecha_estreno`, `inicio_preventa`, `fecha_fin` (`date`, nulas). Hoy la etapa solo se ve en `pelicula.categoria`. |
-| Idiomas en que se puede programar cada película | Tabla `pelicula_idioma (pelicula_id, idioma)` con el mismo `CHECK` que `funcion.idioma`. |
-| Películas destacadas de la portada | Tabla `portada_pelicula (pelicula_id, orden)`. |
-| Preguntas frecuentes y páginas legales | Tablas simples (`pregunta_frecuente`, `pagina`). |
-| Reglas de compra (asientos por compra, minutos de apartado, para cancelar, días de cartelera) | Tabla `configuracion`. El sitio web también tendría que leerla. |
-| Reglas automáticas de promoción (días, tipos de sala, proyecciones, porcentaje) | Columnas en `promocion` o tabla `promocion_regla`. Mientras tanto se escriben en `restricciones`. |
-| Si un producto exige folio de boleto | `producto_dulceria.requiere_folio boolean not null default false`. |
-| Si una regla permite mitad y mitad | `modificador_regla.permite_mitades boolean not null default false`. |
+[`database/001_gestion_documento.sql`](../database/001_gestion_documento.sql) crea `gestion_documento`. La tiene que correr el dueño del esquema (`admin_cinepolis`), porque `app_cinepolis` no puede crear tablas. Después, en `appsettings.json`:
 
-Al crear funciones por día (`/screening-lists`), `funcion.es_preventa` se marca desde la casilla Preventa (por omisión `false`; viene marcada si la película tiene categoría Preventa). El lote antiguo (`/screening-batches`) la deja en `false`. Al editar se conserva. No hay fecha de estreno en `pelicula`, así que no se calcula sola.
+```json
+"Documents": { "Provider": "Postgres" }
+```
 
-## Valores que se usan tal como están en la base
+Al crear funciones por día (`/screening-lists`), `funcion.es_preventa` se marca desde la casilla Preventa (por omisión `false`; viene marcada si la película tiene categoría Preventa). El lote antiguo (`/screening-batches`) la deja en `false`. Al editar se conserva. No se calcula sola desde las fechas de cartelera.
 
-- **Categoría de película:** los 8 valores de `pelicula_categoria_check`.
-- **Tipo de promoción:** los 5 valores de `promocion_tipo_promocion_check`.
-- **Idioma de función:** Español y Subtitulada. `funcion_idioma_check` también acepta `Doblada`, pero el panel no la ofrece y ninguna función real la usa.
+Con esa tabla, los documentos entran en la misma transacción que el resto de los cambios. El archivo local no lo hace: si una escritura en la BD falla después de guardar el documento, el documento se queda con el cambio.
 
 ## Datos que bloquean la programación
 
@@ -38,3 +36,5 @@ Al crear funciones por día (`/screening-lists`), `funcion.es_preventa` se marca
 - **Bloqueo de acceso.** `usuario_admin` no tiene intentos fallidos ni fecha de bloqueo. El bloqueo tras 5 intentos vive en memoria del servidor: se pierde al reiniciar y no se comparte entre instancias. Propuesta: `intentos_fallidos int` y `bloqueado_hasta timestamp`.
 - **Idempotencia.** Las claves `Idempotency-Key` del lote de funciones se guardan 24 horas en memoria. Con más de una instancia haría falta una tabla.
 - **Alcance de gerentes.** `usuario_admin.complejo_id` permite un solo complejo por cuenta. El contrato admite varios; para eso haría falta una tabla `usuario_complejo`.
+- **Categorías de película.** El `CHECK` de `pelicula.categoria` no coincide con el frontend, que solo ofrece "Normal" y "Garantía Cinépolis". El backend muestra los demás valores como "Normal" y los conserva al guardar. Conviene acordar una sola lista.
+- **Autor del cambio de precio.** `historial_producto` no guarda quién cambió el precio. La bitácora (`auditoria_cambio`) sí lo registra.

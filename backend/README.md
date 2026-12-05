@@ -67,7 +67,7 @@ Monolito modular en cuatro proyectos. Las dependencias solo apuntan hacia adentr
 src/
   Cinepolis.Gestion.Domain          Reglas puras: planificador de funciones, catálogos de códigos, dinero, fechas, errores
   Cinepolis.Gestion.Application     Casos de uso por módulo y los puertos (interfaces) que necesitan
-  Cinepolis.Gestion.Infrastructure  PostgreSQL con Dapper, contraseñas, reloj
+  Cinepolis.Gestion.Infrastructure  PostgreSQL con Dapper, almacén de documentos, contraseñas, reloj
   Cinepolis.Gestion.Api             HTTP: rutas, sesión por cookie, CSRF, permisos, Problem Details
 tests/
   Cinepolis.Gestion.Tests             Pruebas del dominio (xUnit)
@@ -79,8 +79,8 @@ tests/
 | Principio | Dónde se ve |
 | --- | --- |
 | **Responsabilidad única** | Un servicio por módulo (`MoviesService`, `CatalogService`...). La dulcería se separa en productos de la cadena y catálogo por complejo. La traducción de códigos vive solo en `Codes`. Los endpoints solo traducen HTTP. |
-| **Abierto/cerrado** | Otra forma de elegir sala al programar es otra `IRoomSelectionStrategy`, sin tocar el planificador. Los errores de infraestructura entran por `IExceptionTranslator`, así que agregar otra base no toca el manejador. |
-| **Sustitución de Liskov** | Cualquier `IRoomSelectionStrategy` sirve al planificador mientras devuelva solo salas compatibles: el planificador no depende de cuál sea. |
+| **Abierto/cerrado** | El almacén de documentos tiene dos implementaciones (archivo y PostgreSQL) que se eligen por configuración. Los errores de infraestructura entran por `IExceptionTranslator`, así que agregar otra base no toca el manejador. |
+| **Sustitución de Liskov** | `FileDocumentStore` y `PostgresDocumentStore` cumplen el mismo contrato de versiones: los casos de uso no saben cuál usan. |
 | **Segregación de interfaces** | Un repositorio por módulo (`IMovieRepository`, `IScreeningRepository`...) con solo lo que ese caso de uso necesita; nada de un repositorio genérico. |
 | **Inversión de dependencias** | Los casos de uso dependen de puertos (`IUnitOfWork`, `IAuditLog`, `IBusinessClock`, `ICurrentUser`...). Las implementaciones se conectan en `DependencyInjection.cs` y `Program.cs`. |
 
@@ -100,4 +100,4 @@ tests/
 5. **Bitácora** en `auditoria_cambio`. El área y el resumen van en `datos_nuevos`, con `origen: "gestion"`.
 6. **Contraseñas** con PBKDF2-SHA256 (600 000 iteraciones). Tras 5 intentos fallidos la cuenta se bloquea 15 minutos, y además hay un límite de 10 intentos por minuto por IP.
 
-Todo sale de la base: no hay tablas, columnas ni archivos extra. Lo que se quitó porque la base no lo guarda: [docs/pendientes-bd.md](docs/pendientes-bd.md).
+Lo que la base todavía no guarda y cómo se resolvió: [docs/pendientes-bd.md](docs/pendientes-bd.md).

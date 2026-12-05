@@ -1,5 +1,13 @@
 /** Textos de la interfaz para los valores del modelo. */
-import type { EmployeeStatus, ModifierKind, ProductStructure, PromotionKind, SeatKind } from './models'
+import type { EmployeeStatus, ModifierKind, MovieStage, ProductStructure, PromotionKind, SeatKind } from './models'
+
+export const STAGE_LABELS: Record<MovieStage, string> = {
+  'coming-soon': 'Próximamente',
+  'presale': 'Preventa',
+  'premiere': 'Estreno',
+  'now-showing': 'En cartelera',
+  'finished': 'Finalizada'
+}
 
 export const STRUCTURE_LABELS: Record<ProductStructure, string> = {
   simple: 'Simple',
@@ -22,11 +30,10 @@ export const SEAT_LABELS: Record<SeatKind, string> = {
 }
 
 export const PROMOTION_LABELS: Record<PromotionKind, string> = {
-  'descuento': 'Descuento',
   '2x1': '2×1',
-  'combo': 'Combo',
-  'beneficio-nivel': 'Beneficio de nivel',
-  'precio-especial': 'Precio especial'
+  'percent': 'Porcentaje',
+  'double-points': 'Puntos dobles',
+  'informative': 'Informativa'
 }
 
 export const EMPLOYEE_STATUS_LABELS: Record<EmployeeStatus, string> = {
@@ -34,3 +41,8 @@ export const EMPLOYEE_STATUS_LABELS: Record<EmployeeStatus, string> = {
   leave: 'Con permiso',
   inactive: 'Baja'
 }
+
+export const WEEKDAYS = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'] as const
+
+export const labelOf = <T extends string>(labels: Record<T, string>, value: string): string =>
+  (labels as Record<string, string>)[value] ?? value

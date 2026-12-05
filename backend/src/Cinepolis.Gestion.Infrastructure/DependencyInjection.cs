@@ -11,6 +11,7 @@ using Cinepolis.Gestion.Application.Promotions;
 using Cinepolis.Gestion.Application.Reference;
 using Cinepolis.Gestion.Application.Screenings;
 using Cinepolis.Gestion.Infrastructure.Database;
+using Cinepolis.Gestion.Infrastructure.Documents;
 using Cinepolis.Gestion.Infrastructure.Repositories;
 using Cinepolis.Gestion.Infrastructure.Security;
 using Microsoft.Extensions.Configuration;
@@ -49,6 +50,12 @@ public static class DependencyInjection
         services.AddSingleton<ISessionTokens, SessionTokens>();
         services.AddSingleton<IIdempotencyStore, MemoryIdempotencyStore>();
         services.AddSingleton<IExceptionTranslator, PostgresExceptionTranslator>();
+
+        var documents = configuration.GetSection(DocumentStoreOptions.Section).Get<DocumentStoreOptions>() ?? new DocumentStoreOptions();
+        if (string.Equals(documents.Provider, "Postgres", StringComparison.OrdinalIgnoreCase))
+            services.AddScoped<IDocumentStore, PostgresDocumentStore>();
+        else
+            services.AddSingleton<IDocumentStore>(_ => new FileDocumentStore(documents.FilePath));
 
         services.AddScoped<IAdminAccountRepository, AdminAccountRepository>();
         services.AddScoped<IAdminSessionRepository, AdminSessionRepository>();

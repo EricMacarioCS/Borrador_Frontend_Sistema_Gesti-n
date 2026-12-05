@@ -57,6 +57,23 @@ public interface IAuditLog
     Task RecordAsync(string area, string summary, string table, string recordId, AuditAction action, CancellationToken cancellationToken, int? actorUserId = null);
 }
 
+public sealed record VersionedDocument<T>(T Value, long Version);
+
+/// <summary>
+/// Documentos JSON con versión para lo que la BD todavía no modela (contenido, reglas de compra, fechas de cartelera...).
+/// Ver <c>docs/pendientes-bd.md</c>: cuando existan las tablas, se cambia la implementación y no los casos de uso.
+/// </summary>
+public interface IDocumentStore
+{
+    Task<VersionedDocument<T>?> GetAsync<T>(string key, CancellationToken cancellationToken);
+
+    /// <summary>Guarda si la versión coincide; si no, lanza <c>VERSION_CONFLICT</c>.</summary>
+    Task<VersionedDocument<T>> SaveAsync<T>(string key, T value, long expectedVersion, CancellationToken cancellationToken);
+
+    /// <summary>Lee, modifica y guarda de forma atómica (para mapas compartidos, como fechas por película).</summary>
+    Task MutateAsync<T>(string key, Func<T?, T> mutate, CancellationToken cancellationToken) where T : class;
+}
+
 /// <summary>Repetir una operación con la misma clave devuelve el resultado original.</summary>
 public interface IIdempotencyStore
 {

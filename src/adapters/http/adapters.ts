@@ -210,6 +210,12 @@ export function createHttpAdapters(options: HttpAdapterOptions): Omit<Services, 
     },
 
     content: {
+      async getHome(signal) {
+        return M.parse(S.HomeDto, await http.get('/content/home', { signal }), 'home')
+      },
+      async saveHome(content) {
+        return M.parse(S.HomeDto, await http.put('/content/home', { body: content }), 'home')
+      },
       listBanners: signal => list('/banners', S.BannerDto, M.toBanner, 'banners', { signal }),
       async createBanner(input) {
         return M.toBanner(M.parse(S.BannerDto, await http.post('/banners', { body: input }), 'banner'))
@@ -219,6 +225,22 @@ export function createHttpAdapters(options: HttpAdapterOptions): Omit<Services, 
       },
       async removeBanner(id, version) {
         await http.delete(path('/banners/{id}', id), { query: { version } })
+      },
+      async getFaq(signal) {
+        return M.parse(S.FaqDto, await http.get('/content/faq', { signal }), 'faq')
+      },
+      async saveFaq(content) {
+        return M.parse(S.FaqDto, await http.put('/content/faq', { body: content }), 'faq')
+      },
+      listPages: signal => list('/content/pages', S.PageDto, page => page, 'pages', { signal }),
+      async savePage(page) {
+        return M.parse(S.PageDto, await http.put(path('/content/pages/{slug}', page.slug), { body: page }), 'page')
+      },
+      async getPurchaseRules(signal) {
+        return M.parse(S.PurchaseRulesDto, await http.get('/settings/purchase-rules', { signal }), 'purchase-rules')
+      },
+      async savePurchaseRules(rules) {
+        return M.parse(S.PurchaseRulesDto, await http.put('/settings/purchase-rules', { body: rules }), 'purchase-rules')
       }
     },
 

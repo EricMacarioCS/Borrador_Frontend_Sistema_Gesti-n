@@ -3,6 +3,8 @@ using Cinepolis.Gestion.Application.Common;
 using Cinepolis.Gestion.Domain.Catalogs;
 using Cinepolis.Gestion.Domain.Common;
 using Cinepolis.Gestion.Domain.Errors;
+using Cinepolis.Gestion.Domain.Movies;
+using Cinepolis.Gestion.Domain.Scheduling;
 
 namespace Cinepolis.Gestion.Application.Movies;
 
@@ -11,11 +13,13 @@ public sealed record CastDto(string Name, string Role);
 
 public sealed record MovieDto(
     string Id, long Version, string Title, string Slug, string Rating, IReadOnlyList<string> Genres, int DurationMinutes, string Synopsis,
-    string Category, bool IsSpecialEvent, MediaDto Media, string? VistaId, IReadOnlyList<CastDto> Cast, int UpcomingScreenings);
+    string Category, bool IsSpecialEvent, MediaDto Media, string? VistaId, IReadOnlyList<CastDto> Cast,
+    DateOnly? ReleaseDate, DateOnly? PresaleFrom, DateOnly? LastDay, int UpcomingScreenings);
 
 public sealed record MovieInput(
     long? Version, string? Title, string? Slug, string? Rating, IReadOnlyList<string>? Genres, int? DurationMinutes, string? Synopsis,
-    string? Category, bool? IsSpecialEvent, MediaDto? Media, string? VistaId, IReadOnlyList<CastInput>? Cast);
+    string? Category, bool? IsSpecialEvent, MediaDto? Media, string? VistaId, IReadOnlyList<CastInput>? Cast,
+    string? ReleaseDate, string? PresaleFrom, string? LastDay);
 
 public sealed record CastInput(string? Name, string? Role);
 
@@ -41,24 +45,26 @@ public interface IMovieRepository
     Task DeleteAsync(int movieId, CancellationToken ct);
 }
 
-/// <summary>Catálogo de películas: datos de <c>pelicula</c> y su reparto.</summary>
+/// <summary>Catálogo de películas: datos, reparto y fechas de cartelera.</summary>
 public sealed class MoviesService(
-    IMovieRepository movies, IBusinessClock clock, IAuditLog audit, IUnitOfWork unitOfWork)
+    IMovieRepository movies, MovieDatesStore dates, IBusinessClock clock, IAuditLog audit, IUnitOfWork unitOfWork)
 {
     public async Task<ListDto<MovieDto>> ListAsync(CancellationToken ct)
     {
+        var allDates = await dates.AllAsync(ct);
         var records = await movies.ListAsync(clock.Today, clock.TimeOfDay, null, ct);
-        return ListDto.Of(records.Select(ToDto));
+        return ListDto.Of(records.Select(m => ToDto(m, allDates.GetValueOrDefault(m.Id, MovieDates.None))));
     }
 
     public async Task<MovieDto> CreateAsync(MovieInput input, CancellationToken ct)
     {
-        var (write, cast) = Read(input, null);
+        var (write, movieDates, cast) = Read(input, null);
         var id = await unitOfWork.InTransactionAsync(async token =>
         {
             if (await movies.SlugTakenAsync(write.Slug, null, token)) throw Fail.Duplicate($"Ya existe una película con la URL \"{write.Slug}\".");
             var id = await movies.InsertAsync(write, token);
             await movies.ReplaceCastAsync(id, cast, token);
+            await dates.SetAsync(id, movieDates, token);
             await audit.RecordAsync("Películas", $"Registró {write.Title}.", "pelicula", id.ToString(), AuditAction.Insert, token);
             return id;
         }, ct);
@@ -74,15 +80,18 @@ public sealed class MoviesService(
             var current = await movies.LockAsync(id, token) ?? throw Fail.NotFound();
             if (current != version) throw Fail.VersionConflict(current);
             var existing = (await movies.ListAsync(clock.Today, clock.TimeOfDay, id, token)).Single();
-            var (write, cast) = Read(input, existing);
+            var (write, movieDates, cast) = Read(input, existing);
             if (await movies.SlugTakenAsync(write.Slug, id, token)) throw Fail.Duplicate($"Ya existe una película con la URL \"{write.Slug}\".");
 
             var scheduled = await movies.UpcomingScreeningDatesAsync(id, clock.Today, clock.TimeOfDay, token);
             if (scheduled.Count > 0 && write.DurationMinutes != existing.DurationMinutes)
                 throw Fail.InUse($"Tiene {scheduled.Count} funciones programadas. Retíralas para cambiar la duración.");
+            var outside = scheduled.Where(date => !movieDates.Covers(date)).Order().FirstOrDefault();
+            if (outside != default) throw Fail.InUse($"Hay una función el {ClockTime.FormatDate(outside)} fuera de esas fechas. Retírala primero.");
 
             await movies.UpdateAsync(id, write, token);
             await movies.ReplaceCastAsync(id, cast, token);
+            await dates.SetAsync(id, movieDates, token);
             await audit.RecordAsync("Películas", $"Actualizó {write.Title}.", "pelicula", id.ToString(), AuditAction.Update, token);
             return true;
         }, ct);
@@ -101,8 +110,9 @@ public sealed class MoviesService(
             var scheduled = await movies.UpcomingScreeningDatesAsync(id, clock.Today, clock.TimeOfDay, token);
             if (scheduled.Count > 0) throw Fail.InUse($"Tiene {scheduled.Count} funciones programadas. Retíralas primero en Funciones y horarios.");
             if (await movies.HasScreeningsAsync(id, token))
-                throw Fail.InUse("Tiene funciones pasadas. Se conserva como historial.");
+                throw Fail.InUse("Tiene funciones pasadas. Se conserva como historial; márcala con un último día.");
             await movies.DeleteAsync(id, token);
+            await dates.RemoveAsync(id, token);
             await audit.RecordAsync("Películas", $"Retiró {title} del catálogo.", "pelicula", id.ToString(), AuditAction.Delete, token);
             return true;
         }, ct);
@@ -110,10 +120,11 @@ public sealed class MoviesService(
 
     private async Task<MovieDto> GetAsync(int id, CancellationToken ct)
     {
-        return ToDto((await movies.ListAsync(clock.Today, clock.TimeOfDay, id, ct)).Single());
+        var record = (await movies.ListAsync(clock.Today, clock.TimeOfDay, id, ct)).Single();
+        return ToDto(record, await dates.GetAsync(id, ct));
     }
 
-    private static (MovieWrite Write, IReadOnlyList<CastDto> Cast) Read(MovieInput input, MovieRecord? current)
+    private static (MovieWrite Write, MovieDates Dates, IReadOnlyList<CastDto> Cast) Read(MovieInput input, MovieRecord? current)
     {
         var title = Input.Text(input.Title, "el título", "title", 200);
         var slug = Slug.From(Input.OptionalText(input.Slug, "la URL amigable", "slug", 200) is { Length: > 0 } s ? s : title, 200);
@@ -125,6 +136,12 @@ public sealed class MoviesService(
         if (genres.Count == 0) throw Fail.Validation("Elige al menos un género.", "genres");
         var genre = string.Join(", ", genres);
         if (genre.Length > 100) throw Fail.Validation("Demasiados géneros: el texto no puede pasar de 100 caracteres.", "genres");
+
+        var dates = new MovieDates(
+            ClockTime.ParseOptionalDate(input.ReleaseDate, "releaseDate", "Estreno"),
+            ClockTime.ParseOptionalDate(input.PresaleFrom, "presaleFrom", "Preventa"),
+            ClockTime.ParseOptionalDate(input.LastDay, "lastDay", "Último día"));
+        if (dates.Problem() is { } problem) throw Fail.Validation(problem, "releaseDate");
 
         var cast = Input.List(input.Cast, "cast").Select(person =>
         {
@@ -145,12 +162,13 @@ public sealed class MoviesService(
             Input.NullableText(media.BannerUrl, "la imagen horizontal", "media", 500),
             Input.NullableText(media.TrailerUrl, "el tráiler", "media", 500),
             Input.NullableText(input.VistaId, "el ID de Vista", "vistaId", 50));
-        return (write, cast);
+        return (write, dates, cast);
     }
 
-    private static MovieDto ToDto(MovieRecord m) => new(
+    private static MovieDto ToDto(MovieRecord m, MovieDates d) => new(
         m.Id.ToString(), m.Version, m.Title, m.Slug, m.Rating,
         m.Genre.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
         m.DurationMinutes, m.Synopsis, Codes.MovieCategories.ToCode(m.Category), m.IsSpecialEvent,
-        new MediaDto(m.PosterUrl, m.BannerUrl, m.TrailerUrl), m.VistaId, m.Cast, m.UpcomingScreenings);
+        new MediaDto(m.PosterUrl, m.BannerUrl, m.TrailerUrl), m.VistaId, m.Cast,
+        d.ReleaseDate, d.PresaleFrom, d.LastDay, m.UpcomingScreenings);
 }

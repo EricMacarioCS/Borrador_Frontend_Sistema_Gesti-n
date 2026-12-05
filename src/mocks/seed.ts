@@ -76,9 +76,9 @@ function priceSheet(complexId: string, complexRooms: RoomRec[]): { version: numb
 function products(): ProductRec[] {
   return F.PRODUCT_SEEDS.map(seed => ({
     id: seed.id, version: 1, apiId: seed.apiId, name: seed.name, description: seed.description, imageUrl: null,
-    categoryId: seed.categoryId, structure: seed.structure,
+    categoryId: seed.categoryId, structure: seed.structure, requiresTicketCode: seed.requiresTicketCode,
     rules: seed.rules.map((rule, r) => ({
-      id: `${seed.id}-g${r + 1}`, title: rule.title, kind: rule.kind, min: rule.min, max: rule.max,
+      id: `${seed.id}-g${r + 1}`, title: rule.title, kind: rule.kind, min: rule.min, max: rule.max, allowSplit: rule.allowSplit ?? false,
       options: rule.options.map((option, o) => ({
         id: `${seed.id}-g${r + 1}-o${o + 1}`, apiId: String(16500 + hash(`${seed.id}${r}${o}`) % 1000), name: option.name,
         extraCents: option.extraCents ?? 0, isDefault: option.isDefault ?? false
@@ -136,7 +136,7 @@ export function seedState(): MockState {
     movies: F.MOVIE_SEEDS.map(m => ({
       id: m.id, version: 1, title: m.title, slug: m.slug, rating: m.rating, genres: m.genres, durationMinutes: m.durationMinutes, synopsis: m.synopsis,
       category: m.category, isSpecialEvent: m.isSpecialEvent, posterUrl: null, bannerUrl: null, trailerUrl: null, vistaId: String(hash(m.id) % 100000),
-      cast: m.cast
+      cast: m.cast, releaseDate: F.offsetDate(m.releaseOffset), presaleFrom: F.offsetDate(m.presaleOffset), lastDay: F.offsetDate(m.lastDayOffset)
     })),
     screenings: allScreenings,
     ticketTypes: F.TICKET_TYPE_SEEDS.map(t => ({ id: t.id, version: 1, name: t.name, description: t.description, isPromotional: t.isPromotional, fixedPriceCents: t.fixedPriceCents })),
@@ -151,6 +151,10 @@ export function seedState(): MockState {
     clubLevels: F.CLUB_LEVEL_SEEDS.map(level => ({ ...level, version: 1 })),
     ticketSales: ticketSales(allScreenings),
     banners: F.BANNER_SEEDS.map(b => ({ ...b, version: 1, startsOn: addDays(today, b.startsOn), endsOn: b.endsOn === null ? null : addDays(today, b.endsOn) })),
+    home: { version: 1, featuredMovieIds: ['m-101', 'm-102', 'm-104', 'm-109', 'm-105'] },
+    faq: { version: 1, items: F.FAQ_SEED.map(item => ({ ...item })) },
+    pages: F.PAGE_SEEDS.map(page => ({ ...page, version: 1 })),
+    rules: { version: 1, maxSeatsPerPurchase: 10, holdMinutes: 10, cancelMinutesBefore: 60, scheduleDays: 14 },
     roles: F.ROLE_SEEDS.map(role => ({ ...role, version: 1 })),
     employees: [F.ADMIN_EMPLOYEE, ...F.employeeSeeds()].map(employee => ({ ...employee, version: 1 })),
     activity: [

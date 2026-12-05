@@ -96,8 +96,6 @@ export interface ReferenceData {
   ratings: Rating[]
   /** Valores de `pelicula.categoria`. */
   movieCategories: Labeled[]
-  /** Valores de `promocion.tipo_promocion`. */
-  promotionKinds: Labeled[]
   genres: string[]
   limits: Limits
 }
@@ -133,6 +131,8 @@ export interface SeatTemplate extends Versioned {
 
 /* Películas */
 
+export type MovieStage = 'coming-soon' | 'presale' | 'premiere' | 'now-showing' | 'finished'
+
 export interface CastMember {
   name: string
   role: 'director' | 'actor'
@@ -154,6 +154,10 @@ export interface Movie extends Versioned {
   trailerUrl: string | null
   vistaId: string | null
   cast: CastMember[]
+  /** Fechas de cartelera. Requieren columnas nuevas en `pelicula` (ver docs). */
+  releaseDate: string | null
+  presaleFrom: string | null
+  lastDay: string | null
   /** Funciones vigentes: impiden retirarla o cambiar su duración. */
   upcomingScreenings: number
 }
@@ -276,6 +280,8 @@ export interface ModifierRule {
   kind: ModifierKind
   min: number
   max: number
+  /** Permite repartir la porción entre opciones (mitad y mitad). Requiere columna nueva. */
+  allowSplit: boolean
   options: ModifierOption[]
 }
 
@@ -293,6 +299,8 @@ export interface Product extends Versioned {
   imageUrl: string | null
   category: ProductCategory
   structure: ProductStructure
+  /** Exige folio de boletos vigente en la compra en línea. Requiere columna nueva. */
+  requiresTicketCode: boolean
   rules: ModifierRule[]
   /** Complejos que lo tienen en su catálogo. */
   complexCount: number
@@ -360,13 +368,12 @@ export interface PriceSheet extends Versioned {
 
 /* Promociones */
 
-/** Valores de `promocion.tipo_promocion`. */
-export type PromotionKind = 'descuento' | '2x1' | 'combo' | 'beneficio-nivel' | 'precio-especial'
+export type PromotionKind = '2x1' | 'percent' | 'double-points' | 'informative'
 
 export interface Promotion extends Versioned {
   id: Id
   name: string
-  kind: PromotionKind
+  kind: PromotionKind | (string & {})
   description: string
   /** Texto libre de la BD (`restricciones`). */
   restrictions: string
@@ -376,6 +383,8 @@ export interface Promotion extends Versioned {
   complexIds: Id[]
   /** Promoción del Club para un nivel. */
   clubLevelId: Id | null
+  /** Reglas que se evalúan solas. Requieren columnas nuevas. */
+  rules: { weekdays: number[]; roomTypes: string[]; projections: string[]; percent: number | null }
 }
 
 export type PromotionInput = Omit<Promotion, 'id' | 'version'>
@@ -395,6 +404,32 @@ export interface Banner extends Versioned {
 }
 
 export type BannerInput = Omit<Banner, 'id' | 'version'>
+
+export interface FaqItem {
+  question: string
+  answer: string
+}
+
+export interface InfoPage extends Versioned {
+  slug: string
+  title: string
+  body: string
+}
+
+export interface HomeContent extends Versioned {
+  featuredMovieIds: Id[]
+}
+
+export interface FaqContent extends Versioned {
+  items: FaqItem[]
+}
+
+export interface PurchaseRules extends Versioned {
+  maxSeatsPerPurchase: number
+  holdMinutes: number
+  cancelMinutesBefore: number
+  scheduleDays: number
+}
 
 export interface ClubLevel extends Versioned {
   id: Id

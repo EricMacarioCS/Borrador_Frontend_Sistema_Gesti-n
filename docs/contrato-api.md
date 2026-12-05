@@ -35,20 +35,20 @@ Lo que el frontend del sistema de gestión espera del backend. La fuente ejecuta
 - Una cuenta desactivada (`activo = false`) pierde el acceso también en las sesiones que ya tenía abiertas.
 - Permisos: `dashboard.view`, `movies.manage`, `screenings.manage`, `products.manage`, `content.manage`, `prices.manage`, `promotions.manage`, `complexes.manage`, `employees.manage`, `settings.view`. Un permiso desconocido se ignora en el cliente.
 - Sin sesión: `401 SESSION_REQUIRED`. Sesión vencida (absoluta de 12 horas): `401 SESSION_EXPIRED`. Sin permiso: `403 FORBIDDEN`. Sin CSRF válido: `403 CSRF_INVALID` (el cliente renueva el token con `GET /session` y repite una vez).
-- Lo que es de toda la cadena solo lo modifica el administrador (`complexId: null`), aunque la cuenta tenga el permiso del módulo: productos y categorías de dulcería, tipos de boleto y puestos. Películas, banners y promociones requieren permisos que solo tiene el administrador.
+- Lo que es de toda la cadena solo lo modifica el administrador (`complexId: null`), aunque la cuenta tenga el permiso del módulo: productos y categorías de dulcería, tipos de boleto y puestos. Películas, contenido web y promociones requieren permisos que solo tiene el administrador.
 - Permisos de una cuenta de complejo (en el simulador): `dashboard.view`, `screenings.manage`, `products.manage`, `prices.manage`, `complexes.manage`, `employees.manage`, `settings.view`. En el backend real los asigna el servidor; el cliente solo los obedece.
 
 ## Endpoints
 
 | Método y ruta | Permiso | Notas |
 | --- | --- | --- |
-| `GET /reference-data` | sesión | `serverNow`, ciudades, complejos (con `roomCount` y `seatCount`), tipos de sala, proyecciones, idiomas (Español y Subtitulada), clasificaciones, `movieCategories` (valores de `pelicula.categoria`), `promotionKinds` (valores de `promocion.tipo_promocion`), géneros y límites (`maxScreeningsPerBatch`, `cleaningMinutes`). |
+| `GET /reference-data` | sesión | `serverNow`, ciudades, complejos (con `roomCount` y `seatCount`), tipos de sala, proyecciones, idiomas, clasificaciones, géneros y límites (`maxScreeningsPerBatch`, `cleaningMinutes`). |
 | `PUT /complexes/{id}` | `complexes.manage` | Datos del complejo. `slug` único. |
 | `GET /complexes/{id}/rooms` | sesión | Salas con tipo, proyecciones, capacidad y `hasSeatTemplate` (tiene plano en `asiento_plantilla`). Sin plano no se puede programar: la función quedaría sin asientos. |
 | `PUT /rooms/{id}` | `complexes.manage` | Nombre, tipo y proyecciones. Con funciones futuras no se cambia el tipo ni se quita una proyección en uso (`RESOURCE_IN_USE`). |
 | `GET`/`PUT /rooms/{id}/seat-template` | sesión / `complexes.manage` | Plano: filas con `{ column, kind }`. Las columnas que faltan son pasillos. Solo afecta funciones creadas después. |
-| `GET /movies` | sesión | Solo lo que guarda `pelicula` y su reparto. `category` es un código de `movieCategories`. Incluye `upcomingScreenings`. |
-| `POST /movies`, `PUT /movies/{id}` | `movies.manage` | `slug` único (`DUPLICATE`). Con funciones programadas no cambia la duración. |
+| `GET /movies` | sesión | Incluye `upcomingScreenings`. |
+| `POST /movies`, `PUT /movies/{id}` | `movies.manage` | `slug` único (`DUPLICATE`). Con funciones programadas no cambia la duración ni las fechas que las dejarían fuera. |
 | `DELETE /movies/{id}?version=` | `movies.manage` | Solo sin funciones (pasadas o futuras); si no, `RESOURCE_IN_USE`. |
 | `GET /screenings?from&to&complexId&movieId` | sesión | Rango de fechas obligatorio. Filtrado por alcance. |
 | `POST /screening-batches/preview` | `screenings.manage` | Planea el lote: un renglón por combinación, con sala asignada o `problem`. |
@@ -62,24 +62,26 @@ Lo que el frontend del sistema de gestión espera del backend. La fuente ejecuta
 | `GET /ticket-types`, `POST`, `PUT /ticket-types/{id}` | sesión / `prices.manage` | `fixedPrice` para boletos de precio fijo. |
 | `GET`/`PUT /complexes/{id}/ticket-prices` | sesión / `prices.manage` | Hoja de precios completa del complejo con versión. |
 | `GET /product-categories`, `POST` | sesión / `products.manage` + cadena | |
-| `GET /products`, `POST`, `PUT /products/{id}` | sesión / `products.manage` + cadena | Solo columnas de `producto_dulceria`, `modificador_regla` y `modificador_opcion`. Reglas y opciones anidadas; IDs que empiezan con `tmp-` son nuevos. Al cambiar opciones se ajustan los catálogos. |
+| `GET /products`, `POST`, `PUT /products/{id}` | sesión / `products.manage` + cadena | Reglas y opciones anidadas; IDs que empiezan con `tmp-` son nuevos. Al cambiar opciones se ajustan los catálogos. |
 | `GET /complexes/{id}/catalog` | sesión | Producto, precio local, disponibilidad y opciones. No hay existencias. |
 | `PUT /complexes/{id}/catalog/{productId}` | `products.manage` | Crea o actualiza. Cada cambio de precio entra en el historial. Una regla obligatoria no puede quedar sin opciones activas. |
 | `DELETE /complexes/{id}/catalog/{productId}?version=` | `products.manage` | |
 | `GET /complexes/{id}/price-history` | sesión | |
 | `PUT /complexes/{id}/catalog/{productId}/availability` | `products.manage` | `{ version, available }`. Marca a mano el producto como disponible o no disponible en ese complejo; no toca precio ni opciones. Queda en la bitácora. |
-| `GET /promotions`, `POST`, `PUT /promotions/{id}` | sesión / `promotions.manage` | Solo las columnas de `promocion`. `kind` es un código de `promotionKinds`; días, salas o porcentaje se escriben en `restrictions`. |
+| `GET /promotions`, `POST`, `PUT /promotions/{id}` | sesión / `promotions.manage` | |
 | `GET /club-levels`, `PUT /club-levels/{id}` | sesión / `promotions.manage` | |
+| `GET`/`PUT /content/home` | sesión / `content.manage` | Películas destacadas (máximo 8). |
 | `GET /banners`, `POST`, `PUT /banners/{id}`, `DELETE /banners/{id}?version=` | sesión / `content.manage` | |
+| `GET`/`PUT /content/faq` | sesión / `content.manage` | Lista completa con versión. |
+| `GET /content/pages`, `PUT /content/pages/{slug}` | sesión / `content.manage` | |
+| `GET`/`PUT /settings/purchase-rules` | sesión / `content.manage` | Asientos por compra, minutos de apartado, minutos para cancelar, días de cartelera. |
 | `GET /employees`, `POST`, `PUT /employees/{id}` | `employees.manage` | Salario en `salary` (dinero). Los empleados no se borran: se dan de baja. |
 | `GET /roles`, `POST`, `PUT /roles/{id}` | `employees.manage` | |
 | `GET /activity?limit` | sesión | Bitácora de cambios: quién, cuándo, área y resumen. |
 
-**Todo sale de la base.** El panel no guarda nada fuera de `cinepolis_vision`: no hay fechas de cartelera, idiomas por película, portada, preguntas frecuentes, páginas legales, reglas de compra, reglas automáticas de promoción ni opciones de folio o mitades, porque la base no tiene columnas para ellos.
-
 ## Reglas que el backend debe garantizar
 
-1. **Planeación del lote.** Para cada combinación película × complejo × tipo de sala × proyección × idioma × fecha × hora: usar las salas elegidas o la primera compatible y libre (primero las que admiten menos proyecciones), reservar los minutos de limpieza, detectar traslapes en minutos absolutos (también al cruzar la medianoche), no duplicar una función idéntica y rechazar horarios pasados. Al crear se vuelve a planear todo. Tope por lote: `maxScreeningsPerBatch`.
+1. **Planeación del lote.** Para cada combinación película × complejo × tipo de sala × proyección × idioma × fecha × hora: usar las salas elegidas o la primera compatible y libre (primero las que admiten menos proyecciones), reservar los minutos de limpieza, detectar traslapes en minutos absolutos (también al cruzar la medianoche), no duplicar una función idéntica, y rechazar fechas fuera de la exhibición u horarios pasados. Al crear se vuelve a planear todo. Tope por lote: `maxScreeningsPerBatch`.
 2. **Funciones con historia.** Una función que ya empezó o tiene boletos vendidos no se mueve, no se desactiva ni se borra. La función solo informa `hasTicketsSold` (booleano); la gestión no muestra cuántos boletos se vendieron.
 3. **Plano por función.** Como el disparador `trg_generar_asientos`, el plano de la sala se copia al crear la función; cambiar el plano no altera funciones existentes.
 4. **Precios explícitos.** La hoja de precios se guarda completa; el precio cobrado en una venta no cambia después.

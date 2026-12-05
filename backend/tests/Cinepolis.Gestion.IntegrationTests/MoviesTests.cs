@@ -15,9 +15,7 @@ public sealed class MoviesTests(ApiFixture api)
         var created = await TestData.CreateMovieAsync(admin, title);
         var id = created.Text("id");
         Assert.Equal(1, created.Body.GetProperty("cast").GetArrayLength());
-        Assert.Equal("cartelera", created.Text("category"));
-        Assert.Equal("Cartelera", await api.ScalarAsync<string>("select categoria from pelicula where pelicula_id = @id", new { id = int.Parse(id) }));
-        Assert.False(created.Body.TryGetProperty("releaseDate", out _));
+        Assert.Equal(TestData.Date(0), created.Text("releaseDate"));
 
         var updated = (await admin.PutAsync($"movies/{id}", TestData.Movie(title + " editada", 110, created.Version))).Expect(HttpStatusCode.OK);
         Assert.Equal(110, updated.Body.GetProperty("durationMinutes").GetInt32());

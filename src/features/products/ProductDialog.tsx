@@ -19,7 +19,7 @@ type RuleDraft = Omit<RuleInput, 'options'> & { options: OptionDraft[] }
 type Draft = Omit<ProductInput, 'rules'> & { rules: RuleDraft[] }
 
 const tempId = () => `tmp-${crypto.randomUUID()}`
-const blank = (): Draft => ({ apiId: null, name: '', description: '', imageUrl: null, categoryId: '', structure: 'simple', rules: [] })
+const blank = (): Draft => ({ apiId: null, name: '', description: '', imageUrl: null, categoryId: '', structure: 'simple', requiresTicketCode: true, rules: [] })
 const kinds = Object.entries(MODIFIER_LABELS) as [ModifierKind, string][]
 const structures = Object.entries(STRUCTURE_LABELS) as [ProductStructure, string][]
 
@@ -47,7 +47,7 @@ export default function ProductDialog({ open, product, onClose }: { open: boolea
   const id = useId()
   const { draft, setDraft, update, dirty, touched, setTouched } = useDraft<Draft>(open, () => product
     ? { apiId: product.apiId, name: product.name, description: product.description, imageUrl: product.imageUrl, categoryId: product.category.id,
-        structure: product.structure, rules: clone(product.rules) }
+        structure: product.structure, requiresTicketCode: product.requiresTicketCode, rules: clone(product.rules) }
     : { ...blank(), categoryId: categories.data?.[0]?.id ?? '' })
 
   const setRules = (change: (rules: RuleDraft[]) => RuleDraft[]) => setDraft(current => ({ ...current, rules: change(current.rules) }))
@@ -59,7 +59,7 @@ export default function ProductDialog({ open, product, onClose }: { open: boolea
     setDraft(current => ({
       ...current,
       structure: current.structure === 'simple' ? 'compound' : current.structure,
-      rules: [...current.rules, { id: tempId(), title: '', kind: 'choice', min: 1, max: 1, options: [{ id: tempId(), apiId: null, name: '', extraCents: 0, isDefault: true }] }]
+      rules: [...current.rules, { id: tempId(), title: '', kind: 'choice', min: 1, max: 1, allowSplit: false, options: [{ id: tempId(), apiId: null, name: '', extraCents: 0, isDefault: true }] }]
     }))
   }
   function addOption(r: number) {
@@ -73,7 +73,7 @@ export default function ProductDialog({ open, product, onClose }: { open: boolea
       const d = draft
       const input: ProductInput = {
         ...d, name: d.name.trim(), description: d.description.trim(), imageUrl: d.imageUrl?.trim() || null, apiId: d.apiId?.trim() || null,
-        rules: d.rules.map(rule => ({ ...rule, title: rule.title.trim(), options: rule.options.map(o => ({ ...o, name: o.name.trim(), extraCents: o.extraCents ?? 0 })) }))
+        rules: d.rules.map(rule => ({ ...rule, title: rule.title.trim(), allowSplit: rule.allowSplit && rule.max > 1, options: rule.options.map(o => ({ ...o, name: o.name.trim(), extraCents: o.extraCents ?? 0 })) }))
       }
       return product ? products.update(product.id, { ...input, version: product.version }) : products.create(input)
     },
@@ -130,6 +130,7 @@ export default function ProductDialog({ open, product, onClose }: { open: boolea
           <label htmlFor={`${id}-image`}>URL de la imagen</label>
           <input id={`${id}-image`} value={draft.imageUrl ?? ''} onChange={e => update({ imageUrl: e.target.value })} className="input" placeholder="https://…" />
         </div>
+        <label className="check full"><input checked={draft.requiresTicketCode} onChange={e => update({ requiresTicketCode: e.target.checked })} type="checkbox" /> Exige folio de boletos vigente al comprarlo en línea (alimentos y bebidas)</label>
 
         <h3 className="form-section">Reglas de personalización</h3>
         {draft.rules.map((rule, r) => (
@@ -155,6 +156,7 @@ export default function ProductDialog({ open, product, onClose }: { open: boolea
               </div>
               <button type="button" className="icon-btn danger" aria-label={`Quitar la regla ${rule.title || r + 1}`} onClick={() => setRules(rules => rules.filter((_, i) => i !== r))}><Trash2 size={16} /></button>
             </div>
+            {rule.max > 1 && <label className="check small"><input checked={rule.allowSplit} onChange={e => updateRule(r, { allowSplit: e.target.checked })} type="checkbox" /> Permite mitad y mitad (sin cargo extra por mezclar)</label>}
             <table className="data options">
               <thead><tr><th>Opción</th><th>Precio adicional</th><th>Predeterminada</th><th>ID en Vista</th><th className="actions-col"><span className="visually-hidden">Quitar</span></th></tr></thead>
               <tbody>

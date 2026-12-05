@@ -4,7 +4,7 @@
  * productos de la cadena con reglas de personalización y catálogo propio por complejo.
  * Usan los mismos complejos y películas que el borrador del sitio web.
  */
-import { dateInZone, DEFAULT_TIME_ZONE } from '@/shared/lib/datetime'
+import { addDays, dateInZone, DEFAULT_TIME_ZONE } from '@/shared/lib/datetime'
 import type { Permission } from '@/domain/models'
 
 export const TIME_ZONE = DEFAULT_TIME_ZONE
@@ -87,14 +87,6 @@ export const MOVIE_CATEGORIES = [
   { code: 'contenido-alternativo', name: 'Contenido alternativo' },
   { code: 'festival', name: 'Festival' }
 ]
-/** Los mismos valores que `promocion_tipo_promocion_check`. */
-export const PROMOTION_KINDS = [
-  { code: 'descuento', name: 'Descuento' },
-  { code: '2x1', name: '2×1' },
-  { code: 'combo', name: 'Combo' },
-  { code: 'beneficio-nivel', name: 'Beneficio de nivel' },
-  { code: 'precio-especial', name: 'Precio especial' }
-]
 export const RATINGS = [
   { code: 'AA', description: 'Para todo público, comprensible para menores de 7 años' },
   { code: 'A', description: 'Para todo público' },
@@ -142,7 +134,7 @@ export const SEAT_SHAPES: Record<string, { rows: number; columns: number; aisles
   'vip': { rows: 6, columns: 10, aisles: [3, 8], premiumRows: 6 }
 }
 
-/* Películas. Los desfases solo sirven para generar funciones de ejemplo; la base no guarda fechas de cartelera. */
+/* Películas. Fechas relativas al día de hoy. */
 
 export interface MovieSeed {
   id: string; title: string; slug: string; rating: string; genres: string[]; durationMinutes: number; synopsis: string
@@ -176,6 +168,7 @@ export const MOVIE_SEEDS: MovieSeed[] = [
     synopsis: 'Una experiencia audiovisual con orquesta en vivo, por una sola noche.', cast: [] }
 ]
 
+export const offsetDate = (offset: number | null) => offset === null ? null : addDays(today(), offset)
 
 /* Boletos */
 
@@ -198,10 +191,10 @@ export const CATEGORY_SEEDS = [
 ]
 
 interface OptionSeed { name: string; extraCents?: number; isDefault?: boolean }
-interface RuleSeed { title: string; kind: string; min: number; max: number; options: OptionSeed[] }
+interface RuleSeed { title: string; kind: string; min: number; max: number; allowSplit?: boolean; options: OptionSeed[] }
 export interface ProductSeed {
   id: string; apiId: string; name: string; description: string; categoryId: string; structure: string; baseCents: number
-  rules: RuleSeed[]
+  requiresTicketCode: boolean; rules: RuleSeed[]
 }
 
 const SIZES: OptionSeed[] = [{ name: 'Mediano', isDefault: true }, { name: 'Grande', extraCents: 1500 }, { name: 'Jumbo', extraCents: 3000 }]
@@ -209,34 +202,34 @@ const POPCORN: OptionSeed[] = [{ name: 'Mantequilla', isDefault: true }, { name:
 const SODAS: OptionSeed[] = [{ name: 'Cola', isDefault: true }, { name: 'Cola sin azúcar' }, { name: 'Naranja' }, { name: 'Limón' }]
 
 export const PRODUCT_SEEDS: ProductSeed[] = [
-  { id: 'p-1', apiId: '14301', name: 'Combo pareja', description: 'Palomitas grandes y dos refrescos grandes', categoryId: 'cat-combos', structure: 'combo', baseCents: 18900,
+  { id: 'p-1', apiId: '14301', name: 'Combo pareja', description: 'Palomitas grandes y dos refrescos grandes', categoryId: 'cat-combos', structure: 'combo', baseCents: 18900, requiresTicketCode: true,
     rules: [
-      { title: 'Sabor de las palomitas', kind: 'flavor', min: 1, max: 2, options: POPCORN },
+      { title: 'Sabor de las palomitas', kind: 'flavor', min: 1, max: 2, allowSplit: true, options: POPCORN },
       { title: 'Primer refresco', kind: 'choice', min: 1, max: 1, options: SODAS },
       { title: 'Segundo refresco', kind: 'choice', min: 1, max: 1, options: SODAS }
     ] },
-  { id: 'p-2', apiId: '14302', name: 'Combo individual', description: 'Palomitas medianas y un refresco mediano', categoryId: 'cat-combos', structure: 'combo', baseCents: 12900,
+  { id: 'p-2', apiId: '14302', name: 'Combo individual', description: 'Palomitas medianas y un refresco mediano', categoryId: 'cat-combos', structure: 'combo', baseCents: 12900, requiresTicketCode: true,
     rules: [
       { title: 'Sabor de las palomitas', kind: 'flavor', min: 1, max: 1, options: POPCORN },
       { title: 'Refresco', kind: 'choice', min: 1, max: 1, options: SODAS }
     ] },
-  { id: 'p-3', apiId: '16101', name: 'Palomitas', description: 'Recién hechas, con tu sabor favorito', categoryId: 'cat-palomitas', structure: 'compound', baseCents: 7400,
+  { id: 'p-3', apiId: '16101', name: 'Palomitas', description: 'Recién hechas, con tu sabor favorito', categoryId: 'cat-palomitas', structure: 'compound', baseCents: 7400, requiresTicketCode: true,
     rules: [
       { title: 'Tamaño', kind: 'size', min: 1, max: 1, options: SIZES },
-      { title: 'Sabor', kind: 'flavor', min: 1, max: 2, options: POPCORN }
+      { title: 'Sabor', kind: 'flavor', min: 1, max: 2, allowSplit: true, options: POPCORN }
     ] },
-  { id: 'p-4', apiId: '16201', name: 'Refresco', description: 'Bien frío, en el sabor que elijas', categoryId: 'cat-bebidas', structure: 'compound', baseCents: 5400,
+  { id: 'p-4', apiId: '16201', name: 'Refresco', description: 'Bien frío, en el sabor que elijas', categoryId: 'cat-bebidas', structure: 'compound', baseCents: 5400, requiresTicketCode: true,
     rules: [
       { title: 'Tamaño', kind: 'size', min: 1, max: 1, options: SIZES },
       { title: 'Sabor', kind: 'flavor', min: 1, max: 1, options: SODAS }
     ] },
-  { id: 'p-5', apiId: '16301', name: 'Agua natural', description: 'Botella de 600 ml', categoryId: 'cat-bebidas', structure: 'simple', baseCents: 3500, rules: [] },
-  { id: 'p-6', apiId: '17101', name: 'Nachos con queso', description: 'Totopos con queso caliente', categoryId: 'cat-alimentos', structure: 'compound', baseCents: 7900,
+  { id: 'p-5', apiId: '16301', name: 'Agua natural', description: 'Botella de 600 ml', categoryId: 'cat-bebidas', structure: 'simple', baseCents: 3500, requiresTicketCode: true, rules: [] },
+  { id: 'p-6', apiId: '17101', name: 'Nachos con queso', description: 'Totopos con queso caliente', categoryId: 'cat-alimentos', structure: 'compound', baseCents: 7900, requiresTicketCode: true,
     rules: [{ title: 'Adicionales', kind: 'extra', min: 0, max: 3, options: [{ name: 'Jalapeños', extraCents: 1200 }, { name: 'Queso extra', extraCents: 1800 }, { name: 'Salsa picante', extraCents: 500 }] }] },
-  { id: 'p-7', apiId: '17201', name: 'Hot dog clásico', description: 'Con papas y aderezos', categoryId: 'cat-alimentos', structure: 'simple', baseCents: 8900, rules: [] },
-  { id: 'p-8', apiId: '18101', name: 'Gomitas', description: 'Bolsa de 150 g', categoryId: 'cat-dulces', structure: 'simple', baseCents: 4500, rules: [] },
-  { id: 'p-9', apiId: '18201', name: 'Chocolate', description: 'Barra de 100 g', categoryId: 'cat-dulces', structure: 'simple', baseCents: 4200, rules: [] },
-  { id: 'p-10', apiId: '19101', name: 'Vaso coleccionable', description: 'Edición limitada de 800 ml', categoryId: 'cat-promocionales', structure: 'simple', baseCents: 32900, rules: [] }
+  { id: 'p-7', apiId: '17201', name: 'Hot dog clásico', description: 'Con papas y aderezos', categoryId: 'cat-alimentos', structure: 'simple', baseCents: 8900, requiresTicketCode: true, rules: [] },
+  { id: 'p-8', apiId: '18101', name: 'Gomitas', description: 'Bolsa de 150 g', categoryId: 'cat-dulces', structure: 'simple', baseCents: 4500, requiresTicketCode: true, rules: [] },
+  { id: 'p-9', apiId: '18201', name: 'Chocolate', description: 'Barra de 100 g', categoryId: 'cat-dulces', structure: 'simple', baseCents: 4200, requiresTicketCode: true, rules: [] },
+  { id: 'p-10', apiId: '19101', name: 'Vaso coleccionable', description: 'Edición limitada de 800 ml', categoryId: 'cat-promocionales', structure: 'simple', baseCents: 32900, requiresTicketCode: false, rules: [] }
 ]
 
 /** Diferencia de precio por complejo, en centavos, sobre el precio base de la cadena. */
@@ -249,13 +242,13 @@ export const CATALOG_MARKUP: Record<string, number> = {
 
 export const PROMOTION_SEEDS = [
   { id: 'promo-martes', name: '2×1 todos los martes', kind: '2x1', description: 'Dos boletos al precio de uno en salas tradicionales 2D.', restrictions: 'En cada par no se cobra el boleto de menor precio. No es acumulable.',
-    validFrom: -30, validTo: 120, appliesToAll: true, complexIds: [] as string[], clubLevelId: null as string | null },
-  { id: 'promo-imax', name: 'Jueves IMAX', kind: 'descuento', description: '20 % menos en boletos IMAX.', restrictions: 'Solo funciones de jueves. No es acumulable.',
-    validFrom: -30, validTo: 60, appliesToAll: true, complexIds: [], clubLevelId: null },
-  { id: 'promo-puntos', name: 'Puntos dobles', kind: 'beneficio-nivel', description: 'El doble de puntos de viernes a domingo.', restrictions: 'Solo socios del Club. Solo cuenta para boletos.',
-    validFrom: -30, validTo: 90, appliesToAll: false, complexIds: ['xal-centro', 'ver-boulevard', 'boca-costa'], clubLevelId: 'lvl-fanatico' },
-  { id: 'promo-msi', name: 'Meses sin intereses', kind: 'precio-especial', description: 'Campaña bancaria para compras desde $600.', restrictions: 'Informativa: no se aplica en línea.',
-    validFrom: -10, validTo: null as number | null, appliesToAll: true, complexIds: [], clubLevelId: null }
+    validFrom: -30, validTo: 120, appliesToAll: true, complexIds: [] as string[], clubLevelId: null as string | null, rules: { weekdays: [2], roomTypes: ['traditional'], projections: ['2d'], percent: null as number | null } },
+  { id: 'promo-imax', name: 'Jueves IMAX', kind: 'percent', description: '20 % menos en boletos IMAX.', restrictions: 'Solo funciones de jueves. No es acumulable.',
+    validFrom: -30, validTo: 60, appliesToAll: true, complexIds: [], clubLevelId: null, rules: { weekdays: [4], roomTypes: ['imax'], projections: [], percent: 20 } },
+  { id: 'promo-puntos', name: 'Puntos dobles', kind: 'double-points', description: 'El doble de puntos de viernes a domingo.', restrictions: 'Solo socios del Club. Solo cuenta para boletos.',
+    validFrom: -30, validTo: 90, appliesToAll: false, complexIds: ['xal-centro', 'ver-boulevard', 'boca-costa'], clubLevelId: 'lvl-fanatico', rules: { weekdays: [5, 6, 0], roomTypes: [], projections: [], percent: null } },
+  { id: 'promo-msi', name: 'Meses sin intereses', kind: 'informative', description: 'Campaña bancaria para compras desde $600.', restrictions: 'Informativa: no se aplica en línea.',
+    validFrom: -10, validTo: null as number | null, appliesToAll: true, complexIds: [], clubLevelId: null, rules: { weekdays: [], roomTypes: [], projections: [], percent: null } }
 ]
 
 export const CLUB_LEVEL_SEEDS = [
@@ -270,6 +263,19 @@ export const BANNER_SEEDS = [
   { id: 'ban-1', title: '2×1 los martes', imageUrl: '/banners/martes-2x1.jpg', targetUrl: '/promociones', startsOn: -10, endsOn: 60 as number | null, active: true, appliesToAll: true, complexIds: [] as string[] },
   { id: 'ban-2', title: 'Pide tu dulcería en línea', imageUrl: '/banners/dulceria.jpg', targetUrl: '/dulceria', startsOn: -30, endsOn: null, active: true, appliesToAll: true, complexIds: [] },
   { id: 'ban-3', title: 'Preventa Ciudad de sombras', imageUrl: '/banners/ciudad-de-sombras.jpg', targetUrl: '/peliculas/ciudad-de-sombras', startsOn: -2, endsOn: 9, active: true, appliesToAll: false, complexIds: ['xal-centro', 'boca-costa'] }
+]
+
+export const FAQ_SEED = [
+  { question: '¿Necesito boletos para pedir dulcería en línea?', answer: 'Sí. Los alimentos requieren el folio de una compra de boletos vigente del mismo complejo.' },
+  { question: '¿Puedo usar mi folio más de una vez?', answer: 'Sí. Admite varios pedidos hasta que termine tu función.' },
+  { question: '¿Puedo cancelar mi compra?', answer: 'Sí, hasta 60 minutos antes de la función. El reembolso se procesa con el mismo método de pago.' }
+]
+
+export const PAGE_SEEDS = [
+  { slug: 'terminos', title: 'Términos de uso', body: 'Borrador. El texto definitivo lo proporcionará el área jurídica.' },
+  { slug: 'privacidad', title: 'Aviso de privacidad', body: 'Borrador. El aviso definitivo debe cumplir la ley federal de protección de datos personales vigente.' },
+  { slug: 'facturacion', title: 'Facturación', body: 'La facturación electrónica estará disponible cuando se integre el proveedor autorizado.' },
+  { slug: 'contacto', title: 'Contacto', body: 'Los medios de contacto se publicarán antes del lanzamiento.' }
 ]
 
 /* Empleados */
