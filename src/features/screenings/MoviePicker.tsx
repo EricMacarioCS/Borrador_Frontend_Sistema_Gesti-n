@@ -5,6 +5,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { Clapperboard, Search, X } from 'lucide-react'
 import type { Movie } from '@/domain/models'
+import { searchMovies } from '@/domain/movieSearch'
 import { normalizeText } from '@/shared/lib/text'
 import './MoviePicker.css'
 
@@ -29,14 +30,9 @@ export default function MoviePicker({ movies, value, onChange, categoryName, lab
   // Mientras no se escribe, el campo muestra la película elegida.
   const text = open ? query : selected?.title ?? ''
   const q = normalizeText(query.trim())
-  const matches = movies
-    .filter(m => !q || normalizeText(m.title).includes(q))
-    // Primero las que empiezan con lo escrito, luego las que tienen funciones próximas.
-    .sort((a, b) => {
-      const sa = q && normalizeText(a.title).startsWith(q) ? 0 : 1
-      const sb = q && normalizeText(b.title).startsWith(q) ? 0 : 1
-      return sa - sb || (b.upcomingScreenings > 0 ? 1 : 0) - (a.upcomingScreenings > 0 ? 1 : 0) || a.title.localeCompare(b.title)
-    })
+  // Mismo orden que el catálogo de Películas: lo que empieza con lo escrito, luego por palabra,
+  // luego las que tienen funciones próximas. Aquí solo se busca en el título.
+  const matches = searchMovies(movies, query, 'relevance', false)
   const shown = matches.slice(0, MAX)
 
   useEffect(() => {

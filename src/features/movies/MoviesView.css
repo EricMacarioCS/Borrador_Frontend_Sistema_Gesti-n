@@ -1,13 +1,68 @@
-.movies-view .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; }
-.movies-view .card { overflow: hidden; display: grid; grid-template-rows: auto 1fr; }
-.movies-view .art { position: relative; overflow: hidden; height: 180px; display: grid; place-items: center; background: linear-gradient(135deg, hsl(var(--hue) 55% 38%), var(--navy-950)); color: rgba(255, 255, 255, .85); }
-.movies-view .initials { font: 800 40px var(--font-title); letter-spacing: .04em; }
-/* El póster cubre las iniciales; la clasificación queda encima. */
-.movies-view .poster { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 20%; }
-.movies-view .rating { z-index: 1;  position: absolute; top: 10px; left: 10px; padding: 1px 7px; border-radius: 5px; background: rgba(255, 255, 255, .92); color: var(--ink); font: 700 12px var(--font-body); }
-.movies-view .body { padding: 14px 16px 16px; display: grid; gap: 6px; align-content: start; }
-.movies-view .tags { display: flex; flex-wrap: wrap; gap: 6px; }
-.movies-view h2 { font: 700 17px var(--font-title); }
-.movies-view .meta { color: var(--muted); font-size: 13px; }
-.movies-view .meta strong { color: var(--ink); }
-.movies-view .actions { margin-top: 6px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.movies-view .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 18px; }
+.movies-view .card { position: relative; overflow: hidden; display: grid; grid-template-rows: auto 1fr; transition: transform .2s ease, box-shadow .2s ease, border-color .2s ease; }
+
+/* Póster completo en proporción 2:3 */
+.movies-view .card .art { position: relative; overflow: hidden; aspect-ratio: 2 / 3; display: grid; place-items: center;
+  background: linear-gradient(150deg, hsl(var(--hue) 55% 38%), var(--navy-950)); color: rgba(255, 255, 255, .85); }
+.movies-view .card .initials { font: 800 42px var(--font-title); letter-spacing: .04em; }
+/* La imagen la acomoda PosterImage (llena el recuadro o se ve completa con fondo desenfocado). */
+.movies-view .card .rating { position: absolute; top: 10px; left: 10px; z-index: 2; padding: 1px 7px; border-radius: 5px; background: rgba(255, 255, 255, .94); color: var(--ink); font: 700 12px var(--font-body); }
+.movies-view .card .live { position: absolute; top: 10px; right: 10px; z-index: 2; display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 999px;
+  background: rgba(255, 255, 255, .94); color: var(--success); font: 700 12px var(--font-body); font-variant-numeric: tabular-nums; }
+.movies-view .card .live .dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+/* Etapa sobre el póster, con degradado para que se lea */
+.movies-view .card .overlay { position: absolute; left: 0; right: 0; bottom: 0; z-index: 2; padding: 28px 10px 10px; display: flex; flex-wrap: wrap; gap: 5px;
+  background: linear-gradient(to top, rgba(11, 21, 48, .7), transparent); }
+
+/* Debajo del póster, solo el título */
+.movies-view .card .body { padding: 10px 12px 12px; min-width: 0; }
+.movies-view .card h2 { min-width: 0; font: 700 14.5px/1.3 var(--font-title); }
+.movies-view .card .card-open { display: -webkit-box; overflow: hidden; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+
+/* Acciones sobre el póster: aparecen al pasar el mouse o al llegar con el teclado */
+.movies-view .card .hover-actions { position: absolute; left: 0; right: 0; bottom: 0; z-index: 3; padding: 34px 10px 10px; display: flex; align-items: center; gap: 6px;
+  background: linear-gradient(to top, rgba(11, 21, 48, .9), rgba(11, 21, 48, .55) 60%, transparent);
+  opacity: 0; transform: translateY(10px); pointer-events: none; transition: opacity .2s ease, transform .2s ease; }
+.movies-view .card:hover .hover-actions, .movies-view .card:focus-within .hover-actions { opacity: 1; transform: none; pointer-events: auto; }
+.movies-view .card .overlay { transition: opacity .2s ease; }
+.movies-view .card:hover .overlay, .movies-view .card:focus-within .overlay { opacity: 0; }
+.movies-view .card .hover-primary { border: 0; background: #fff; color: var(--ink); box-shadow: 0 2px 6px rgba(0, 0, 0, .25); }
+.movies-view .card .hover-primary:hover { background: var(--accent-soft); color: var(--blue); }
+.movies-view .card .icon-actions { margin-left: auto; display: flex; gap: 4px; }
+.movies-view .card .icon-action { width: 32px; height: 32px; display: grid; place-items: center; border: 0; border-radius: var(--radius-s); background: rgba(255, 255, 255, .16); color: #fff; cursor: pointer; backdrop-filter: blur(4px); }
+.movies-view .card .icon-action:hover { background: #fff; color: var(--blue); }
+.movies-view .card .icon-action.danger:hover { background: #fff; color: var(--danger); }
+.movies-view .card .icon-action:disabled { opacity: .35; cursor: not-allowed; background: rgba(255, 255, 255, .16); color: #fff; }
+/* Pantallas táctiles: no hay "pasar el mouse"; las acciones se ven siempre y la etapa sube. */
+@media (hover: none) {
+  .movies-view .card .hover-actions { opacity: 1; transform: none; pointer-events: auto; }
+  .movies-view .card .overlay, .movies-view .card:focus-within .overlay { opacity: 1; padding-bottom: 56px; background: none; }
+}
+
+/* Selector de orden con ícono, como el buscador. */
+.movies-view .sort { position: relative; min-width: 210px; }
+.movies-view .sort svg { position: absolute; left: 11px; top: 50%; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
+.movies-view .sort .select { padding-left: 34px; }
+
+/* Tarjeta clicable: se levanta un poco y el póster se acerca al pasar el mouse; el clic abre la película. */
+.movies-view .card .poster, .movies-view .card .initials { transition: transform .35s ease; }
+.movies-view .card:hover, .movies-view .card:has(.card-open:focus-visible) { transform: translateY(-4px); border-color: var(--accent); box-shadow: 0 12px 28px rgba(11, 21, 48, .14); }
+.movies-view .card:hover .poster, .movies-view .card:hover .initials { transform: scale(1.04); }
+.movies-view .card:active { transform: translateY(-1px); box-shadow: 0 6px 16px rgba(11, 21, 48, .12); }
+.movies-view .card:has(.card-open:focus-visible) { outline: 2px solid var(--blue); outline-offset: 2px; }
+.movies-view .card .card-open { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.movies-view .card .card-open:focus { outline: none; }
+.movies-view .card .card-open::after { content: ''; position: absolute; inset: 0; z-index: 1; }
+.movies-view .card:hover .card-open { color: var(--blue); }
+@media (prefers-reduced-motion: reduce) {
+  .movies-view .card, .movies-view .card .poster, .movies-view .card .initials { transition: none; }
+  .movies-view .card:hover, .movies-view .card:active { transform: none; }
+  .movies-view .card:hover .poster, .movies-view .card:hover .initials { transform: none; }
+}
+/* Pantallas chicas: dos columnas de pósters. */
+@media (max-width: 560px) {
+  .movies-view .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .movies-view .card .hover-actions { padding: 28px 6px 6px; gap: 4px; }
+  .movies-view .card .hover-primary { padding: 0 8px; font-size: 12px; }
+  .movies-view .card .icon-action { width: 28px; height: 28px; }
+}
