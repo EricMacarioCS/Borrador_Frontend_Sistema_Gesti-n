@@ -1,13 +1,31 @@
+/**
+ * Crear o editar un banner en un formulario corto con vista previa en vivo. Lo común ya viene lleno
+ * (empieza hoy, dura un mes, publicado, toda la cadena) y el enlace y la vigencia se eligen con un clic.
+ */
 import { useId, type FormEvent } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { Check, Save } from 'lucide-react'
+import BannerPreview from './BannerPreview'
 import { keys } from '@/app/queries'
 import { useServices } from '@/app/services'
 import { useSession } from '@/app/stores/session'
 import type { Banner, BannerInput } from '@/domain/models'
+import { isSafeLink } from '@/domain/rules'
 import BaseDialog from '@/shared/ui/BaseDialog'
 import MultiSelect from '@/shared/ui/MultiSelect'
+import ActionButton, { actionStatus, DONE_PAUSE_MS } from '@/shared/ui/ActionButton'
 import { useDraft } from '@/shared/hooks/draft'
 import { toast, toastError } from '@/shared/hooks/feedback'
+import { addDays } from '@/shared/lib/datetime'
+
+/** Secciones del sitio web a las que suele llevar un banner. */
+const LINKS = [
+  { label: 'Cartelera', url: '/cartelera' },
+  { label: 'Promociones', url: '/promociones' },
+  { label: 'Dulcería', url: '/dulceria' },
+  { label: 'Club', url: '/club' }
+]
+const DURATIONS = [{ label: '1 semana', days: 6 }, { label: '1 mes', days: 29 }, { label: '3 meses', days: 89 }, { label: 'Sin fin', days: null }]
 
 export default function BannerDialog({ open, banner, onClose }: { open: boolean; banner: Banner | null; onClose: () => void }) {
   const store = useSession()
@@ -15,57 +33,115 @@ export default function BannerDialog({ open, banner, onClose }: { open: boolean;
   const queryClient = useQueryClient()
   const id = useId()
 
-  const blank = (): BannerInput => ({ title: '', imageUrl: '', targetUrl: '/', startsOn: store.today(), endsOn: null, active: true, appliesToAll: true, complexIds: [] })
-  const { draft, update, dirty } = useDraft<BannerInput>(open, () => {
-    const { id: _i, version: _v, ...rest } = banner ?? { id: '', version: 0, ...blank() }
+  const { draft: d, update, dirty, touched, setTouched } = useDraft<BannerInput>(open, () => {
+    if (!banner) {
+      const today = store.today()
+      return { title: '', imageUrl: '', targetUrl: '/promociones', startsOn: today, endsOn: addDays(today, 29), active: true, appliesToAll: true, complexIds: [] }
+    }
+    const { id: _i, version: _v, ...rest } = banner
     return { ...rest, complexIds: [...rest.complexIds] }
   })
 
-  const problem = !draft.title.trim() || !draft.imageUrl.trim() ? 'Completa el título y la imagen.'
-    : !draft.targetUrl.startsWith('/') && !draft.targetUrl.startsWith('https://') ? 'El enlace debe empezar con / o https://'
-      : draft.endsOn && draft.endsOn < draft.startsOn ? 'El banner termina antes de empezar.'
-        : !draft.appliesToAll && !draft.complexIds.length ? 'Elige los complejos o márcalo para toda la cadena.' : null
-  const complexOptions = store.complexes.map(c => ({ value: c.id, label: c.name, group: c.cityName }))
+  const problem = !d.title.trim() ? 'Escribe el título.'
+    : !isSafeLink(d.imageUrl.trim()) ? 'La imagen debe empezar con / o https:// y no llevar espacios.'
+      : !isSafeLink(d.targetUrl.trim()) ? 'El enlace debe empezar con / o https:// y no llevar espacios.'
+        : d.endsOn && d.endsOn < d.startsOn ? 'El banner termina antes de empezar.'
+          : !d.appliesToAll && !d.complexIds.length ? 'Elige al menos un complejo.' : null
 
   const save = useMutation({
     mutationFn: () => {
-      const input = { ...draft, title: draft.title.trim(), endsOn: draft.endsOn || null, complexIds: draft.appliesToAll ? [] : draft.complexIds }
+      const input: BannerInput = {
+        ...d, title: d.title.trim(), imageUrl: d.imageUrl.trim(), targetUrl: d.targetUrl.trim(),
+        endsOn: d.endsOn || null, complexIds: d.appliesToAll ? [] : d.complexIds
+      }
       return banner ? content.updateBanner(banner.id, { ...input, version: banner.version }) : content.createBanner(input)
     },
     onSuccess: saved => {
       void queryClient.invalidateQueries({ queryKey: keys.banners() })
       void queryClient.invalidateQueries({ queryKey: keys.activity() })
-      toast(`Banner ${saved.title} guardado.`)
-      onClose()
+      toast(`${saved.title} se guardó.`)
+      setTimeout(() => { onClose(); save.reset() }, DONE_PAUSE_MS)
     },
     onError: toastError
   })
 
   function submit(event: FormEvent) {
     event.preventDefault()
+    setTouched(true)
     if (!problem) save.mutate()
   }
 
+  const activeDuration = DURATIONS.find(x => (x.days === null ? d.endsOn === null : d.endsOn === addDays(d.startsOn, x.days)))
+  const complexOptions = store.complexes.map(c => ({ value: c.id, label: c.name, group: c.cityName }))
+
   return (
-    <BaseDialog open={open} label={banner ? `Editar ${banner.title}` : 'Nuevo banner'} eyebrow="Contenido web" dirty={dirty} onClose={onClose}
+    <BaseDialog open={open} label={banner ? `Editar ${banner.title}` : 'Nuevo banner'} eyebrow="Banners" size="large" dirty={dirty} onClose={onClose}
       footer={<>
         <button type="button" className="btn btn-secondary" onClick={onClose}>Cancelar</button>
-        <button type="submit" form={`${id}-form`} className="btn btn-primary" disabled={!!problem || save.isPending}>Guardar banner</button>
+        <ActionButton type="submit" form={`${id}-form`} label="Guardar" pendingLabel="Guardando" doneLabel="Guardado" icon={<Save size={17} />} status={actionStatus(save)} />
       </>}>
-      <form id={`${id}-form`} className="form-grid" noValidate onSubmit={submit}>
-        <div className="field full"><label htmlFor={`${id}-title`}>Título *</label><input id={`${id}-title`} value={draft.title} onChange={e => update({ title: e.target.value })} className="input" maxLength={120} /></div>
-        <div className="field full"><label htmlFor={`${id}-image`}>URL de la imagen *</label><input id={`${id}-image`} value={draft.imageUrl} onChange={e => update({ imageUrl: e.target.value })} className="input" placeholder="https://… o /banners/archivo.jpg" /></div>
+      <form id={`${id}-form`} className="form-grid ban-form" noValidate onSubmit={submit}>
+        <div className="full"><BannerPreview title={d.title} imageUrl={d.imageUrl} large /></div>
+
         <div className="field full">
-          <label htmlFor={`${id}-target`}>Enlace al pulsarlo *</label>
-          <input id={`${id}-target`} value={draft.targetUrl} onChange={e => update({ targetUrl: e.target.value })} className="input" placeholder="/promociones" />
-          <p className="field-hint">Una ruta del sitio (/promociones) o una dirección https://</p>
+          <label htmlFor={`${id}-title`}>Título</label>
+          <input id={`${id}-title`} value={d.title} onChange={e => update({ title: e.target.value })} className="input" maxLength={150} placeholder="Por ejemplo, 2×1 los martes" />
         </div>
-        <div className="field"><label htmlFor={`${id}-start`}>Desde *</label><input id={`${id}-start`} value={draft.startsOn} onChange={e => update({ startsOn: e.target.value })} className="input" type="date" /></div>
-        <div className="field"><label htmlFor={`${id}-end`}>Hasta</label><input id={`${id}-end`} value={draft.endsOn ?? ''} onChange={e => update({ endsOn: e.target.value })} className="input" type="date" min={draft.startsOn} /></div>
-        <label className="check full"><input checked={draft.active} onChange={e => update({ active: e.target.checked })} type="checkbox" /> Activo</label>
-        <label className="check full"><input checked={draft.appliesToAll} onChange={e => update({ appliesToAll: e.target.checked })} type="checkbox" /> Se muestra en toda la cadena</label>
-        {!draft.appliesToAll && <MultiSelect value={draft.complexIds} onChange={complexIds => update({ complexIds })} className="full" label="Complejos *" options={complexOptions} />}
-        {problem && dirty && <p className="field-error full">{problem}</p>}
+        <div className="field full">
+          <label htmlFor={`${id}-image`}>Imagen</label>
+          <input id={`${id}-image`} value={d.imageUrl} onChange={e => update({ imageUrl: e.target.value })} className="input" maxLength={500} placeholder="https://… o /banners/archivo.jpg" />
+          <p className="field-hint">Horizontal, de preferencia 1200 × 500 px.</p>
+        </div>
+
+        <fieldset className="full ban-fieldset">
+          <legend>Al pulsarlo lleva a</legend>
+          <div className="ban-segments" role="group" aria-label="Enlaces rápidos">
+            {LINKS.map(link => (
+              <button key={link.url} type="button" className="ban-segment" aria-pressed={d.targetUrl === link.url} onClick={() => update({ targetUrl: link.url })}>
+                {d.targetUrl === link.url && <Check size={14} aria-hidden="true" />}{link.label}
+              </button>
+            ))}
+          </div>
+          <input aria-label="Enlace" value={d.targetUrl} onChange={e => update({ targetUrl: e.target.value })} className="input" maxLength={500} placeholder="/peliculas/ciudad-de-sombras o https://…" />
+        </fieldset>
+
+        <fieldset className="full ban-fieldset">
+          <legend>Vigencia</legend>
+          <div className="ban-dates">
+            <div className="field">
+              <label htmlFor={`${id}-from`}>Desde</label>
+              <input id={`${id}-from`} value={d.startsOn} className="input" type="date"
+                onChange={e => update({ startsOn: e.target.value, endsOn: activeDuration && activeDuration.days !== null ? addDays(e.target.value, activeDuration.days) : d.endsOn })} />
+            </div>
+            <div className="field">
+              <label htmlFor={`${id}-to`}>Hasta</label>
+              <input id={`${id}-to`} value={d.endsOn ?? ''} onChange={e => update({ endsOn: e.target.value || null })} className="input" type="date" min={d.startsOn} />
+            </div>
+            <div className="ban-segments ban-segments-small" role="group" aria-label="Duración rápida">
+              {DURATIONS.map(x => (
+                <button key={x.label} type="button" aria-pressed={activeDuration === x} className="ban-segment"
+                  onClick={() => update({ endsOn: x.days === null ? null : addDays(d.startsOn, x.days) })}>{activeDuration === x && <Check size={13} aria-hidden="true" />}{x.label}</button>
+              ))}
+            </div>
+          </div>
+        </fieldset>
+
+        <fieldset className="full ban-fieldset">
+          <legend>Estado y dónde se ve</legend>
+          <div className="ban-dates">
+            <div className="ban-segments" role="radiogroup" aria-label="Estado">
+              <button type="button" role="radio" aria-checked={d.active} className="ban-segment" onClick={() => update({ active: true })}>{d.active && <Check size={14} aria-hidden="true" />}Publicado</button>
+              <button type="button" role="radio" aria-checked={!d.active} className="ban-segment" onClick={() => update({ active: false })}>{!d.active && <Check size={14} aria-hidden="true" />}En pausa</button>
+            </div>
+            <div className="ban-segments" role="radiogroup" aria-label="Dónde">
+              <button type="button" role="radio" aria-checked={d.appliesToAll} className="ban-segment" onClick={() => update({ appliesToAll: true })}>{d.appliesToAll && <Check size={14} aria-hidden="true" />}Toda la cadena</button>
+              <button type="button" role="radio" aria-checked={!d.appliesToAll} className="ban-segment" onClick={() => update({ appliesToAll: false })}>{!d.appliesToAll && <Check size={14} aria-hidden="true" />}Algunos complejos</button>
+            </div>
+          </div>
+          {!d.appliesToAll && <MultiSelect value={d.complexIds} onChange={complexIds => update({ complexIds })} label="Complejos" options={complexOptions} placeholder="Elige los complejos" />}
+        </fieldset>
+
+        {touched && problem && <p className="notice danger full" role="alert">{problem}</p>}
       </form>
     </BaseDialog>
   )

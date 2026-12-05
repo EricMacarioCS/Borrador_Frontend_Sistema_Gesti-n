@@ -1,4 +1,5 @@
 /** Banners, empleados, roles y bitácora. */
+import { isSafeLink } from '@/domain/rules'
 import { addDays } from '@/shared/lib/datetime'
 import type { BannerRec, EmployeeRec } from '../store'
 import {
@@ -19,15 +20,18 @@ function readBanner(ctx: Context): Omit<BannerRec, 'id' | 'version'> {
   const appliesToAll = input.appliesToAll === true
   const complexIds = appliesToAll ? [] : strings(input, 'complexIds')
   if (!appliesToAll && !complexIds.length) invalid('Elige los complejos o márcalo para toda la cadena.', 'complexIds')
-  const targetUrl = text(input, 'targetUrl', 'el enlace', { max: 300 })
-  if (!targetUrl.startsWith('/') && !/^https:\/\//.test(targetUrl)) invalid('El enlace debe empezar con / o https://', 'targetUrl')
+  const targetUrl = text(input, 'targetUrl', 'el enlace', { max: 500 })
+  if (!isSafeLink(targetUrl)) invalid('El enlace debe empezar con / o https:// y no llevar espacios.', 'targetUrl')
+  const imageUrl = text(input, 'imageUrl', 'la imagen', { max: 500 })
+  if (!isSafeLink(imageUrl)) invalid('La imagen debe empezar con / o https:// y no llevar espacios.', 'imageUrl')
   return {
-    title: text(input, 'title', 'el título', { max: 120 }), imageUrl: text(input, 'imageUrl', 'la imagen', { max: 300 }), targetUrl,
+    title: text(input, 'title', 'el título', { max: 150 }), imageUrl, targetUrl,
     startsOn, endsOn, active: input.active !== false, appliesToAll, complexIds
   }
 }
 
 route('POST', '/banners', 'content.manage', ctx => {
+  requireChain(ctx, 'los banners')
   const banner: BannerRec = { id: nextId(ctx.state, 'ban'), version: 1, ...readBanner(ctx) }
   ctx.state.banners.unshift(banner)
   logActivity(ctx, 'Contenido', `Creó el banner ${banner.title}.`)
@@ -35,6 +39,7 @@ route('POST', '/banners', 'content.manage', ctx => {
 })
 
 route('PUT', '/banners/:id', 'content.manage', ctx => {
+  requireChain(ctx, 'los banners')
   const banner = ctx.state.banners.find(b => b.id === ctx.params[0]) ?? fail(404, 'NOT_FOUND')
   checkVersion(banner, body(ctx).version)
   Object.assign(banner, readBanner(ctx), { version: banner.version + 1 })
@@ -43,6 +48,7 @@ route('PUT', '/banners/:id', 'content.manage', ctx => {
 })
 
 route('DELETE', '/banners/:id', 'content.manage', ctx => {
+  requireChain(ctx, 'los banners')
   const banner = ctx.state.banners.find(b => b.id === ctx.params[0]) ?? fail(404, 'NOT_FOUND')
   checkVersion(banner, Number(ctx.request.query.get('version')))
   ctx.state.banners = ctx.state.banners.filter(b => b !== banner)

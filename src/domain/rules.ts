@@ -43,3 +43,18 @@ export function pesosToCents(value: string | number): number | null {
 export function centsToPesos(cents: number): string {
   return cents % 100 === 0 ? String(cents / 100) : (cents / 100).toFixed(2)
 }
+
+/**
+ * Enlaces e imágenes de los banners: una ruta del sitio (`/promociones`) o una dirección `https://` completa,
+ * sin espacios. Se rechaza `//otro-sitio` (lleva a otro dominio) y `http://` o `javascript:`. El backend aplica la misma regla.
+ */
+export function isSafeLink(value: string): boolean {
+  if (!value || /\s/.test(value)) return false
+  if (value.startsWith('/')) return !value.startsWith('//')
+  if (!value.startsWith('https://')) return false
+  try {
+    return new URL(value).host.length > 0
+  } catch {
+    return false
+  }
+}
