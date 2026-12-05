@@ -16,10 +16,10 @@ import './DashboardView.css'
 const count = (n: number) => n.toLocaleString('es-MX')
 
 /**
- * Secciones ocultas por ahora (no se borran): películas con funciones, estrenos y preventas,
- * requiere atención y actividad reciente. Se vuelven a mostrar poniendo esto en true.
+ * Secciones extra del panel: películas con funciones, estrenos y preventas, requiere atención
+ * y actividad reciente. Se ocultan poniendo esto en false.
  */
-const SHOW_EXTRAS = false
+const SHOW_EXTRAS = true
 
 /**
  * Panel operativo: lo que pasa hoy y lo que requiere atención. No muestra ventas ni ingresos;
