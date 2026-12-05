@@ -65,9 +65,9 @@ export function createHttpAdapters(options: HttpAdapterOptions): Omit<Services, 
       async getSession(signal) {
         return keepSession(M.parse(S.SessionDto, await raw.get('/session', { signal }), 'session'))
       },
-      async signIn(email, password) {
+      async signIn(login, password) {
         // Inicia sin token: el servidor emite uno nuevo con la sesión.
-        return keepSession(M.parse(S.SessionDto, await raw.post('/session', { body: { email, password } }), 'session'))
+        return keepSession(M.parse(S.SessionDto, await raw.post('/session', { body: { login, password } }), 'session'))
       },
       async signOut() {
         return keepSession(M.parse(S.SessionDto, await raw.delete('/session'), 'session'))
@@ -107,11 +107,26 @@ export function createHttpAdapters(options: HttpAdapterOptions): Omit<Services, 
         const body = await http.post('/screening-batches', { body: { ...request, excludedKeys }, idempotencyKey })
         return M.parse(S.ListOf(S.ScreeningDto), body, 'screening-batch').items.map(M.toScreening)
       },
+      async previewList(items, signal) {
+        return M.toSchedulePlan(M.parse(S.SchedulePlanDto, await http.post('/screening-lists/preview', { body: { items }, signal }), 'schedule-plan'))
+      },
+      async createList(items, idempotencyKey) {
+        const body = await http.post('/screening-lists', { body: { items }, idempotencyKey })
+        return M.parse(S.ListOf(S.ScreeningDto), body, 'screening-list').items.map(M.toScreening)
+      },
       async update(id, input) {
         return M.toScreening(M.parse(S.ScreeningDto, await http.put(path('/screenings/{id}', id), { body: input }), 'screening'))
       },
       async remove(ids) {
         await http.post('/screenings/removals', { body: { ids } })
+      },
+      async previewCancellation(ids, signal) {
+        const body = await http.post('/screenings/cancellations/preview', { body: { ids }, signal })
+        return M.toCancellationSummary(M.parse(S.CancellationSummaryDto, body, 'cancellation'))
+      },
+      async cancel(ids, reason, idempotencyKey) {
+        const body = await http.post('/screenings/cancellations', { body: { ids, reason }, idempotencyKey })
+        return M.toCancellationSummary(M.parse(S.CancellationSummaryDto, body, 'cancellation'))
       }
     },
 

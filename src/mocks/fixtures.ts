@@ -18,23 +18,37 @@ export const today = () => dateInZone(new Date(), TIME_ZONE)
 
 /* Usuarios de demostración. Solo existen en el simulador; el backend real usa su propio almacén de identidades. */
 
-const ALL: Permission[] = [
+/** El administrador (cuenta sin complejo asignado) tiene todos los permisos sobre toda la cadena. */
+export const ADMIN_PERMISSIONS: Permission[] = [
   'dashboard.view', 'movies.manage', 'screenings.manage', 'products.manage', 'content.manage', 'prices.manage',
   'promotions.manage', 'complexes.manage', 'employees.manage', 'settings.view'
 ]
 
-export const USERS = [
-  {
-    id: 'u-1', name: 'Ana Torres', email: 'admin@cinepolis.test', password: 'Demo-2026',
-    roleName: 'Administrador general', permissions: ALL, complexIds: null as string[] | null
-  },
-  {
-    id: 'u-2', name: 'Luis Ramírez', email: 'gerente.xalapa@cinepolis.test', password: 'Demo-2026',
-    roleName: 'Gerente de complejo',
-    permissions: ['dashboard.view', 'screenings.manage', 'products.manage', 'settings.view'] as Permission[],
-    complexIds: ['xal-centro', 'xal-centro-vip'] as string[] | null
-  }
+/**
+ * Una cuenta con complejo asignado solo modifica lo de ese complejo: funciones, catálogo de dulcería,
+ * tarifas, salas y personal. Lo que es de toda la cadena (películas, contenido, promociones, productos,
+ * tipos de boleto y puestos) queda para el administrador.
+ */
+export const COMPLEX_PERMISSIONS: Permission[] = [
+  'dashboard.view', 'screenings.manage', 'products.manage', 'prices.manage', 'complexes.manage', 'employees.manage', 'settings.view'
 ]
+
+/**
+ * Cuentas de acceso (`usuario_admin`). `complexId` nulo: administrador.
+ * La contraseña en claro solo existe en el simulador; la base de datos guarda `password_hash` (Argon2id o bcrypt).
+ */
+export const USER_SEEDS = [
+  { id: 'u-1', employeeId: 'emp-admin', username: 'admin', email: 'admin@cinepolis.test', password: 'Demo-2026', roleId: 'rol-admin', complexId: null as string | null, active: true },
+  { id: 'u-2', employeeId: 'emp-1', username: 'gerente.xalapa', email: 'gerente.xalapa@cinepolis.test', password: 'Demo-2026', roleId: 'rol-gerente', complexId: 'xal-centro' as string | null, active: true },
+  // Cuenta desactivada: no puede entrar aunque la contraseña sea correcta.
+  { id: 'u-3', employeeId: 'emp-14', username: 'supervisor.boulevard', email: 'supervisor.boulevard@cinepolis.test', password: 'Demo-2026', roleId: 'rol-supervisor', complexId: 'ver-boulevard' as string | null, active: false }
+]
+
+/** Empleada del corporativo ligada a la cuenta del administrador. */
+export const ADMIN_EMPLOYEE = {
+  id: 'emp-admin', firstName: 'Ana', lastName: 'Torres', secondLastName: 'Medina', email: 'ana.torres@cinepolis.test', phone: '2281000001',
+  birthDate: '1984-03-12', hiredOn: '2015-01-05', salaryCents: 5_500_000, status: 'active', complexId: 'xal-centro', roleId: 'rol-admin'
+}
 
 /* Catálogos */
 
@@ -61,6 +75,17 @@ export const PROJECTIONS = [
 export const LANGUAGES = [
   { code: 'es', name: 'Español' },
   { code: 'sub', name: 'Subtitulada' }
+]
+/** Los mismos valores que `pelicula_categoria_check`. */
+export const MOVIE_CATEGORIES = [
+  { code: 'cartelera', name: 'Cartelera' },
+  { code: 'en-cartelera', name: 'En cartelera' },
+  { code: 'estreno', name: 'Estreno' },
+  { code: 'preventa', name: 'Preventa' },
+  { code: 'garantia-cinepolis', name: 'Garantía Cinépolis' },
+  { code: 'evento', name: 'Evento' },
+  { code: 'contenido-alternativo', name: 'Contenido alternativo' },
+  { code: 'festival', name: 'Festival' }
 ]
 export const RATINGS = [
   { code: 'AA', description: 'Para todo público, comprensible para menores de 7 años' },
@@ -118,28 +143,28 @@ export interface MovieSeed {
 }
 
 export const MOVIE_SEEDS: MovieSeed[] = [
-  { id: 'm-101', title: 'Horizonte infinito', slug: 'horizonte-infinito', rating: 'B', genres: ['Ciencia ficción', 'Aventura'], durationMinutes: 138, category: 'Garantía Cinépolis', isSpecialEvent: false, releaseOffset: -3, presaleOffset: null, lastDayOffset: null,
+  { id: 'm-101', title: 'Horizonte infinito', slug: 'horizonte-infinito', rating: 'B', genres: ['Ciencia ficción', 'Aventura'], durationMinutes: 138, category: 'garantia-cinepolis', isSpecialEvent: false, releaseOffset: -3, presaleOffset: null, lastDayOffset: null,
     synopsis: 'Una tripulación cruza los límites del sistema solar para encontrar un nuevo hogar para la humanidad.',
     cast: [{ name: 'Lucía Arreola', role: 'director' }, { name: 'Tomás Rivera', role: 'actor' }, { name: 'Ana Belmonte', role: 'actor' }] },
-  { id: 'm-102', title: 'Ciudad de sombras', slug: 'ciudad-de-sombras', rating: 'B15', genres: ['Suspenso'], durationMinutes: 114, category: 'Normal', isSpecialEvent: false, releaseOffset: 9, presaleOffset: -2, lastDayOffset: null,
+  { id: 'm-102', title: 'Ciudad de sombras', slug: 'ciudad-de-sombras', rating: 'B15', genres: ['Suspenso'], durationMinutes: 114, category: 'preventa', isSpecialEvent: false, releaseOffset: 9, presaleOffset: -2, lastDayOffset: null,
     synopsis: 'Una detective sigue una pista imposible a través de una ciudad que nunca duerme.',
     cast: [{ name: 'Mateo Llorente', role: 'director' }, { name: 'Sofía Durán', role: 'actor' }] },
-  { id: 'm-103', title: 'El último verano', slug: 'el-ultimo-verano', rating: 'A', genres: ['Drama'], durationMinutes: 107, category: 'Normal', isSpecialEvent: false, releaseOffset: -25, presaleOffset: null, lastDayOffset: 10,
+  { id: 'm-103', title: 'El último verano', slug: 'el-ultimo-verano', rating: 'A', genres: ['Drama'], durationMinutes: 107, category: 'cartelera', isSpecialEvent: false, releaseOffset: -25, presaleOffset: null, lastDayOffset: 10,
     synopsis: 'Cuatro amigos vuelven al lugar donde crecieron para cumplir una promesa pendiente.', cast: [] },
-  { id: 'm-104', title: 'Fuego del norte', slug: 'fuego-del-norte', rating: 'B', genres: ['Aventura', 'Acción'], durationMinutes: 126, category: 'Normal', isSpecialEvent: false, releaseOffset: -6, presaleOffset: null, lastDayOffset: null,
+  { id: 'm-104', title: 'Fuego del norte', slug: 'fuego-del-norte', rating: 'B', genres: ['Aventura', 'Acción'], durationMinutes: 126, category: 'cartelera', isSpecialEvent: false, releaseOffset: -6, presaleOffset: null, lastDayOffset: null,
     synopsis: 'Una exploradora debe atravesar territorio desconocido para recuperar un antiguo mapa.',
     cast: [{ name: 'Iván Castañeda', role: 'director' }, { name: 'Regina Paz', role: 'actor' }] },
-  { id: 'm-105', title: 'La gran travesía', slug: 'la-gran-travesia', rating: 'AA', genres: ['Animación', 'Comedia'], durationMinutes: 98, category: 'Garantía Cinépolis', isSpecialEvent: false, releaseOffset: -12, presaleOffset: null, lastDayOffset: null,
+  { id: 'm-105', title: 'La gran travesía', slug: 'la-gran-travesia', rating: 'AA', genres: ['Animación', 'Comedia'], durationMinutes: 98, category: 'garantia-cinepolis', isSpecialEvent: false, releaseOffset: -12, presaleOffset: null, lastDayOffset: null,
     synopsis: 'Un grupo de animales del bosque emprende un viaje para salvar el río que les da hogar.', cast: [] },
-  { id: 'm-106', title: 'Ecos del abismo', slug: 'ecos-del-abismo', rating: 'C', genres: ['Terror'], durationMinutes: 101, category: 'Normal', isSpecialEvent: false, releaseOffset: -2, presaleOffset: null, lastDayOffset: null,
+  { id: 'm-106', title: 'Ecos del abismo', slug: 'ecos-del-abismo', rating: 'C', genres: ['Terror'], durationMinutes: 101, category: 'cartelera', isSpecialEvent: false, releaseOffset: -2, presaleOffset: null, lastDayOffset: null,
     synopsis: 'Una expedición submarina descubre que algo responde a sus señales desde el fondo del océano.', cast: [] },
-  { id: 'm-107', title: 'Risas en la carretera', slug: 'risas-en-la-carretera', rating: 'B', genres: ['Comedia'], durationMinutes: 112, category: 'Normal', isSpecialEvent: false, releaseOffset: 16, presaleOffset: null, lastDayOffset: null,
+  { id: 'm-107', title: 'Risas en la carretera', slug: 'risas-en-la-carretera', rating: 'B', genres: ['Comedia'], durationMinutes: 112, category: 'estreno', isSpecialEvent: false, releaseOffset: 16, presaleOffset: null, lastDayOffset: null,
     synopsis: 'Dos hermanos que no se hablan desde hace años comparten un viaje de tres días hacia la boda de su madre.', cast: [] },
-  { id: 'm-108', title: 'Guardianes del arrecife', slug: 'guardianes-del-arrecife', rating: 'AA', genres: ['Animación', 'Aventura'], durationMinutes: 92, category: 'Normal', isSpecialEvent: false, releaseOffset: -4, presaleOffset: null, lastDayOffset: null,
+  { id: 'm-108', title: 'Guardianes del arrecife', slug: 'guardianes-del-arrecife', rating: 'AA', genres: ['Animación', 'Aventura'], durationMinutes: 92, category: 'cartelera', isSpecialEvent: false, releaseOffset: -4, presaleOffset: null, lastDayOffset: null,
     synopsis: 'Una tortuga marina y un pez payaso unen fuerzas para proteger su arrecife de una tormenta.', cast: [] },
-  { id: 'm-109', title: 'La Traviata en vivo', slug: 'la-traviata-en-vivo', rating: 'A', genres: ['Música', 'Ópera'], durationMinutes: 160, category: 'Normal', isSpecialEvent: true, releaseOffset: 5, presaleOffset: -7, lastDayOffset: 5,
+  { id: 'm-109', title: 'La Traviata en vivo', slug: 'la-traviata-en-vivo', rating: 'A', genres: ['Música', 'Ópera'], durationMinutes: 160, category: 'evento', isSpecialEvent: true, releaseOffset: 5, presaleOffset: -7, lastDayOffset: 5,
     synopsis: 'Transmisión de ópera desde un teatro europeo. Programación de demostración.', cast: [] },
-  { id: 'm-110', title: 'Sinfonía bajo las estrellas', slug: 'sinfonia-bajo-las-estrellas', rating: 'AA', genres: ['Música'], durationMinutes: 110, category: 'Normal', isSpecialEvent: true, releaseOffset: 2, presaleOffset: -7, lastDayOffset: 2,
+  { id: 'm-110', title: 'Sinfonía bajo las estrellas', slug: 'sinfonia-bajo-las-estrellas', rating: 'AA', genres: ['Música'], durationMinutes: 110, category: 'evento', isSpecialEvent: true, releaseOffset: 2, presaleOffset: -7, lastDayOffset: 2,
     synopsis: 'Una experiencia audiovisual con orquesta en vivo, por una sola noche.', cast: [] }
 ]
 
@@ -256,6 +281,7 @@ export const PAGE_SEEDS = [
 /* Empleados */
 
 export const ROLE_SEEDS = [
+  { id: 'rol-admin', name: 'Administrador del sistema', isManager: true, responsibilities: 'Administra la cartelera, los precios y el personal de toda la cadena.', area: 'Corporativo' },
   { id: 'rol-gerente', name: 'Gerente', isManager: true, responsibilities: 'Responsable de la operación y resultados del complejo.', area: 'Dirección' },
   { id: 'rol-sub-admin', name: 'Subgerente administrativo', isManager: true, responsibilities: 'Caja, cortes, inventario y personal.', area: 'Administración' },
   { id: 'rol-supervisor', name: 'Supervisor', isManager: true, responsibilities: 'Coordina turnos de taquilla y dulcería.', area: 'Operación' },

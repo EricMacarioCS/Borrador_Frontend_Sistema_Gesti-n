@@ -1,0 +1,166 @@
+using Cinepolis.Gestion.Application.Abstractions;
+using Cinepolis.Gestion.Application.Common;
+using Cinepolis.Gestion.Domain.Catalogs;
+using Cinepolis.Gestion.Domain.Common;
+using Cinepolis.Gestion.Domain.Errors;
+
+namespace Cinepolis.Gestion.Application.Products;
+
+/// <summary>Conversión de productos al contrato, compartida por productos y catálogos.</summary>
+public static class ProductMapper
+{
+    public static ProductDto ToDto(ProductRecord p, ProductFlagsStore.Flags flags) => new(
+        p.Id.ToString(), p.Version, p.ApiId, p.Name, p.Description ?? "", p.ImageUrl,
+        new CategoryDto(p.CategoryId.ToString(), p.CategoryName), Codes.ProductStructures.ToCode(p.Structure, "simple"),
+        flags.RequiresTicketCode,
+        p.Rules.Select(r => new RuleDto(
+            r.Id.ToString(), r.Title, Codes.ModifierKinds.ToCode(r.Kind, "choice"), r.Min, Math.Max(r.Max, 1),
+            flags.SplitRuleIds.Contains(r.Id),
+            r.Options.Select(o => new OptionDto(o.Id.ToString(), o.ApiId, o.Name, MoneyDto.FromPesos(o.Extra), o.IsDefault)).ToList())).ToList(),
+        p.ComplexCount);
+}
+
+/// <summary>Productos de dulcería de toda la cadena, con sus reglas de personalización.</summary>
+public sealed class ProductsService(
+    IProductRepository products, ProductFlagsStore flags, ICurrentUser user, IAuditLog audit, IUnitOfWork unitOfWork)
+{
+    private const string ChainOnly = "Solo el administrador define los productos y sus categorías.";
+
+    public async Task<ListDto<CategoryDto>> ListCategoriesAsync(CancellationToken ct) => ListDto.Of(await products.CategoriesAsync(ct));
+
+    public async Task<CategoryDto> CreateCategoryAsync(CategoryInput input, CancellationToken ct)
+    {
+        user.RequireChain(ChainOnly);
+        var name = Input.Text(input.Name, "el nombre", "name", 100);
+        var id = await unitOfWork.InTransactionAsync(async token =>
+        {
+            if (await products.CategoryNameTakenAsync(name, token)) throw Fail.Duplicate("Esa categoría ya existe.");
+            var id = await products.InsertCategoryAsync(name, token);
+            await audit.RecordAsync("Dulcería", $"Creó la categoría {name}.", "categoria_dulceria", id.ToString(), AuditAction.Insert, token);
+            return id;
+        }, ct);
+        return new CategoryDto(id.ToString(), name);
+    }
+
+    public async Task<ListDto<ProductDto>> ListAsync(CancellationToken ct)
+    {
+        var allFlags = await flags.AllAsync(ct);
+        return ListDto.Of((await products.ProductsAsync(null, ct))
+            .Select(p => ProductMapper.ToDto(p, allFlags.GetValueOrDefault(p.Id, ProductFlagsStore.Flags.Default))));
+    }
+
+    public async Task<ProductDto> SaveAsync(string? routeId, ProductInput input, CancellationToken ct)
+    {
+        user.RequireChain(ChainOnly);
+        int? id = routeId is null ? null : Input.RouteId(routeId);
+        var name = Input.Text(input.Name, "el nombre", "name", 150);
+        var categoryId = Input.BodyId(input.CategoryId, "La categoría", "categoryId");
+        if (!Codes.ProductStructures.IsKnownCode(input.Structure)) throw Fail.Validation("Estructura desconocida.", "structure");
+        var rules = ReadRules(Input.List(input.Rules, "rules"));
+        if (input.Structure == "simple" && rules.Count > 0)
+            throw Fail.Validation("Un producto simple no tiene opciones. Cámbialo a configurable o combo.", "structure");
+        if (input.Structure != "simple" && rules.Count == 0) throw Fail.Validation("Agrega al menos una regla de personalización.", "rules");
+
+        var savedId = await unitOfWork.InTransactionAsync(async token =>
+        {
+            ProductRecord? existing = null;
+            if (id is { } existingId)
+            {
+                var version = Input.Version(input.Version);
+                var current = await products.LockProductAsync(existingId, token) ?? throw Fail.NotFound();
+                if (current != version) throw Fail.VersionConflict(current);
+                existing = (await products.ProductsAsync(existingId, token)).Single();
+            }
+            // Hay nombres repetidos en los datos actuales: solo se revisa al crear o al cambiar el nombre.
+            if ((existing is null || !string.Equals(existing.Name, name, StringComparison.OrdinalIgnoreCase)) &&
+                await products.ProductNameTakenAsync(name, id, token))
+                throw Fail.Duplicate("Ya existe un producto con ese nombre.");
+            if (!await products.CategoryExistsAsync(categoryId, token)) throw Fail.Validation("La categoría no existe.", "categoryId");
+
+            var apiId = await ApiIdAsync(input.ApiId, name, existing, token);
+            var write = new ProductWrite(apiId, name, Input.NullableText(input.Description, "la descripción", "description", 2000),
+                Input.NullableText(input.ImageUrl, "la imagen", "imageUrl", 500), categoryId,
+                Codes.ProductStructures.ToDb(input.Structure, "structure", existing?.Structure));
+
+            var productId = existing?.Id ?? await products.InsertProductAsync(write, token);
+            if (existing is not null) await products.UpdateProductAsync(productId, write, token);
+            var splitRuleIds = await SaveRulesAsync(productId, rules, existing, token);
+            await flags.SetAsync(productId, new ProductFlagsStore.Flags(input.RequiresTicketCode == true, splitRuleIds), token);
+            await audit.RecordAsync("Dulcería", $"{(existing is null ? "Creó" : "Actualizó")} el producto {name}.", "producto_dulceria",
+                productId.ToString(), existing is null ? AuditAction.Insert : AuditAction.Update, token);
+            return productId;
+        }, ct);
+
+        var saved = (await products.ProductsAsync(savedId, ct)).Single();
+        return ProductMapper.ToDto(saved, (await flags.AllAsync(ct)).GetValueOrDefault(savedId, ProductFlagsStore.Flags.Default));
+    }
+
+    private sealed record ParsedRule(int? Id, string Title, string Kind, int Min, int Max, bool AllowSplit, IReadOnlyList<ParsedOption> Options);
+    private sealed record ParsedOption(int? Id, string? ApiId, string Name, long ExtraCents, bool IsDefault);
+
+    private static List<ParsedRule> ReadRules(IReadOnlyList<RuleInput> input) => input.Select(r =>
+    {
+        var title = Input.Text(r.Title, "el título de cada regla", "rules", 150);
+        var min = Input.Integer(r.Min, $"{title}: mínimo", "rules", 0, 20);
+        var max = Input.Integer(r.Max, $"{title}: máximo", "rules", 1, 20);
+        if (min > max) throw Fail.Validation($"{title}: el mínimo no puede ser mayor que el máximo.", "rules");
+        var options = Input.List(r.Options, "rules").Select(o => new ParsedOption(
+            ExistingId(o.Id),
+            Input.NullableText(o.ApiId, "el ID de Vista", "rules", 50),
+            Input.Text(o.Name, "el nombre de cada opción", "rules", 100),
+            MoneyInput.Read(o.Extra, $"{title}: precio adicional", "rules"),
+            o.IsDefault == true)).ToList();
+        if (options.Count == 0) throw Fail.Validation($"{title}: agrega al menos una opción.", "rules");
+        if (min > options.Count) throw Fail.Validation($"{title}: pide más opciones de las que existen.", "rules");
+        var kind = Codes.ModifierKinds.IsKnownCode(r.Kind) ? r.Kind! : "choice";
+        return new ParsedRule(ExistingId(r.Id), title, kind, min, Math.Min(max, options.Count), r.AllowSplit == true && max > 1, options);
+    }).ToList();
+
+    /// <summary>Los IDs que empiezan con <c>tmp-</c> son registros nuevos.</summary>
+    private static int? ExistingId(string? id) => id is null || id.StartsWith("tmp-", StringComparison.Ordinal) ? null : Input.BodyId(id, "La regla u opción", "rules");
+
+    private async Task<IReadOnlyList<int>> SaveRulesAsync(int productId, List<ParsedRule> rules, ProductRecord? existing, CancellationToken ct)
+    {
+        var known = existing?.Rules.ToDictionary(r => r.Id) ?? [];
+        var knownOptions = existing?.Rules.SelectMany(r => r.Options).Select(o => o.Id).ToHashSet() ?? [];
+        if (rules.Any(r => r.Id is { } ruleId && !known.ContainsKey(ruleId)) ||
+            rules.SelectMany(r => r.Options).Any(o => o.Id is { } optionId && !knownOptions.Contains(optionId)))
+            throw Fail.Validation("Una regla u opción no pertenece a este producto.", "rules");
+
+        await products.DeleteRulesExceptAsync(productId, rules.Where(r => r.Id is not null).Select(r => r.Id!.Value).ToList(), ct);
+        var splitRuleIds = new List<int>();
+        foreach (var rule in rules)
+        {
+            var currentKind = rule.Id is { } existingId ? known[existingId].Kind : null;
+            var ruleId = await products.UpsertRuleAsync(productId,
+                new RuleWrite(rule.Id, rule.Title, Codes.ModifierKinds.ToDb(rule.Kind, "rules", currentKind), rule.Min, rule.Max), ct);
+            if (rule.AllowSplit) splitRuleIds.Add(ruleId);
+
+            await products.DeleteOptionsExceptAsync(ruleId, rule.Options.Where(o => o.Id is not null).Select(o => o.Id!.Value).ToList(), ct);
+            var currentOptions = rule.Id is { } id ? known[id].Options.ToDictionary(o => o.Id) : [];
+            var usedApiIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var option in rule.Options)
+            {
+                // api_id_opcion es obligatorio y único por regla: si no viene, se conserva el actual o se genera uno.
+                var apiId = option.ApiId
+                    ?? (option.Id is { } optionId && currentOptions.TryGetValue(optionId, out var old) ? old.ApiId : null)
+                    ?? Slug.From(option.Name, 40);
+                var unique = apiId;
+                for (var n = 2; !usedApiIds.Add(unique); n++) unique = $"{apiId}-{n}";
+                await products.UpsertOptionAsync(ruleId, new OptionWrite(option.Id, unique, option.Name, Money.ToPesos(option.ExtraCents), option.IsDefault), ct);
+            }
+        }
+        return splitRuleIds;
+    }
+
+    private async Task<string> ApiIdAsync(string? requested, string name, ProductRecord? existing, CancellationToken ct)
+    {
+        var apiId = Input.NullableText(requested, "el ID de Vista", "apiId", 50) ?? existing?.ApiId ?? Slug.From(name, 40);
+        if (apiId == existing?.ApiId) return apiId;
+        if (requested is not null && await products.ApiIdTakenAsync(apiId, existing?.Id, ct))
+            throw Fail.Duplicate("Otro producto ya usa ese ID de Vista.");
+        var unique = apiId;
+        for (var n = 2; await products.ApiIdTakenAsync(unique, existing?.Id, ct); n++) unique = $"{apiId}-{n}";
+        return unique;
+    }
+}

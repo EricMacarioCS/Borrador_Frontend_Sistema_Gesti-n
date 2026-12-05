@@ -5,13 +5,14 @@
 import type {
   Activity, Banner, BannerInput, CatalogEntry, CatalogEntryInput, ClubLevel, Employee, EmployeeInput, FaqContent,
   HomeContent, Id, InfoPage, Movie, MovieInput, PriceChange, PriceSheet, Product, ProductCategory, ProductInput,
-  Promotion, PromotionInput, PurchaseRules, ReferenceData, Role, Room, Complex, Screening, ScreeningUpdate,
+  Promotion, PromotionInput, PurchaseRules, ReferenceData, Role, Room, Complex, Screening, ScreeningItem, ScreeningUpdate, CancellationSummary,
   ScheduleRequest, SchedulePlan, SeatTemplate, Session, TicketPrice, TicketType
 } from './models'
 
 export interface AuthPort {
   getSession(signal?: AbortSignal): Promise<Session>
-  signIn(email: string, password: string): Promise<Session>
+  /** `login`: correo o nombre de usuario. */
+  signIn(login: string, password: string): Promise<Session>
   signOut(): Promise<Session>
 }
 
@@ -38,8 +39,16 @@ export interface ScreeningsPort {
   preview(request: ScheduleRequest, signal?: AbortSignal): Promise<SchedulePlan>
   /** Crea las funciones del plan, salvo las desmarcadas. El servidor vuelve a validar todo. */
   createBatch(request: ScheduleRequest, excludedKeys: string[], idempotencyKey: string): Promise<Screening[]>
+  /** Revisa una lista exacta, en orden: cada función cuenta las anteriores como ocupadas. */
+  previewList(items: ScreeningItem[], signal?: AbortSignal): Promise<SchedulePlan>
+  /** Crea las funciones válidas de la lista. El servidor vuelve a revisar todo. */
+  createList(items: ScreeningItem[], idempotencyKey: string): Promise<Screening[]>
   update(id: Id, input: ScreeningUpdate): Promise<Screening>
   remove(ids: Id[]): Promise<void>
+  /** Cuántos boletos, ventas y cuánto reembolso implica cancelar estas funciones. */
+  previewCancellation(ids: Id[], signal?: AbortSignal): Promise<CancellationSummary>
+  /** Desactiva las funciones, cancela sus boletos y registra el reembolso. */
+  cancel(ids: Id[], reason: string, idempotencyKey: string): Promise<CancellationSummary>
 }
 
 export interface ComplexesPort {

@@ -25,18 +25,25 @@ export type Permission =
   | 'prices.manage' | 'promotions.manage'
   | 'complexes.manage' | 'employees.manage' | 'settings.view'
 
+/** Cuenta de acceso (`usuario_admin`), ligada a un empleado. */
 export interface AdminUser {
   id: Id
+  /** Nombre del empleado ligado. */
   name: string
+  username: string
   email: string
+  /** Puesto (`rol`) de la cuenta. */
   roleName: string
 }
 
 export interface Session {
   user: AdminUser | null
   permissions: Permission[]
-  /** Complejos que puede administrar. `null`: toda la cadena. */
-  complexIds: Id[] | null
+  /**
+   * Complejo asignado (`usuario_admin.complejo_id`): solo puede modificar lo de ese complejo.
+   * `null`: administrador, con todos los permisos sobre toda la cadena.
+   */
+  complexId: Id | null
   csrfToken: string | null
 }
 
@@ -87,6 +94,8 @@ export interface ReferenceData {
   projections: Labeled[]
   languages: Labeled[]
   ratings: Rating[]
+  /** Valores de `pelicula.categoria`. */
+  movieCategories: Labeled[]
   genres: string[]
   limits: Limits
 }
@@ -105,6 +114,8 @@ export interface Room extends Versioned {
   /** Proyecciones que admite (`sala_formato_sala`). */
   projections: Labeled[]
   capacity: number
+  /** Tiene plano en `asiento_plantilla`. Sin plano no se puede programar: las funciones quedarían sin asientos. */
+  hasSeatTemplate?: boolean
 }
 
 export interface SeatTemplateRow {
@@ -135,7 +146,7 @@ export interface Movie extends Versioned {
   genres: string[]
   durationMinutes: number
   synopsis: string
-  /** "Garantía Cinépolis" habilita la reclamación de satisfacción. */
+  /** Código de `pelicula.categoria` (ver `movieCategories` en los datos de referencia). */
   category: string
   isSpecialEvent: boolean
   posterUrl: string | null
@@ -175,6 +186,20 @@ export interface Screening extends Versioned {
   active: boolean
   /** Ya tiene boletos vendidos: no se mueve, no se desactiva y no se retira. */
   hasTicketsSold: boolean
+  /** Se canceló con boletos vendidos (corte de luz, falla…): sus boletos se cancelaron y se registró el reembolso. */
+  isCancelled?: boolean
+}
+
+/** Lo que afecta cancelar funciones. El reembolso es académico: solo se registra. */
+export interface CancellationSummary {
+  screenings: number
+  tickets: number
+  sales: number
+  /** Ventas que quedan sin boletos activos: se reembolsan completas. */
+  fullSales: number
+  /** Ventas con boletos de otras funciones: se reembolsa solo la parte cancelada. */
+  partialSales: number
+  refundCents: number
 }
 
 export interface ScreeningUpdate {
@@ -197,6 +222,19 @@ export interface ScheduleRequest {
   roomIds: Id[]
   dates: string[]
   times: string[]
+}
+
+/** Una función exacta para la programación por día. */
+export interface ScreeningItem {
+  movieId: Id
+  complexId: Id
+  roomId: Id
+  date: string
+  startTime: string
+  projection: string
+  language: string
+  /** `funcion.es_preventa`: se vende antes del estreno. */
+  isPresale?: boolean
 }
 
 export interface SchedulePlanRow {

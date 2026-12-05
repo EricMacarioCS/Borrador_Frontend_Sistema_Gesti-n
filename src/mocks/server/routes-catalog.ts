@@ -1,12 +1,12 @@
 /** Sesión, datos de referencia, complejos, salas, películas y funciones. */
 import type { ScheduleRequest } from '@/domain/models'
 import { movieDatesProblem, slugify } from '@/domain/rules'
-import { CITIES, CLEANING_MINUTES, GENRES, LANGUAGES, LOGIN_LOCK_ATTEMPTS, LOGIN_LOCK_MINUTES, MAX_BATCH, PROJECTIONS, RATINGS, ROOM_TYPES, USERS } from '../fixtures'
-import { planScreenings } from '../planner'
+import { CITIES, CLEANING_MINUTES, GENRES, LANGUAGES, LOGIN_LOCK_ATTEMPTS, LOGIN_LOCK_MINUTES, MAX_BATCH, MOVIE_CATEGORIES, PROJECTIONS, RATINGS, ROOM_TYPES } from '../fixtures'
+import { planScreenings, type PlanScreening } from '../planner'
 import type { MovieRec, ScreeningRec } from '../store'
 import {
   body, checkVersion, fail, idempotent, integer, invalid, isoDate, list, logActivity, nextId, noContent, nullableText, ok,
-  randomToken, requireScope, route, sessionOf, strings, text, userById, type Context
+  inScope, randomToken, requireScope, route, sessionOf, strings, text, userById, type Context
 } from './core'
 import {
   capacityOf, complexJson, movieJson, nowLocal, projectionLabel, roomJson, roomTypeLabel, screeningJson, templateJson, templateOf,
@@ -17,11 +17,11 @@ import {
 
 function sessionJson(ctx: Context) {
   const session = sessionOf(ctx.state, ctx.request.sid)
-  const user = userById(session.userId)
+  const user = userById(ctx.state, session.userId)
   return {
-    user: user ? { id: user.id, name: user.name, email: user.email, roleName: user.roleName } : null,
+    user: user ? { id: user.id, name: user.name, username: user.username, email: user.email, roleName: user.roleName } : null,
     permissions: user?.permissions ?? [],
-    complexIds: user?.complexIds ?? null,
+    complexId: user?.complexId ?? null,
     csrfToken: session.csrf
   }
 }
@@ -30,22 +30,25 @@ route('GET', '/session', null, ctx => ok(sessionJson(ctx)))
 
 route('POST', '/session', null, ctx => {
   const input = body(ctx)
-  const email = typeof input.email === 'string' ? input.email.trim().toLowerCase() : ''
+  // Se entra con el correo o con el nombre de usuario de `usuario_admin`.
+  const login = typeof input.login === 'string' ? input.login.trim().toLowerCase() : ''
   const password = typeof input.password === 'string' ? input.password : ''
-  const attempts = ctx.state.logins[email] ?? { failures: 0, lockedUntil: 0 }
+  const attempts = ctx.state.logins[login] ?? { failures: 0, lockedUntil: 0 }
   if (attempts.lockedUntil > ctx.now) fail(423, 'ACCOUNT_LOCKED', undefined, { retryAfter: Math.ceil((attempts.lockedUntil - ctx.now) / 1000) })
-  const user = USERS.find(item => item.email === email)
-  if (!user || user.password !== password) {
+  const user = ctx.state.users.find(item => item.email === login || item.username === login)
+  // Una cuenta desactivada responde igual que una contraseña incorrecta: no revela qué cuentas existen.
+  if (!user || !user.active || user.password !== password) {
     attempts.failures++
     if (attempts.failures >= LOGIN_LOCK_ATTEMPTS) {
       attempts.failures = 0
       attempts.lockedUntil = ctx.now + LOGIN_LOCK_MINUTES * 60_000
     }
-    ctx.state.logins[email] = attempts
+    ctx.state.logins[login] = attempts
     // El mismo mensaje para correo y contraseña: no revela qué cuentas existen.
     fail(401, 'INVALID_CREDENTIALS')
   }
-  delete ctx.state.logins[email]
+  delete ctx.state.logins[login]
+  user!.lastAccess = new Date(ctx.now).toISOString()
   // Sesión nueva al entrar: evita fijación de sesión.
   ctx.state.sessions[ctx.request.sid] = { csrf: randomToken(), userId: user!.id, startedAt: ctx.now }
   return ok(sessionJson(ctx))
@@ -66,6 +69,7 @@ route('GET', '/reference-data', 'any', ctx => ok({
   projections: PROJECTIONS.map(({ code, name }) => ({ code, name })),
   languages: LANGUAGES,
   ratings: RATINGS,
+  movieCategories: MOVIE_CATEGORIES,
   genres: GENRES,
   limits: { maxScreeningsPerBatch: MAX_BATCH, cleaningMinutes: CLEANING_MINUTES }
 }))
@@ -74,6 +78,7 @@ route('GET', '/reference-data', 'any', ctx => ok({
 
 route('PUT', '/complexes/:id', 'complexes.manage', ctx => {
   const complex = ctx.state.complexes.find(c => c.id === ctx.params[0]) ?? fail(404, 'NOT_FOUND')
+  requireScope(ctx, complex.id)
   const input = body(ctx)
   checkVersion(complex, input.version)
   const slug = slugify(text(input, 'slug', 'la URL amigable', { max: 80 }))
@@ -93,12 +98,14 @@ route('PUT', '/complexes/:id', 'complexes.manage', ctx => {
 })
 
 route('GET', '/complexes/:id/rooms', 'any', ctx => {
+  requireScope(ctx, ctx.params[0]!)
   const rooms = ctx.state.rooms.filter(room => room.complexId === ctx.params[0]).sort((a, b) => a.number - b.number)
   return ok({ items: rooms.map(room => roomJson(ctx.state, room)) })
 })
 
 route('PUT', '/rooms/:id', 'complexes.manage', ctx => {
   const room = ctx.state.rooms.find(r => r.id === ctx.params[0]) ?? fail(404, 'NOT_FOUND')
+  requireScope(ctx, room.complexId)
   const input = body(ctx)
   checkVersion(room, input.version)
   const type = text(input, 'type', 'el tipo de sala')
@@ -119,11 +126,13 @@ route('PUT', '/rooms/:id', 'complexes.manage', ctx => {
 
 route('GET', '/rooms/:id/seat-template', 'any', ctx => {
   const room = ctx.state.rooms.find(r => r.id === ctx.params[0]) ?? fail(404, 'NOT_FOUND')
+  requireScope(ctx, room.complexId)
   return ok(templateJson(ctx.state, room))
 })
 
 route('PUT', '/rooms/:id/seat-template', 'complexes.manage', ctx => {
   const room = ctx.state.rooms.find(r => r.id === ctx.params[0]) ?? fail(404, 'NOT_FOUND')
+  requireScope(ctx, room.complexId)
   const input = body(ctx)
   checkVersion(templateOf(ctx.state, room), input.version)
   const labels = new Set<string>()
@@ -171,6 +180,8 @@ function readMovie(ctx: Context, current: MovieRec | null): Omit<MovieRec, 'id' 
   }
   const problem = movieDatesProblem(dates)
   if (problem) invalid(problem, 'releaseDate')
+  const category = text(input, 'category', 'la categoría')
+  if (!MOVIE_CATEGORIES.some(c => c.code === category)) invalid('Categoría desconocida.', 'category')
   const cast = list(input, 'cast').map(raw => {
     const person = raw as { name?: unknown; role?: unknown }
     const name = typeof person.name === 'string' ? person.name.trim() : ''
@@ -179,7 +190,7 @@ function readMovie(ctx: Context, current: MovieRec | null): Omit<MovieRec, 'id' 
   })
   return {
     title, slug, rating, genres, durationMinutes: integer(input, 'durationMinutes', 'La duración', 1, 600),
-    synopsis: text(input, 'synopsis', 'la sinopsis', { max: 2000 }), category: text(input, 'category', 'la categoría', { max: 60 }),
+    synopsis: text(input, 'synopsis', 'la sinopsis', { max: 2000 }), category,
     isSpecialEvent: input.isSpecialEvent === true, posterUrl: nullableText(media, 'posterUrl', 'El póster'),
     bannerUrl: nullableText(media, 'bannerUrl', 'La imagen horizontal'), trailerUrl: nullableText(media, 'trailerUrl', 'El tráiler'),
     vistaId: nullableText(input, 'vistaId', 'El ID de Vista'), cast, ...dates
@@ -231,7 +242,7 @@ route('GET', '/screenings', 'any', ctx => {
   const complexId = ctx.request.query.get('complexId')
   const movieId = ctx.request.query.get('movieId')
   const roomIds = new Set(ctx.state.rooms.filter(room =>
-    (!complexId || room.complexId === complexId) && (ctx.user.complexIds === null || ctx.user.complexIds.includes(room.complexId))).map(room => room.id))
+    (!complexId || room.complexId === complexId) && inScope(ctx, room.complexId)).map(room => room.id))
   const items = ctx.state.screenings
     .filter(s => s.date >= from && s.date <= to && roomIds.has(s.roomId) && (!movieId || s.movieId === movieId))
     .sort((a, b) => `${a.date}${a.startTime}`.localeCompare(`${b.date}${b.startTime}`))
@@ -254,15 +265,15 @@ function readSchedule(ctx: Context): ScheduleRequest {
   return request
 }
 
-function plan(ctx: Context, request: ScheduleRequest, excluded?: Set<string>) {
+function plan(ctx: Context, request: ScheduleRequest, excluded?: Set<string>, alsoPlanned: PlanScreening[] = []) {
   const { state } = ctx
   return planScreenings({
     request, excluded, cleaningMinutes: CLEANING_MINUTES, maxBatch: MAX_BATCH, now: nowLocal(ctx.now),
     movies: state.movies, rooms: state.rooms,
-    existing: state.screenings.filter(s => s.active).map(s => {
+    existing: state.screenings.filter(s => s.active).map((s): PlanScreening => {
       const movie = state.movies.find(m => m.id === s.movieId)
       return { ...s, durationMinutes: movie?.durationMinutes ?? 120, title: movie?.title ?? 'otra función' }
-    }),
+    }).concat(alsoPlanned),
     names: { roomType: code => roomTypeLabel(code).name, projection: code => projectionLabel(code).name }
   })
 }
@@ -293,6 +304,66 @@ route('POST', '/screening-batches', 'screenings.manage', ctx => ok(idempotent(ct
     projection: row.projection, language: row.language, active: true
   }))
   if (!created.length) invalid('No hay funciones válidas para crear.')
+  ctx.state.screenings.push(...created)
+  const titles = [...new Set(created.map(s => ctx.state.movies.find(m => m.id === s.movieId)?.title))].join(', ')
+  logActivity(ctx, 'Funciones', `Programó ${created.length} ${created.length === 1 ? 'función' : 'funciones'} de ${titles}.`)
+  return { items: created.map(s => screeningJson(ctx.state, s)) }
+}), 201))
+
+/* Programación por día: lista exacta de funciones */
+
+/** Si cada función de la lista es de preventa, en el mismo orden que `readItems`. */
+function readPresale(ctx: Context): boolean[] {
+  return list(body(ctx), 'items').map(raw => (raw as Record<string, unknown>).isPresale === true)
+}
+
+function readItems(ctx: Context): ScheduleRequest[] {
+  const items = list(body(ctx), 'items')
+  if (!items.length) invalid('Agrega al menos una función.', 'items')
+  if (items.length > MAX_BATCH) invalid(`La lista supera ${MAX_BATCH} funciones.`, 'items')
+  return items.map(raw => {
+    const item = raw as Record<string, unknown>
+    const complexId = text(item, 'complexId', 'el complejo')
+    requireScope(ctx, complexId)
+    const room = ctx.state.rooms.find(r => r.id === item.roomId && r.complexId === complexId) ?? invalid('La sala no existe en ese complejo.', 'items')
+    const projection = text(item, 'projection', 'la proyección')
+    if (!room.projections.includes(projection)) invalid(`La sala ${room.number} no proyecta en ${projectionLabel(projection).name}.`, 'items')
+    const language = text(item, 'language', 'el idioma')
+    if (!LANGUAGES.some(l => l.code === language)) invalid('Idioma desconocido.', 'items')
+    const startTime = text(item, 'startTime', 'la hora')
+    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(startTime)) invalid('Hay un horario inválido.', 'items')
+    const date = text(item, 'date', 'la fecha')
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) invalid('Hay una fecha inválida.', 'items')
+    return {
+      movieIds: [text(item, 'movieId', 'la película')], languages: [language], complexIds: [complexId], roomTypes: [room.type],
+      projections: [projection], roomIds: [room.id], dates: [date], times: [startTime]
+    }
+  })
+}
+
+/** Igual que el backend: en orden, y lo aceptado ocupa su sala para las siguientes. */
+function planList(ctx: Context, requests: ScheduleRequest[]) {
+  const accepted: PlanScreening[] = []
+  return requests.map(request => {
+    const row = plan(ctx, request, undefined, accepted).rows[0]!
+    if (!row.problem && row.room) {
+      accepted.push({ movieId: row.movie.id, roomId: row.room.id, date: row.date, startTime: row.startTime, projection: row.projection,
+        language: row.language, durationMinutes: row.movie.durationMinutes, title: row.movie.title })
+    }
+    return row
+  })
+}
+
+route('POST', '/screening-lists/preview', 'screenings.manage', ctx => ok({ tooMany: false, rows: planJson(planList(ctx, readItems(ctx))) }))
+
+route('POST', '/screening-lists', 'screenings.manage', ctx => ok(idempotent(ctx, 'screening-list', () => {
+  const presale = readPresale(ctx)
+  const rows = planList(ctx, readItems(ctx)).map((row, index) => ({ row, presale: presale[index]! })).filter(({ row }) => !row.problem && row.room)
+  if (!rows.length) invalid('No hay funciones válidas para crear.')
+  const created: ScreeningRec[] = rows.map(({ row, presale }) => ({
+    id: nextId(ctx.state, 's'), version: 1, movieId: row.movie.id, roomId: row.room!.id, date: row.date, startTime: row.startTime,
+    projection: row.projection, language: row.language, active: true, presale
+  }))
   ctx.state.screenings.push(...created)
   const titles = [...new Set(created.map(s => ctx.state.movies.find(m => m.id === s.movieId)?.title))].join(', ')
   logActivity(ctx, 'Funciones', `Programó ${created.length} ${created.length === 1 ? 'función' : 'funciones'} de ${titles}.`)
@@ -337,6 +408,34 @@ route('PUT', '/screenings/:id', 'screenings.manage', ctx => {
   logActivity(ctx, 'Funciones', `Modificó ${movie.title} del ${screening.date} a las ${screening.startTime}.`)
   return ok(screeningJson(ctx.state, screening))
 })
+
+/* Cancelación con boletos vendidos. Simulado: un boleto por venta a $80; el reembolso solo se registra. */
+function cancellationTargets(ctx: Context) {
+  const ids = strings(body(ctx), 'ids')
+  if (!ids.length) invalid('Elige al menos una función.', 'ids')
+  return ids.map(id => {
+    const screening = ctx.state.screenings.find(s => s.id === id) ?? fail(404, 'NOT_FOUND')
+    requireScope(ctx, ctx.state.rooms.find(r => r.id === screening.roomId)!.complexId)
+    return screening
+  })
+}
+function cancellationJson(ctx: Context, targets: ScreeningRec[]) {
+  const tickets = targets.filter(s => !s.cancelled).reduce((sum, s) => sum + ticketsSold(ctx.state, s.id), 0)
+  return { screenings: targets.length, tickets, sales: tickets, fullSales: tickets, partialSales: 0, refund: { amount: tickets * 8000, currency: 'MXN' } }
+}
+route('POST', '/screenings/cancellations/preview', 'screenings.manage', ctx => ok(cancellationJson(ctx, cancellationTargets(ctx))))
+route('POST', '/screenings/cancellations', 'screenings.manage', ctx => ok(idempotent(ctx, 'screening-cancellation', () => {
+  const reason = text(body(ctx), 'reason', 'el motivo')
+  const targets = cancellationTargets(ctx)
+  const summary = cancellationJson(ctx, targets)
+  for (const s of targets) {
+    s.active = false
+    s.cancelled = ticketsSold(ctx.state, s.id) > 0 || !!s.cancelled
+    s.version++
+  }
+  logActivity(ctx, 'Funciones', `Canceló ${targets.length} ${targets.length === 1 ? 'función' : 'funciones'} (${summary.tickets} boletos). Motivo: ${reason}`)
+  return summary
+})))
 
 route('POST', '/screenings/removals', 'screenings.manage', ctx => {
   const ids = strings(body(ctx), 'ids')

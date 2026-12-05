@@ -14,7 +14,12 @@ const ConfigSchema = z.object({
   mock: z.object({
     latencyMs: z.tuple([z.number().int().min(0), z.number().int().min(0)]),
     failureRate: z.number().min(0).max(1)
-  })
+  }),
+  /**
+   * Módulos visibles (nombres de `NAV_ITEMS`). `null` muestra todos. Los demás no se borran:
+   * solo se ocultan del menú, las rutas y el panel, y se vuelven a mostrar agregándolos aquí.
+   */
+  modules: z.array(z.string()).nullable()
 })
 
 export type AppConfig = z.infer<typeof ConfigSchema>
@@ -25,7 +30,17 @@ const defaults: AppConfig = {
   environmentName: 'local',
   supportEmail: null,
   idleMinutes: 30,
-  mock: { latencyMs: [80, 300], failureRate: 0 }
+  mock: { latencyMs: [80, 300], failureRate: 0 },
+  // Por ahora solo se entrega la parte de funciones. Películas sigue ahí, oculta: se muestra con
+  // VITE_MODULES=dashboard,movies,screenings (o all para todo).
+  modules: parseModules(import.meta.env.VITE_MODULES) ?? ['dashboard', 'screenings']
+}
+
+/** "all" → todos; "a,b,c" → esos; vacío → valor por omisión. */
+function parseModules(value: string | undefined): string[] | null | undefined {
+  if (!value?.trim()) return undefined
+  if (value.trim() === 'all') return null
+  return value.split(',').map(m => m.trim()).filter(Boolean)
 }
 
 export class ConfigError extends Error {}

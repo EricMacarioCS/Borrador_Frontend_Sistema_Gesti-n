@@ -1,0 +1,19 @@
+/* Campo de hora: − [20:30] + con el mismo borde que los demás campos. */
+.time-field {
+  width: max-content; min-height: 36px; display: inline-flex; align-items: stretch;
+  border: 1px solid var(--field-border); border-radius: var(--radius-s); background: var(--surface); overflow: hidden;
+}
+.time-field:focus-within { border-color: var(--blue); box-shadow: 0 0 0 3px rgba(29, 78, 216, .12); }
+.time-field.invalid { border-color: var(--danger); }
+.time-field.disabled { background: var(--surface-soft); }
+.time-field .time-text {
+  width: 64px; padding: 0 4px; border: 0; background: transparent; color: var(--ink);
+  font: inherit; font-size: 15px; font-weight: 500; font-variant-numeric: tabular-nums; text-align: center;
+}
+.time-field .time-text:focus { outline: none; }
+.time-field .time-text:disabled { color: var(--muted); }
+.time-field .step {
+  width: 30px; flex: none; display: grid; place-items: center; border: 0; background: transparent; color: var(--muted); cursor: pointer;
+}
+.time-field .step:hover:not(:disabled) { background: var(--surface-soft); color: var(--ink); }
+.time-field .step:disabled { cursor: default; opacity: .5; }

@@ -18,22 +18,25 @@ Lo que el frontend del sistema de gestión espera del backend. La fuente ejecuta
 | Método y ruta | Uso |
 | --- | --- |
 | `GET /session` | Sesión actual y token CSRF. Crea una sesión anónima si no existe. |
-| `POST /session` | `{ email, password }` → sesión. Credenciales incorrectas: `401 INVALID_CREDENTIALS` (mismo error si el correo no existe). Tras 5 fallos, `423 ACCOUNT_LOCKED` por 15 minutos con `Retry-After`. Emite una sesión nueva (evita fijación). |
+| `POST /session` | `{ login, password }` → sesión. `login` es el correo o el nombre de usuario de `usuario_admin` (sin distinguir mayúsculas). Credenciales incorrectas: `401 INVALID_CREDENTIALS` (mismo error si la cuenta no existe o está desactivada). Al entrar se actualiza `ultimo_acceso`. Tras 5 fallos, `423 ACCOUNT_LOCKED` por 15 minutos con `Retry-After`. Emite una sesión nueva (evita fijación). |
 | `DELETE /session` | Cierra la sesión. |
 
 ```json
 {
-  "user": { "id": "u-1", "name": "Ana Torres", "email": "admin@cinepolis.test", "roleName": "Administrador general" },
+  "user": { "id": "u-1", "name": "Ana Torres", "username": "admin", "email": "admin@cinepolis.test", "roleName": "Administrador del sistema" },
   "permissions": ["dashboard.view", "movies.manage", "..."],
-  "complexIds": null,
+  "complexId": null,
   "csrfToken": "…"
 }
 ```
 
-- `complexIds: null` = toda la cadena; una lista = solo esos complejos. El servidor filtra lecturas y rechaza escrituras fuera del alcance con `403 FORBIDDEN`.
+- `user` sale de `usuario_admin` (`username`, `correo`), del empleado ligado (`name` = nombre y apellido) y del puesto (`roleName` = `rol.nombre`).
+- `complexId` = `usuario_admin.complejo_id`. **`null` = administrador:** todos los permisos sobre toda la cadena. Con un complejo, la cuenta solo lee y modifica lo de ese complejo; el servidor filtra las lecturas y rechaza con `403 FORBIDDEN` cualquier lectura o escritura de otro complejo (salas, plano, tarifas, catálogo, historial de precios, funciones y personal). La versión VIP de una plaza es otro complejo.
+- Una cuenta desactivada (`activo = false`) pierde el acceso también en las sesiones que ya tenía abiertas.
 - Permisos: `dashboard.view`, `movies.manage`, `screenings.manage`, `products.manage`, `content.manage`, `prices.manage`, `promotions.manage`, `complexes.manage`, `employees.manage`, `settings.view`. Un permiso desconocido se ignora en el cliente.
 - Sin sesión: `401 SESSION_REQUIRED`. Sesión vencida (absoluta de 12 horas): `401 SESSION_EXPIRED`. Sin permiso: `403 FORBIDDEN`. Sin CSRF válido: `403 CSRF_INVALID` (el cliente renueva el token con `GET /session` y repite una vez).
-- Crear y editar productos de la cadena exige alcance de toda la cadena (`complexIds: null`).
+- Lo que es de toda la cadena solo lo modifica el administrador (`complexId: null`), aunque la cuenta tenga el permiso del módulo: productos y categorías de dulcería, tipos de boleto y puestos. Películas, contenido web y promociones requieren permisos que solo tiene el administrador.
+- Permisos de una cuenta de complejo (en el simulador): `dashboard.view`, `screenings.manage`, `products.manage`, `prices.manage`, `complexes.manage`, `employees.manage`, `settings.view`. En el backend real los asigna el servidor; el cliente solo los obedece.
 
 ## Endpoints
 
@@ -41,7 +44,7 @@ Lo que el frontend del sistema de gestión espera del backend. La fuente ejecuta
 | --- | --- | --- |
 | `GET /reference-data` | sesión | `serverNow`, ciudades, complejos (con `roomCount` y `seatCount`), tipos de sala, proyecciones, idiomas, clasificaciones, géneros y límites (`maxScreeningsPerBatch`, `cleaningMinutes`). |
 | `PUT /complexes/{id}` | `complexes.manage` | Datos del complejo. `slug` único. |
-| `GET /complexes/{id}/rooms` | sesión | Salas con tipo, proyecciones y capacidad. |
+| `GET /complexes/{id}/rooms` | sesión | Salas con tipo, proyecciones, capacidad y `hasSeatTemplate` (tiene plano en `asiento_plantilla`). Sin plano no se puede programar: la función quedaría sin asientos. |
 | `PUT /rooms/{id}` | `complexes.manage` | Nombre, tipo y proyecciones. Con funciones futuras no se cambia el tipo ni se quita una proyección en uso (`RESOURCE_IN_USE`). |
 | `GET`/`PUT /rooms/{id}/seat-template` | sesión / `complexes.manage` | Plano: filas con `{ column, kind }`. Las columnas que faltan son pasillos. Solo afecta funciones creadas después. |
 | `GET /movies` | sesión | Incluye `upcomingScreenings`. |
@@ -50,8 +53,12 @@ Lo que el frontend del sistema de gestión espera del backend. La fuente ejecuta
 | `GET /screenings?from&to&complexId&movieId` | sesión | Rango de fechas obligatorio. Filtrado por alcance. |
 | `POST /screening-batches/preview` | `screenings.manage` | Planea el lote: un renglón por combinación, con sala asignada o `problem`. |
 | `POST /screening-batches` | `screenings.manage` | **Idempotente.** `{ ...solicitud, excludedKeys }`. Vuelve a planear y crea solo lo válido. |
+| `POST /screening-lists/preview` | `screenings.manage` | Lista exacta (`{ items: [{ movieId, complexId, roomId, date, startTime, projection, language, isPresale? }] }`), para agregar funciones por día o copiar una semana. `isPresale` (por omisión `false`) se guarda en `funcion.es_preventa`. Revisa en orden: cada función cuenta las anteriores como ocupadas. Un renglón por elemento, en el mismo orden. |
+| `POST /screening-lists` | `screenings.manage` | **Idempotente.** Misma lista; vuelve a revisar y crea solo las válidas. |
 | `PUT /screenings/{id}` | `screenings.manage` | Sala, fecha, hora, proyección, idioma y activa. Con boletos vendidos solo cambia idioma o proyección. Traslape: `SCHEDULE_CONFLICT`. |
-| `POST /screenings/removals` | `screenings.manage` | `{ ids }`. Rechaza funciones con boletos o que ya empezaron. |
+| `POST /screenings/cancellations/preview` | `screenings.manage` + complejo | `{ ids }` → `{ screenings, tickets, sales, fullSales, partialSales, refund }`. Funciones que no han terminado, con o sin boletos. |
+| `POST /screenings/cancellations` | `screenings.manage` + complejo | **Idempotente.** `{ ids, reason }`. Desactiva las funciones, pone sus boletos en `cancelado` y registra el reembolso (académico, sin pagos reales): precio de los boletos más el cargo por servicio proporcional, sin dulcería. Venta sin boletos activos → `reembolsada` (y su `pago` → `reembolsado`); con boletos de otras funciones → sigue `pagada` con `monto_reembolsado`. Bitácora `CANCELACION` y `REEMBOLSO`. Las funciones canceladas llegan con `isCancelled: true`. |
+| `POST /screenings/removals` | `screenings.manage` | `{ ids }`. Rechaza funciones con boletos vendidos, que ya empezaron o con asientos en un carrito activo vigente. Los renglones de `detalle_carrito` de carritos abandonados o vencidos se quitan antes de borrar (y esos carritos, si quedan vacíos), porque la llave `RESTRICT` impide borrar los asientos. |
 | `GET /ticket-types`, `POST`, `PUT /ticket-types/{id}` | sesión / `prices.manage` | `fixedPrice` para boletos de precio fijo. |
 | `GET`/`PUT /complexes/{id}/ticket-prices` | sesión / `prices.manage` | Hoja de precios completa del complejo con versión. |
 | `GET /product-categories`, `POST` | sesión / `products.manage` + cadena | |

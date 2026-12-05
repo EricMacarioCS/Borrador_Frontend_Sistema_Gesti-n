@@ -7,7 +7,7 @@ const rooms: PlanRoom[] = [
   { id: 'r2', complexId: 'c', number: 2, type: 'traditional', projections: ['2d'] },
   { id: 'r3', complexId: 'c', number: 3, type: 'imax', projections: ['2d', '3d'] }
 ]
-const movie = { id: 'm', title: 'Película', durationMinutes: 120, releaseDate: '2026-12-01', lastDay: '2026-12-31' }
+const movie = { id: 'm', title: 'Película', durationMinutes: 120 }
 const base = (overrides: Partial<ScheduleRequest> = {}): ScheduleRequest => ({
   movieIds: ['m'], languages: ['es'], complexIds: ['c'], roomTypes: ['traditional'], projections: ['2d'], roomIds: [],
   dates: ['2026-12-10'], times: ['18:00'], ...overrides
@@ -35,9 +35,7 @@ describe('planeación de funciones', () => {
     expect(rows[0]!.problem).toMatch(/Sala 2 ocupada por Nocturna/)
   })
 
-  it('valida fechas de exhibición, horarios pasados y salas inexistentes', () => {
-    expect(plan(base({ dates: ['2026-11-30'] })).rows[0]!.problem).toBe('La fecha es anterior al estreno')
-    expect(plan(base({ dates: ['2027-01-02'] })).rows[0]!.problem).toBe('La fecha es posterior al último día de exhibición')
+  it('valida horarios pasados y salas inexistentes', () => {
     expect(plan(base(), { now: { date: '2026-12-10', time: '18:30' } }).rows[0]!.problem).toBe('El horario ya pasó')
     expect(plan(base({ roomTypes: ['4dx'] })).rows[0]!.problem).toMatch(/no tiene salas 4dx 2d/)
   })

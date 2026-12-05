@@ -1,0 +1,32 @@
+.login { min-height: 100dvh; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); background: var(--surface); }
+.login .side { position: relative; overflow: hidden; background: #eef1fb; border-right: 1px solid var(--line); }
+.login .mosaic { position: absolute; top: 50%; left: 50%; width: 150%; display: grid; grid-template-columns: repeat(6, 1fr); gap: 14px; transform: translate(-50%, -50%) rotate(-12deg); }
+.login .p { display: block; aspect-ratio: 2 / 3; border-radius: 8px; box-shadow: 0 1px 2px rgba(17, 24, 39, .08), 0 8px 20px rgba(79, 70, 229, .08); }
+.login .p:nth-child(even) { transform: translateY(28px); }
+.login .p0 { background: radial-gradient(circle at 50% 38%, #fff 0 16%, transparent 17%), linear-gradient(160deg, #4f46e5, #818cf8); }
+.login .p1 { background: linear-gradient(#fff 0 0) 50% 70% / 60% 6px no-repeat, linear-gradient(#fff 0 0) 50% 78% / 40% 6px no-repeat, linear-gradient(180deg, #dbe4ff, #a5b4fc); }
+.login .p2 { background: linear-gradient(135deg, #111827 0 50%, #1f2937 50%); }
+.login .p3 { background: radial-gradient(circle at 30% 30%, #c7d2fe 0 22%, transparent 23%), radial-gradient(circle at 70% 65%, #6366f1 0 28%, transparent 29%), #f5f7ff; }
+.login .p4 { background: repeating-linear-gradient(90deg, #e0e7ff 0 14px, #fff 14px 28px); }
+.login .p5 { background: conic-gradient(from 200deg at 50% 60%, #1d4ed8, #6366f1, #a5b4fc, #1d4ed8); }
+.login .p6 { background: linear-gradient(0deg, #fff 0 30%, transparent 30%), linear-gradient(180deg, #e5e7eb, #9ca3af); }
+.login .p7 { background: radial-gradient(ellipse at 50% 100%, #fff 0 30%, transparent 31%), linear-gradient(180deg, #312e81, #6366f1); }
+.login .main { padding: 32px 24px; display: grid; place-items: center; }
+.login .panel { width: min(100%, 360px); display: grid; gap: 14px; border: 0; box-shadow: none; background: none; }
+.login .form-logo { height: 30px; width: auto; align-self: start; margin-bottom: 20px; }
+.login .btn-indigo { background: #4f46e5; }
+.login .btn-indigo:hover:not(:disabled) { background: #4338ca; }
+.login h1 { font: 600 24px var(--font-body); letter-spacing: -.02em; }
+.login .form { margin-top: 8px; display: grid; gap: 16px; }
+.login .input { min-height: 40px; }
+.login .btn-block { min-height: 40px; }
+.login .password { position: relative; }
+.login .password .input { padding-right: 44px; }
+.login .password .icon-btn { position: absolute; right: 2px; top: 2px; }
+.login .demo { margin-top: 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius-s); background: var(--surface-soft); font-size: 13px; color: var(--muted); }
+.login .demo ul { margin-top: 6px; padding-left: 18px; }
+.login code { color: var(--ink); font-size: 12px; }
+@media (max-width: 860px) {
+  .login { grid-template-columns: minmax(0, 1fr); }
+  .login .side { display: none; }
+}

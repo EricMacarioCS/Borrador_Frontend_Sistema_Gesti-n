@@ -5,7 +5,7 @@ import type {
 } from '@/adapters/http/schemas'
 import { endTime } from '@/domain/rules'
 import { dateInZone, formatTime } from '@/shared/lib/datetime'
-import { CITIES, LANGUAGES, PROJECTIONS, ROOM_TYPES, SEAT_SHAPES, TIME_ZONE, today } from '../fixtures'
+import { CITIES, LANGUAGES, PROJECTIONS, ROOM_TYPES, SEAT_SHAPES, TIME_ZONE } from '../fixtures'
 import type { CatalogRec, EmployeeRec, MockState, MovieRec, ProductRec, RoomRec, ScreeningRec, TemplateRec } from '../store'
 import { money } from './core'
 
@@ -39,7 +39,8 @@ export const capacityOf = (template: TemplateRec) => template.rows.reduce((sum, 
 export function roomJson(state: MockState, room: RoomRec): RoomJson {
   return {
     id: room.id, version: room.version, complexId: room.complexId, number: room.number, name: room.name,
-    type: roomTypeLabel(room.type), projections: room.projections.map(projectionLabel), capacity: capacityOf(templateOf(state, room))
+    type: roomTypeLabel(room.type), projections: room.projections.map(projectionLabel), capacity: capacityOf(templateOf(state, room)),
+    hasSeatTemplate: capacityOf(templateOf(state, room)) > 0
   }
 }
 
@@ -95,8 +96,8 @@ export function screeningJson(state: MockState, screening: ScreeningRec): Screen
     complexId: room.complexId, room: { id: room.id, number: room.number, type: roomTypeLabel(room.type) },
     projection: projectionLabel(screening.projection), language: languageLabel(screening.language),
     date: screening.date, startTime: screening.startTime, endTime: end.time, endsNextDay: end.nextDay,
-    isPresale: Boolean(movie?.releaseDate && screening.date >= movie.releaseDate && movie.presaleFrom && today() < movie.releaseDate),
-    active: screening.active, hasTicketsSold: ticketsSold(state, screening.id) > 0
+    isPresale: !!screening.presale,
+    active: screening.active, hasTicketsSold: ticketsSold(state, screening.id) > 0, isCancelled: !!screening.cancelled
   }
 }
 

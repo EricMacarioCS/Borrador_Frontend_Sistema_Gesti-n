@@ -18,9 +18,9 @@ export const ListOf = <T extends z.ZodType>(item: T) => z.object({ items: z.arra
 /* Sesión */
 
 export const SessionDto = z.object({
-  user: z.object({ id: z.string(), name: z.string(), email: z.string(), roleName: z.string() }).nullable(),
+  user: z.object({ id: z.string(), name: z.string(), username: z.string(), email: z.string(), roleName: z.string() }).nullable(),
   permissions: z.array(z.string()),
-  complexIds: z.array(z.string()).nullable(),
+  complexId: z.string().nullable(),
   csrfToken: z.string().nullable()
 })
 
@@ -41,13 +41,16 @@ export const ReferenceDto = z.object({
   projections: z.array(LabeledDto),
   languages: z.array(LabeledDto),
   ratings: z.array(z.object({ code: z.string(), description: z.string() })),
+  movieCategories: z.array(LabeledDto),
   genres: z.array(z.string()),
   limits: z.object({ maxScreeningsPerBatch: z.number().int().positive(), cleaningMinutes: z.number().int().min(0) })
 })
 
 export const RoomDto = z.object({
   id: z.string(), version: Version, complexId: z.string(), number: z.number().int().positive(), name: z.string(),
-  type: LabeledDto, projections: z.array(LabeledDto), capacity: z.number().int().min(0)
+  type: LabeledDto, projections: z.array(LabeledDto), capacity: z.number().int().min(0),
+  /** Sin plano de asientos no se puede programar. Si el servidor no lo manda, se asume que sí tiene. */
+  hasSeatTemplate: z.boolean().default(true)
 })
 
 export const SeatTemplateDto = z.object({
@@ -76,7 +79,12 @@ export const ScreeningDto = z.object({
   room: z.object({ id: z.string(), number: z.number().int().positive(), type: LabeledDto }),
   projection: LabeledDto, language: LabeledDto,
   date: BusinessDate, startTime: LocalTime, endTime: LocalTime, endsNextDay: z.boolean(),
-  isPresale: z.boolean(), active: z.boolean(), hasTicketsSold: z.boolean()
+  isPresale: z.boolean(), active: z.boolean(), hasTicketsSold: z.boolean(), isCancelled: z.boolean().default(false)
+})
+
+export const CancellationSummaryDto = z.object({
+  screenings: z.number().int(), tickets: z.number().int(), sales: z.number().int(),
+  fullSales: z.number().int(), partialSales: z.number().int(), refund: MoneyDto
 })
 
 export const SchedulePlanDto = z.object({
