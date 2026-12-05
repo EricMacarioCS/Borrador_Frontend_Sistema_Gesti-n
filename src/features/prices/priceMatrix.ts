@@ -61,3 +61,84 @@ export function calculate(row: MatrixRow, calc: Calculator): MatrixRow {
     prices: Object.fromEntries(Object.keys(row.prices).map(id => [id, Math.round(full * (calc.percents[id] ?? 100) / 100 / 100) * 100]))
   }
 }
+
+/** Un cambio entre la tarifa guardada y la que se va a guardar. */
+export interface PriceChange {
+  key: string
+  /** Por ejemplo «IMAX · 3D». */
+  row: string
+  /** Tipo de boleto, o «Cargo en línea». */
+  column: string
+  beforeCents: number | null
+  afterCents: number | null
+  kind: 'up' | 'down' | 'new' | 'removed'
+  /** Variación en porcentaje; `null` si antes no había precio o se quita. */
+  percent: number | null
+}
+
+/** Variación a partir de la cual se pide revisar el cambio con más cuidado. */
+export const BIG_CHANGE_PERCENT = 30
+
+export interface SheetDiff {
+  changes: PriceChange[]
+  up: number
+  down: number
+  added: number
+  removed: number
+  /** Cambios de más de {@link BIG_CHANGE_PERCENT} %, en cualquier sentido. */
+  big: PriceChange[]
+}
+
+const rowKey = (row: MatrixRow) => `${row.roomType.code}|${row.projection.code}`
+
+function change(key: string, row: string, column: string, beforeCents: number | null, afterCents: number | null): PriceChange | null {
+  if (beforeCents === afterCents) return null
+  const kind = beforeCents === null ? 'new' : afterCents === null ? 'removed' : afterCents > beforeCents ? 'up' : 'down'
+  const percent = beforeCents && afterCents !== null ? Math.round((afterCents - beforeCents) / beforeCents * 1000) / 10 : null
+  return { key, row, column, beforeCents, afterCents, kind, percent }
+}
+
+/** Compara la tarifa guardada con la editada, celda por celda (solo las combinaciones que se usan o que cambiaron). */
+export function diffSheets(saved: MatrixRow[], edited: MatrixRow[], ticketTypes: TicketType[]): SheetDiff {
+  const before = new Map(saved.map(row => [rowKey(row), row]))
+  const changes: PriceChange[] = []
+  for (const row of edited) {
+    const old = before.get(rowKey(row))
+    const label = `${row.roomType.name} · ${row.projection.name}`
+    for (const type of ticketTypes) {
+      const item = change(`${rowKey(row)}|${type.id}`, label, type.name, old?.prices[type.id] ?? null, row.prices[type.id] ?? null)
+      if (item) changes.push(item)
+    }
+    const hasPrices = Object.values(row.prices).some(value => value !== null)
+    const fee = change(`${rowKey(row)}|fee`, label, 'Cargo en línea', old?.onlineFeeCents ?? null, hasPrices ? row.onlineFeeCents : old?.onlineFeeCents ?? null)
+    if (fee && hasPrices) changes.push(fee)
+  }
+  return {
+    changes,
+    up: changes.filter(c => c.kind === 'up').length,
+    down: changes.filter(c => c.kind === 'down').length,
+    added: changes.filter(c => c.kind === 'new').length,
+    removed: changes.filter(c => c.kind === 'removed').length,
+    big: changes.filter(c => c.percent !== null && Math.abs(c.percent) >= BIG_CHANGE_PERCENT)
+  }
+}
+
+/** Celdas con precio que la calculadora reemplazaría por otro valor. */
+export function overwrittenBy(rows: MatrixRow[], filled: MatrixRow[]): number {
+  return rows.reduce((total, row, index) => total + Object.entries(row.prices)
+    .filter(([id, value]) => value !== null && filled[index]?.prices[id] !== value).length, 0)
+}
+
+/** Topes contra errores de captura (por ejemplo, un cero de más). El servidor valida los mismos. */
+export const MAX_TICKET_PRICE_CENTS = 200_000
+export const MAX_ONLINE_FEE_CENTS = 20_000
+
+/** Celdas que pasan del tope: `fila|tipo` o `fila|fee`. */
+export function overCap(rows: MatrixRow[]): Set<string> {
+  const keys = new Set<string>()
+  for (const row of rows) {
+    for (const [id, value] of Object.entries(row.prices)) if (value !== null && value > MAX_TICKET_PRICE_CENTS) keys.add(`${rowKey(row)}|${id}`)
+    if (row.onlineFeeCents !== null && row.onlineFeeCents > MAX_ONLINE_FEE_CENTS) keys.add(`${rowKey(row)}|fee`)
+  }
+  return keys
+}

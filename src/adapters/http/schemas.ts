@@ -127,6 +127,13 @@ export const PriceSheetDto = z.object({
   }))
 })
 
+export const TicketPriceHistoryDto = z.object({
+  id: z.string(), at: Instant, actor: z.string(), summary: z.string(),
+  changes: z.array(z.object({
+    roomType: z.string(), projection: z.string(), ticketType: z.string(), before: MoneyDto.nullable(), after: MoneyDto.nullable()
+  }))
+})
+
 export const PromotionDto = z.object({
   id: z.string(), version: Version, name: z.string(), kind: z.enum(['descuento', '2x1', 'combo', 'beneficio-nivel', 'precio-especial']),
   description: z.string(), restrictions: z.string(),
@@ -174,6 +181,7 @@ export type CatalogEntryJson = z.input<typeof CatalogEntryDto>
 export type PriceChangeJson = z.input<typeof PriceChangeDto>
 export type TicketTypeJson = z.input<typeof TicketTypeDto>
 export type PriceSheetJson = z.input<typeof PriceSheetDto>
+export type TicketPriceHistoryJson = z.input<typeof TicketPriceHistoryDto>
 export type PromotionJson = z.input<typeof PromotionDto>
 export type ClubLevelJson = z.input<typeof ClubLevelDto>
 export type BannerJson = z.input<typeof BannerDto>

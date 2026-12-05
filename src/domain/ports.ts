@@ -6,7 +6,7 @@ import type {
   Activity, Banner, BannerInput, CatalogEntry, CatalogEntryInput, ClubLevel, Employee, EmployeeInput,
   Id, Movie, MovieInput, PriceChange, PriceSheet, Product, ProductCategory, ProductInput,
   Promotion, PromotionInput, ReferenceData, Role, Room, Complex, Screening, ScreeningItem, ScreeningUpdate,
-  ScheduleRequest, SchedulePlan, SeatTemplate, Session, TicketPrice, TicketType
+  ScheduleRequest, SchedulePlan, SeatTemplate, Session, TicketPrice, TicketPriceHistoryEntry, TicketType
 } from './models'
 
 export interface AuthPort {
@@ -60,6 +60,8 @@ export interface PricesPort {
   saveTicketType(type: Omit<TicketType, 'id'> & { id: Id | null }): Promise<TicketType>
   getSheet(complexId: Id, signal?: AbortSignal): Promise<PriceSheet>
   saveSheet(complexId: Id, version: number, prices: TicketPrice[]): Promise<PriceSheet>
+  /** Últimos guardados de la tarifa del complejo, del más reciente al más viejo. */
+  history(complexId: Id, signal?: AbortSignal): Promise<TicketPriceHistoryEntry[]>
 }
 
 export interface ProductsPort {

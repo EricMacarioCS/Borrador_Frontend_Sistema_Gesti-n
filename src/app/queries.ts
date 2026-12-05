@@ -15,6 +15,7 @@ export const keys = {
   seatTemplate: (roomId: string) => ['seat-template', roomId] as const,
   ticketTypes: () => ['ticket-types'] as const,
   priceSheet: (complexId: string) => ['price-sheet', complexId] as const,
+  ticketPriceHistory: (complexId: string) => ['ticket-price-history', complexId] as const,
   categories: () => ['product-categories'] as const,
   products: () => ['products'] as const,
   catalog: (complexId: string) => ['catalog', complexId] as const,
@@ -75,6 +76,15 @@ export function usePriceSheet(complexId: string | null) {
     staleTime: 0,
     // Con cambios sin guardar no conviene reemplazar lo que se edita al volver a la pestaña.
     refetchOnWindowFocus: false
+  })
+}
+
+export function useTicketPriceHistory(complexId: string | null, enabled: boolean) {
+  const { prices } = useServices()
+  return useQuery({
+    queryKey: keys.ticketPriceHistory(complexId ?? ''),
+    queryFn: ({ signal }) => prices.history(complexId!, signal),
+    enabled: Boolean(complexId) && enabled
   })
 }
 

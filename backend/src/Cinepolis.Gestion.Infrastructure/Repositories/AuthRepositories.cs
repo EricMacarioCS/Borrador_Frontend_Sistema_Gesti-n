@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Cinepolis.Gestion.Application.Activity;
 using Cinepolis.Gestion.Application.Abstractions;
 using Cinepolis.Gestion.Application.Auth;
@@ -87,10 +88,12 @@ public sealed class AdminSessionRepository(DbSession db) : Repository(db), IAdmi
 /// <summary>Bitácora en <c>auditoria_cambio</c>: el área y el resumen van en <c>datos_nuevos</c>.</summary>
 public sealed class AuditLog(DbSession db, ICurrentUser user) : Repository(db), IAuditLog
 {
-    public Task RecordAsync(string area, string summary, string table, string recordId, AuditAction action, CancellationToken ct, int? actorUserId = null) =>
+    public Task RecordAsync(string area, string summary, string table, string recordId, AuditAction action, CancellationToken ct,
+        int? actorUserId = null, object? details = null) =>
         ExecuteAsync("""
             insert into auditoria_cambio (usuario_admin_id, tabla_afectada, registro_id, accion, datos_nuevos)
-            values (@actor, @table, @recordId, @action, jsonb_build_object('area', @area::text, 'resumen', @summary::text, 'origen', 'gestion'))
+            values (@actor, @table, @recordId, @action,
+                    jsonb_build_object('area', @area::text, 'resumen', @summary::text, 'origen', 'gestion') || coalesce(@details::jsonb, '{}'::jsonb))
             """,
             new
             {
@@ -99,7 +102,8 @@ public sealed class AuditLog(DbSession db, ICurrentUser user) : Repository(db), 
                 recordId = recordId.Length > 100 ? recordId[..100] : recordId,
                 action = action.ToString().ToUpperInvariant(),
                 area,
-                summary
+                summary,
+                details = details is null ? null : JsonSerializer.Serialize(details, new JsonSerializerOptions(JsonSerializerDefaults.Web))
             }, ct);
 }
 

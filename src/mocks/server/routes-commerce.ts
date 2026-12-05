@@ -1,6 +1,6 @@
 /** Tarifas, dulcería, promociones y Club. */
 import { PROJECTIONS, PROMOTION_KINDS, ROOM_TYPES } from '../fixtures'
-import type { CatalogRec, ProductRec, PromotionRec, RuleRec } from '../store'
+import type { CatalogRec, PriceRec, ProductRec, PromotionRec, RuleRec, TicketPriceHistoryRec } from '../store'
 import {
   body, cents, checkVersion, fail, integer, invalid, isoDate, list, logActivity, money, nextId, noContent, nullableText, ok,
   requireChain, requireScope, route, strings, text, type Context
@@ -43,6 +43,54 @@ const sheetJson = (complexId: string, sheet: { version: number; prices: { roomTy
   prices: sheet.prices.map(p => ({ roomType: p.roomType, projection: p.projection, ticketTypeId: p.ticketTypeId, price: money(p.priceCents), onlineFee: money(p.onlineFeeCents) }))
 })
 
+/** Topes contra errores de captura (un cero de más). Iguales a los del servidor real. */
+const MAX_TICKET_PRICE_CENTS = 200_000
+const MAX_ONLINE_FEE_CENTS = 20_000
+
+/** Lo que cambió entre dos tarifas, como lo guarda el servidor en la bitácora. */
+function priceDiff(ctx: Context, before: PriceRec[], after: PriceRec[]) {
+  const roomName = (code: string) => ROOM_TYPES.find(t => t.code === code)?.name ?? code
+  const projectionName = (code: string) => PROJECTIONS.find(p => p.code === code)?.name ?? code
+  const typeName = (id: string) => ctx.state.ticketTypes.find(t => t.id === id)?.name ?? id
+  const key = (p: PriceRec) => `${p.roomType}|${p.projection}|${p.ticketTypeId}`
+  const previous = new Map(before.map(p => [key(p), p]))
+  const changes: TicketPriceHistoryRec['changes'] = []
+  const feeRows = new Set<string>()
+  let up = 0, down = 0, added = 0
+  for (const p of after) {
+    const old = previous.get(key(p))
+    previous.delete(key(p))
+    const base = { roomType: roomName(p.roomType), projection: projectionName(p.projection) }
+    if (!old) { added++; changes.push({ ...base, ticketType: typeName(p.ticketTypeId), beforeCents: null, afterCents: p.priceCents }); continue }
+    if (old.priceCents !== p.priceCents) {
+      if (p.priceCents > old.priceCents) up++; else down++
+      changes.push({ ...base, ticketType: typeName(p.ticketTypeId), beforeCents: old.priceCents, afterCents: p.priceCents })
+    }
+    const row = `${p.roomType}|${p.projection}`
+    if (old.onlineFeeCents !== p.onlineFeeCents && !feeRows.has(row)) {
+      feeRows.add(row)
+      changes.push({ ...base, ticketType: 'Cargo en línea', beforeCents: old.onlineFeeCents, afterCents: p.onlineFeeCents })
+    }
+  }
+  for (const gone of previous.values()) {
+    changes.push({ roomType: roomName(gone.roomType), projection: projectionName(gone.projection), ticketType: typeName(gone.ticketTypeId), beforeCents: gone.priceCents, afterCents: null })
+  }
+  const summary = `Guardó la tarifa del complejo: ${up} precios suben, ${down} bajan, ${added} nuevos y ${previous.size} quitados (${after.length} en total).`
+  return { summary, changes }
+}
+
+const historyJson = (h: TicketPriceHistoryRec) => ({
+  id: h.id, at: h.at, actor: h.actor, summary: h.summary,
+  changes: h.changes.map(c => ({ roomType: c.roomType, projection: c.projection, ticketType: c.ticketType, before: c.beforeCents === null ? null : money(c.beforeCents), after: c.afterCents === null ? null : money(c.afterCents) }))
+})
+
+route('GET', '/complexes/:id/ticket-price-history', 'prices.manage', ctx => {
+  const complexId = ctx.params[0]!
+  requireScope(ctx, complexId)
+  if (!ctx.state.priceSheets[complexId]) fail(404, 'NOT_FOUND')
+  return ok({ items: (ctx.state.ticketPriceHistory?.[complexId] ?? []).map(historyJson) })
+})
+
 route('GET', '/complexes/:id/ticket-prices', 'any', ctx => {
   requireScope(ctx, ctx.params[0]!)
   const sheet = ctx.state.priceSheets[ctx.params[0]!] ?? fail(404, 'NOT_FOUND')
@@ -67,9 +115,16 @@ route('PUT', '/complexes/:id/ticket-prices', 'prices.manage', ctx => {
     const key = `${roomType}|${projection}|${ticketTypeId}`
     if (seen.has(key)) invalid('Hay precios repetidos.', 'prices')
     seen.add(key)
-    return { roomType, projection, ticketTypeId, priceCents: cents(p.price, 'Un precio', 'prices', 1), onlineFeeCents: cents(p.onlineFee, 'Un cargo por servicio', 'prices') }
+    const priceCents = cents(p.price, 'Un precio', 'prices', 1)
+    const onlineFeeCents = cents(p.onlineFee, 'Un cargo por servicio', 'prices')
+    if (priceCents > MAX_TICKET_PRICE_CENTS) invalid('Un precio pasa del tope de 2,000 pesos. Revisa que no tenga un cero de más.', 'prices')
+    if (onlineFeeCents > MAX_ONLINE_FEE_CENTS) invalid('Un cargo en línea pasa del tope de 200 pesos.', 'prices')
+    return { roomType, projection, ticketTypeId, priceCents, onlineFeeCents }
   })
+  const { summary, changes } = priceDiff(ctx, sheet.prices, prices)
   ctx.state.priceSheets[complexId] = { version: sheet.version + 1, prices }
+  const history = ctx.state.ticketPriceHistory ??= {}
+  history[complexId] = [{ id: nextId(ctx.state, 'tph'), at: new Date(ctx.now).toISOString(), actor: ctx.user.name, summary, changes }, ...(history[complexId] ?? [])].slice(0, 50)
   logActivity(ctx, 'Tarifas', `Actualizó ${prices.length} precios de ${ctx.state.complexes.find(c => c.id === complexId)?.name}.`)
   return ok(sheetJson(complexId, ctx.state.priceSheets[complexId]))
 })

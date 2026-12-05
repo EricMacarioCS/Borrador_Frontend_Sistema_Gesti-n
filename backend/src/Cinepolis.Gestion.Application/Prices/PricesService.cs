@@ -20,8 +20,17 @@ public sealed record TicketTypeWrite(string Name, string Description, bool IsPro
 public sealed record PriceRow(string RoomType, int FormatId, int TicketTypeId, decimal Price, decimal OnlineFee);
 public sealed record PriceSheetRecord(long Version, IReadOnlyList<PriceRow> Rows);
 
+/// <summary>Un precio que cambió al guardar la tarifa. <c>null</c> en antes o después: no había o se quitó.</summary>
+public sealed record TicketPriceChangeDto(string RoomType, string Projection, string TicketType, MoneyDto? Before, MoneyDto? After);
+public sealed record TicketPriceHistoryDto(string Id, string At, string Actor, string Summary, IReadOnlyList<TicketPriceChangeDto> Changes);
+/// <summary>Cambio como se guarda en <c>auditoria_cambio.datos_nuevos.cambios</c> (pesos, nombres legibles).</summary>
+public sealed record TicketPriceChangeJson(string Sala, string Proyeccion, string Boleto, decimal? Antes, decimal? Despues);
+public sealed record TicketPriceHistoryRecord(long Id, DateTime At, string Actor, string Summary, string ChangesJson);
+
 public interface IPriceRepository
 {
+    /// <summary>Guardados de la tarifa de un complejo, del más reciente al más viejo (de la bitácora).</summary>
+    Task<IReadOnlyList<TicketPriceHistoryRecord>> HistoryAsync(int complexId, int limit, CancellationToken ct);
     Task<IReadOnlyList<TicketTypeRecord>> TicketTypesAsync(int? ticketTypeId, CancellationToken ct);
     Task<long?> LockTicketTypeAsync(int ticketTypeId, CancellationToken ct);
     Task<bool> TicketTypeNameTakenAsync(string name, int? exceptId, CancellationToken ct);
@@ -36,8 +45,15 @@ public interface IPriceRepository
 
 /// <summary>Tipos de boleto y precios explícitos por complejo (regla 4 del contrato).</summary>
 public sealed class PricesService(
-    IPriceRepository prices, ProjectionCatalog projections, ICurrentUser user, IAuditLog audit, IUnitOfWork unitOfWork)
+    IPriceRepository prices, ProjectionCatalog projections, ICurrentUser user, IAuditLog audit, IUnitOfWork unitOfWork, IBusinessClock clock)
 {
+    /// <summary>Tope de un precio de boleto: frena errores de captura (un cero de más) aunque se use el API directo.</summary>
+    public const long MaxTicketPriceCents = 200_000;
+    /// <summary>Tope del cargo en línea por boleto.</summary>
+    public const long MaxOnlineFeeCents = 20_000;
+
+    private static readonly System.Text.Json.JsonSerializerOptions HistoryJson = new() { PropertyNameCaseInsensitive = true };
+
     public async Task<ListDto<TicketTypeDto>> ListTicketTypesAsync(CancellationToken ct) =>
         ListDto.Of((await prices.TicketTypesAsync(null, ct)).Select(ToDto));
 
@@ -97,10 +113,16 @@ public sealed class PricesService(
             if (type.FixedPrice is not null) throw Fail.Validation($"{type.Name} tiene precio fijo: no lleva tarifa por complejo.", "prices");
             var roomType = Codes.RoomTypes.ToDb(price.RoomType, "prices");
             if (!seen.Add((roomType, format.FormatId, typeId))) throw Fail.Validation("Hay precios repetidos.", "prices");
-            rows.Add(new PriceRow(roomType, format.FormatId, typeId,
-                Money.ToPesos(MoneyInput.Read(price.Price, "Un precio", "prices", 1)),
-                Money.ToPesos(MoneyInput.Read(price.OnlineFee, "Un cargo por servicio", "prices"))));
+            var priceCents = MoneyInput.Read(price.Price, "Un precio", "prices", 1);
+            if (priceCents > MaxTicketPriceCents)
+                throw Fail.Validation($"Un precio pasa del tope de {Money.ToPesos(MaxTicketPriceCents):N0} pesos. Revisa que no tenga un cero de más.", "prices");
+            var feeCents = MoneyInput.Read(price.OnlineFee, "Un cargo por servicio", "prices");
+            if (feeCents > MaxOnlineFeeCents)
+                throw Fail.Validation($"Un cargo en línea pasa del tope de {Money.ToPesos(MaxOnlineFeeCents):N0} pesos.", "prices");
+            rows.Add(new PriceRow(roomType, format.FormatId, typeId, Money.ToPesos(priceCents), Money.ToPesos(feeCents)));
         }
+        var formatNames = (await projections.AllAsync(ct)).ToDictionary(f => f.FormatId, f => f.Name);
+        var typeNames = ticketTypes.ToDictionary(t => t.Key, t => t.Value.Name);
 
         var sheet = await unitOfWork.InTransactionAsync(async token =>
         {
@@ -108,10 +130,69 @@ public sealed class PricesService(
             var current = await prices.SheetAsync(id, token);
             if (current.Version != version) throw Fail.VersionConflict(current.Version);
             await prices.ReplaceSheetAsync(id, rows, token);
-            await audit.RecordAsync("Tarifas", $"Actualizó {rows.Count} precios del complejo.", "precio_boleto", id.ToString(), AuditAction.Update, token);
+            // Las filas de boletos con precio fijo no se editan aquí: no cuentan como quitadas.
+            var rateRows = current.Rows.Where(r => ticketTypes.TryGetValue(r.TicketTypeId, out var t) && t.FixedPrice is null).ToList();
+            var (summary, changes) = Diff(rateRows, rows, formatNames, typeNames);
+            // Cada precio que cambió queda en la bitácora: es el historial de la tarifa, sin tablas nuevas.
+            await audit.RecordAsync("Tarifas", summary, "precio_boleto", id.ToString(), AuditAction.Update, token, details: new { cambios = changes });
             return await prices.SheetAsync(id, token);
         }, ct);
         return await ToDtoAsync(id, sheet, ct);
+    }
+
+    /// <summary>Historial de la tarifa de un complejo: cada guardado con quién, cuándo y qué precios cambiaron.</summary>
+    public async Task<ListDto<TicketPriceHistoryDto>> HistoryAsync(string complexId, CancellationToken ct)
+    {
+        var id = Input.RouteId(complexId);
+        user.RequireScope(id);
+        var records = await prices.HistoryAsync(id, 50, ct);
+        return ListDto.Of(records.Select(r => new TicketPriceHistoryDto(r.Id.ToString(), clock.ToInstant(r.At), r.Actor, r.Summary, ReadChanges(r.ChangesJson))));
+    }
+
+    private static IReadOnlyList<TicketPriceChangeDto> ReadChanges(string json)
+    {
+        try
+        {
+            var items = System.Text.Json.JsonSerializer.Deserialize<List<TicketPriceChangeJson>>(json, HistoryJson) ?? [];
+            return items.Select(c => new TicketPriceChangeDto(c.Sala, c.Proyeccion, c.Boleto,
+                c.Antes is null ? null : MoneyDto.FromPesos(c.Antes.Value), c.Despues is null ? null : MoneyDto.FromPesos(c.Despues.Value))).ToList();
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return []; // Registros viejos o escritos por otro sistema: se muestra solo el resumen.
+        }
+    }
+
+    /// <summary>Compara la tarifa guardada con la nueva: resumen para la bitácora y la lista de precios que cambiaron.</summary>
+    internal static (string Summary, List<TicketPriceChangeJson> Changes) Diff(IReadOnlyList<PriceRow> before, IReadOnlyList<PriceRow> after,
+        IReadOnlyDictionary<int, string> formatNames, IReadOnlyDictionary<int, string> typeNames)
+    {
+        string FormatName(int formatId) => formatNames.TryGetValue(formatId, out var name) ? name : $"Formato {formatId}";
+        string TypeName(int typeId) => typeNames.TryGetValue(typeId, out var name) ? name : $"Boleto {typeId}";
+        var previous = before.ToDictionary(r => (r.RoomType, r.FormatId, r.TicketTypeId));
+        var changes = new List<TicketPriceChangeJson>();
+        var feeRows = new HashSet<(string, int)>();
+        int up = 0, down = 0, added = 0;
+        foreach (var row in after)
+        {
+            if (!previous.Remove((row.RoomType, row.FormatId, row.TicketTypeId), out var old))
+            {
+                added++;
+                changes.Add(new(row.RoomType, FormatName(row.FormatId), TypeName(row.TicketTypeId), null, row.Price));
+                continue;
+            }
+            if (row.Price != old.Price)
+            {
+                if (row.Price > old.Price) up++; else down++;
+                changes.Add(new(row.RoomType, FormatName(row.FormatId), TypeName(row.TicketTypeId), old.Price, row.Price));
+            }
+            if (row.OnlineFee != old.OnlineFee && feeRows.Add((row.RoomType, row.FormatId)))
+                changes.Add(new(row.RoomType, FormatName(row.FormatId), "Cargo en línea", old.OnlineFee, row.OnlineFee));
+        }
+        foreach (var gone in previous.Values)
+            changes.Add(new(gone.RoomType, FormatName(gone.FormatId), TypeName(gone.TicketTypeId), gone.Price, null));
+        var summary = $"Guardó la tarifa del complejo: {up} precios suben, {down} bajan, {added} nuevos y {previous.Count} quitados ({after.Count} en total).";
+        return (summary, changes);
     }
 
     private async Task<PriceSheetDto> ToDtoAsync(int complexId, PriceSheetRecord sheet, CancellationToken ct)

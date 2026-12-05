@@ -342,6 +342,25 @@ export interface PriceSheet extends Versioned {
   prices: TicketPrice[]
 }
 
+/** Un precio que cambió en un guardado de la tarifa. Sala, proyección y boleto vienen como texto para mostrarse tal cual. */
+export interface TicketPriceHistoryChange {
+  roomType: string
+  projection: string
+  /** Tipo de boleto, o «Cargo en línea». */
+  ticketType: string
+  beforeCents: Cents | null
+  afterCents: Cents | null
+}
+
+/** Un guardado de la tarifa de un complejo, tomado de la bitácora (`auditoria_cambio`). */
+export interface TicketPriceHistoryEntry {
+  id: Id
+  at: Date
+  actor: string
+  summary: string
+  changes: TicketPriceHistoryChange[]
+}
+
 /* Promociones */
 
 /** Valores de `promocion.tipo_promocion`. */

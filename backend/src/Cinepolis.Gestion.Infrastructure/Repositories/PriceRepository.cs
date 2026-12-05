@@ -58,6 +58,31 @@ public sealed class PriceRepository(DbSession db) : Repository(db), IPriceReposi
             where tipo_boleto_id = @ticketTypeId
             """, new { ticketTypeId, v.Name, v.Description, v.IsPromotional, v.FixedPrice }, ct);
 
+    private sealed class HistoryRow
+    {
+        public long Id { get; set; }
+        public DateTime At { get; set; }
+        public string Actor { get; set; } = "";
+        public string Summary { get; set; } = "";
+        public string ChangesJson { get; set; } = "[]";
+    }
+
+    /// <summary>El historial sale de la bitácora (<c>auditoria_cambio</c>): no hace falta otra tabla.</summary>
+    public async Task<IReadOnlyList<TicketPriceHistoryRecord>> HistoryAsync(int complexId, int limit, CancellationToken ct) =>
+        (await QueryAsync<HistoryRow>("""
+            select a.auditoria_id as Id, a.fecha_evento as At,
+                   coalesce(nullif(trim(concat_ws(' ', e.nombre, e.apellido_paterno)), ''), u.username, 'Sistema') as Actor,
+                   coalesce(a.datos_nuevos->>'resumen', 'Guardó la tarifa del complejo.') as Summary,
+                   coalesce(a.datos_nuevos->'cambios', '[]'::jsonb)::text as ChangesJson
+            from auditoria_cambio a
+            left join usuario_admin u on u.usuario_admin_id = a.usuario_admin_id
+            left join empleado e on e.empleado_id = u.empleado_id
+            where a.tabla_afectada = 'precio_boleto' and a.registro_id = @recordId
+            order by a.fecha_evento desc, a.auditoria_id desc
+            limit @limit
+            """, new { recordId = complexId.ToString(), limit }, ct))
+        .Select(r => new TicketPriceHistoryRecord(r.Id, r.At, r.Actor, r.Summary, r.ChangesJson)).ToList();
+
     public Task<bool> ComplexExistsAsync(int complexId, CancellationToken ct) =>
         ScalarAsync<bool>("select exists(select 1 from complejo where complejo_id = @complexId)", new { complexId }, ct);
 
@@ -79,10 +104,18 @@ public sealed class PriceRepository(DbSession db) : Repository(db), IPriceReposi
         return new PriceSheetRecord(version, rows.Select(r => new PriceRow(r.RoomType, r.FormatId, r.TicketTypeId, r.Price, r.OnlineFee)).ToList());
     }
 
-    /// <summary>La hoja se guarda completa (regla 4): lo que ya se cobró en una venta no cambia.</summary>
+    /// <summary>
+    /// La hoja se guarda completa (regla 4): lo que ya se cobró en una venta no cambia.
+    /// Solo se reemplazan las filas de boletos que usan la tarifa. Las de boletos con precio fijo se conservan
+    /// porque el sitio web las necesita para el cargo en línea (<c>coalesce(precio_fijo, precio)</c>).
+    /// </summary>
     public async Task ReplaceSheetAsync(int complexId, IReadOnlyList<PriceRow> rows, CancellationToken ct)
     {
-        await ExecuteAsync("delete from precio_boleto where complejo_id = @complexId and area_category_code = @area",
+        await ExecuteAsync("""
+            delete from precio_boleto
+            where complejo_id = @complexId and area_category_code = @area
+              and tipo_boleto_id in (select tipo_boleto_id from tipo_boleto where precio_fijo is null)
+            """,
             new { complexId, area = StandardArea }, ct);
         await ExecuteAsync("""
             insert into precio_boleto (complejo_id, tipo_sala, formato_id, tipo_boleto_id, precio, cargo_servicio_online, area_category_code)

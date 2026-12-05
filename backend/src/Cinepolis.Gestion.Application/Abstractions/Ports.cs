@@ -52,8 +52,11 @@ public enum AuditAction { Insert, Update, Delete, Login }
 /// <summary>Bitácora de cambios (tabla <c>auditoria_cambio</c>).</summary>
 public interface IAuditLog
 {
-    /// <summary>Registra un cambio. El autor es el usuario actual, salvo que se indique otro (por ejemplo, al iniciar sesión).</summary>
-    Task RecordAsync(string area, string summary, string table, string recordId, AuditAction action, CancellationToken cancellationToken, int? actorUserId = null);
+    /// <summary>
+    /// Registra un cambio. El autor es el usuario actual, salvo que se indique otro (por ejemplo, al iniciar sesión).
+    /// <paramref name="details"/> se agrega a <c>datos_nuevos</c> (por ejemplo, <c>{ "cambios": [...] }</c>).
+    /// </summary>
+    Task RecordAsync(string area, string summary, string table, string recordId, AuditAction action, CancellationToken cancellationToken, int? actorUserId = null, object? details = null);
 }
 
 /// <summary>Repetir una operación con la misma clave devuelve el resultado original.</summary>

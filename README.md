@@ -49,7 +49,7 @@ Los datos simulados se guardan en el navegador (`localStorage`, clave `cp-admin-
 | Funciones y horarios | Lista por fechas, edición, retiro y **programación por lote en cuatro pasos** con salas compatibles, limpieza entre funciones y revisión de traslapes en el servidor. | `funcion`, `sala`, `sala_formato_sala` |
 | Dulcería | Productos de la cadena con reglas de personalización; catálogo, precio y opciones por complejo; **interruptor de disponible / no disponible** que el personal marca a mano (no hay inventario); historial de precios. | `producto_dulceria`, `modificador_regla`, `modificador_opcion`, `catalogo_complejo`, `detalle_catalogo`, `disponibilidad_modificador`, `historial_producto` |
 | Contenido web | Portada, banners, preguntas frecuentes, páginas legales y reglas de compra. | `banner_promo`, `banner_promo_complejo` |
-| Tarifas | Matriz de precios explícitos por complejo, tipo de sala, proyección y tipo de boleto, con calculadora para llenarla. Tipos de boleto. | `precio_boleto`, `tipo_boleto` |
+| Tarifas | Matriz de precios explícitos por complejo, tipo de sala, proyección y tipo de boleto, con calculadora para llenarla, resaltado de cambios y confirmación antes de guardar. Tipos de boleto. Ver [docs/modulos/tarifas.md](docs/modulos/tarifas.md). | `precio_boleto`, `tipo_boleto` |
 | Promociones y Club | Promociones con vigencia, complejos, nivel del Club y reglas automáticas. Niveles del Club. | `promocion`, `promocion_complejo`, `nivel_club` |
 | Complejos y salas | Datos del complejo, tipo de sala, proyecciones y **editor del plano de asientos**. | `complejo`, `ciudad`, `sala`, `asiento_plantilla` |
 | Empleados | Personal por complejo y puestos. Los salarios solo se ven al editar. | `empleado`, `rol` |

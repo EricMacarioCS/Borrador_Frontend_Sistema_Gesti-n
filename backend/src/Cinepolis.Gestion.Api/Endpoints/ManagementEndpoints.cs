@@ -98,6 +98,8 @@ public static class ManagementEndpoints
         api.MapGet("/complexes/{id}/ticket-prices", (string id, PricesService s, CancellationToken ct) => s.GetSheetAsync(id, ct));
         api.MapPut("/complexes/{id}/ticket-prices", (string id, PriceSheetInput input, PricesService s, CancellationToken ct) =>
             s.SaveSheetAsync(id, input, ct)).Need(P.PricesManage);
+        api.MapGet("/complexes/{id}/ticket-price-history", (string id, PricesService s, CancellationToken ct) => s.HistoryAsync(id, ct))
+            .Need(P.PricesManage);
     }
 
     private static void MapProducts(RouteGroupBuilder api)

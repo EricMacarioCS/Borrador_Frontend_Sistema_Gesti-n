@@ -136,6 +136,11 @@ export const toPriceSheet = (dto: Out<typeof S.PriceSheetDto>): M.PriceSheet => 
   prices: dto.prices.map(p => ({ roomType: p.roomType, projection: p.projection, ticketTypeId: p.ticketTypeId, priceCents: cents(p.price), onlineFeeCents: cents(p.onlineFee) }))
 })
 
+export const toTicketPriceHistory = (dto: Out<typeof S.TicketPriceHistoryDto>): M.TicketPriceHistoryEntry => ({
+  id: dto.id, at: parseInstant(dto.at), actor: dto.actor, summary: dto.summary,
+  changes: dto.changes.map(c => ({ roomType: c.roomType, projection: c.projection, ticketType: c.ticketType, beforeCents: c.before ? cents(c.before) : null, afterCents: c.after ? cents(c.after) : null }))
+})
+
 export const toPromotion = (dto: Out<typeof S.PromotionDto>): M.Promotion => dto
 
 export const toClubLevel = (dto: Out<typeof S.ClubLevelDto>): M.ClubLevel => dto

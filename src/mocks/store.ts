@@ -59,6 +59,14 @@ export interface UserRec {
   roleId: string; complexId: string | null; active: boolean; lastAccess: string | null; createdAt: string
 }
 
+export interface TicketPriceHistoryRec {
+  id: string
+  at: string
+  actor: string
+  summary: string
+  changes: { roomType: string; projection: string; ticketType: string; beforeCents: number | null; afterCents: number | null }[]
+}
+
 export interface MockState {
   v: 3
   seq: number
@@ -73,6 +81,8 @@ export interface MockState {
   screenings: ScreeningRec[]
   ticketTypes: TicketTypeRec[]
   priceSheets: Record<string, { version: number; prices: PriceRec[] }>
+  /** Guardados de la tarifa por complejo, como los que el servidor saca de `auditoria_cambio`. Opcional para no invalidar datos ya guardados en el navegador. */
+  ticketPriceHistory?: Record<string, TicketPriceHistoryRec[]>
   categories: { id: string; name: string }[]
   products: ProductRec[]
   catalogs: Record<string, CatalogRec[]>

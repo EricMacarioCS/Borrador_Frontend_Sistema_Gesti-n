@@ -157,7 +157,8 @@ export function createHttpAdapters(options: HttpAdapterOptions): Omit<Services, 
           prices: prices.map(p => ({ roomType: p.roomType, projection: p.projection, ticketTypeId: p.ticketTypeId, price: M.money(p.priceCents), onlineFee: M.money(p.onlineFeeCents) }))
         }
         return M.toPriceSheet(M.parse(S.PriceSheetDto, await http.put(path('/complexes/{id}/ticket-prices', complexId), { body }), 'ticket-prices'))
-      }
+      },
+      history: (complexId, signal) => list(path('/complexes/{id}/ticket-price-history', complexId), S.TicketPriceHistoryDto, M.toTicketPriceHistory, 'ticket-price-history', { signal })
     },
 
     products: {
