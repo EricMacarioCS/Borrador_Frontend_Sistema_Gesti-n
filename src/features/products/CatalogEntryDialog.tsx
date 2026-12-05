@@ -1,12 +1,13 @@
 /** Precio, disponibilidad y opciones de un producto en un complejo (`detalle_catalogo`, `disponibilidad_modificador`). */
 import { useId, type FormEvent } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { PackageMinus } from 'lucide-react'
+import { PackageMinus, Save } from 'lucide-react'
 import { keys } from '@/app/queries'
 import { useServices } from '@/app/services'
 import { useSession } from '@/app/stores/session'
 import type { CatalogEntry, Product } from '@/domain/models'
 import BaseDialog from '@/shared/ui/BaseDialog'
+import ActionButton, { actionStatus, DONE_PAUSE_MS } from '@/shared/ui/ActionButton'
 import MoneyInput from '@/shared/ui/MoneyInput'
 import { useDraft } from '@/shared/hooks/draft'
 import { toast, toastError } from '@/shared/hooks/feedback'
@@ -56,7 +57,7 @@ export default function CatalogEntryDialog({ open, complexId, entry, candidates,
       void queryClient.invalidateQueries({ queryKey: keys.products() })
       void queryClient.invalidateQueries({ queryKey: keys.activity() })
       toast(entry ? `${saved.product.name} se actualizó en ${store.complexName(complexId)}.` : `${saved.product.name} se agregó al menú de ${store.complexName(complexId)}.`)
-      onClose()
+      setTimeout(() => { onClose(); save.reset() }, DONE_PAUSE_MS)
     },
     onError: toastError
   })
@@ -73,7 +74,7 @@ export default function CatalogEntryDialog({ open, complexId, entry, candidates,
           <button type="button" className="btn btn-secondary dul-remove" onClick={() => onRemove(entry)}><PackageMinus size={16} /> Quitar del menú</button>
         )}
         <button type="button" className="btn btn-secondary" onClick={onClose}>Cancelar</button>
-        <button type="submit" form={`${id}-form`} className="btn btn-primary" disabled={!valid || save.isPending}>{save.isPending ? 'Guardando…' : 'Guardar'}</button>
+        <ActionButton type="submit" form={`${id}-form`} label="Guardar" pendingLabel="Guardando" doneLabel="Guardado" icon={<Save size={17} />} status={actionStatus(save)} disabled={!valid} />
       </>}>
       <form id={`${id}-form`} className="form-grid catalog-form" noValidate onSubmit={submit}>
         {!entry && (

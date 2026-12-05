@@ -1,18 +1,30 @@
-.sidebar { position: fixed; inset: 0 auto 0 0; z-index: 60; width: var(--sidebar-width); padding: 0 12px; display: flex; flex-direction: column; background: var(--sidebar-bg); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); color: var(--sidebar-ink); }
-.sidebar .brand { height: var(--topbar-height); display: flex; align-items: center; gap: 8px; }
-.sidebar .brand-link { display: flex; align-items: center; padding: 0 8px; text-decoration: none; border-radius: var(--radius-s); }
+/*
+ * Barra lateral flotante, oscura y redondeada. Una «lámpara» ilumina el módulo activo:
+ * una línea de luz en el borde izquierdo con un halo que cae sobre el ícono, y se desliza al cambiar de módulo.
+ */
+.sidebar { position: fixed; top: 12px; bottom: 12px; left: 12px; z-index: 60; width: calc(var(--sidebar-width) - 24px); padding: 0 10px; display: flex; flex-direction: column; border-radius: 26px; background: linear-gradient(180deg, #1c2340 0%, #141a30 55%, #10152a 100%); color: var(--sidebar-ink); box-shadow: 0 22px 48px rgba(11, 21, 48, .32), inset 0 1px 0 rgba(255, 255, 255, .06); }
+.sidebar .brand { height: calc(var(--topbar-height) + 8px); padding-top: 4px; display: flex; align-items: center; gap: 8px; }
+.sidebar .brand-link { display: flex; align-items: center; padding: 0 10px; text-decoration: none; border-radius: var(--radius-s); }
 .sidebar .logo { height: 26px; width: auto; filter: brightness(0) invert(1); }
 .sidebar .close { display: none; margin-left: auto; color: var(--sidebar-ink); }
-.sidebar .close:hover:not(:disabled) { background: var(--sidebar-hover); color: #fff; }
-.sidebar .nav { flex: 1; overflow-y: auto; padding: 4px 0 20px; scrollbar-width: thin; }
-.sidebar .section + .section { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--sidebar-hover); }
-.sidebar .link { min-height: 40px; margin: 1px 0; padding: 0 8px; display: flex; align-items: center; gap: 10px; border-radius: var(--radius-m); color: var(--sidebar-ink); font-size: 14px; text-decoration: none; }
-.sidebar .link svg { stroke-width: 1.75; color: #fff; }
-.sidebar .link:hover { background: var(--sidebar-hover); color: #fff; }
-.sidebar .link.active { background: var(--sidebar-active); color: #fff; font-weight: 600; }
+.sidebar .close:hover:not(:disabled) { background: rgba(255, 255, 255, .08); color: #fff; }
+.sidebar .nav { position: relative; flex: 1; overflow-y: auto; margin: 0 -10px; padding: 4px 10px 20px; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .15) transparent; }
+.sidebar .section + .section { margin-top: 10px; padding-top: 10px; border-top: 1px solid rgba(255, 255, 255, .07); }
+.sidebar .link { position: relative; z-index: 1; min-height: 42px; margin: 2px 0; padding: 0 12px 0 16px; display: flex; align-items: center; gap: 12px; border-radius: 14px; color: rgba(255, 255, 255, .55); font-size: 14px; text-decoration: none; transition: color .25s, background .25s; }
+.sidebar .link svg { flex: none; color: currentColor; transition: color .25s, filter .25s, transform .25s; }
+.sidebar .link:hover { color: rgba(255, 255, 255, .92); background: rgba(255, 255, 255, .04); }
+.sidebar .link.active { color: #fff; font-weight: 600; }
+.sidebar .link.active svg { color: #fff; filter: drop-shadow(0 0 6px rgba(186, 205, 255, .85)); transform: scale(1.06); }
+
+/* La lámpara */
+.sidebar .lamp { position: absolute; top: 0; left: 0; right: 10px; pointer-events: none; transition: transform .45s cubic-bezier(.22, 1, .36, 1), height .45s cubic-bezier(.22, 1, .36, 1); }
+.sidebar .lamp-bulb { position: absolute; left: 0; top: 50%; width: 5px; height: 28px; border-radius: 0 6px 6px 0; background: #fff; transform: translateY(-50%); box-shadow: 0 0 10px 2px rgba(196, 212, 255, .9), 0 0 24px 6px rgba(120, 150, 255, .55); }
+.sidebar .lamp-glow { position: absolute; inset: 0; border-radius: 0 14px 14px 0; background: linear-gradient(90deg, rgba(205, 218, 255, .6) 0%, rgba(160, 182, 255, .28) 30%, rgba(120, 150, 255, .08) 70%, rgba(120, 150, 255, 0) 100%); clip-path: polygon(0 22%, 100% -10%, 100% 110%, 0 78%); }
+
 .sidebar :focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
+@media (prefers-reduced-motion: reduce) { .sidebar .lamp, .sidebar .link, .sidebar .link svg { transition: none; } }
 @media (max-width: 1080px) {
-  .sidebar { transform: translateX(-100%); visibility: hidden; box-shadow: 0 8px 30px rgba(17, 24, 39, .12); }
+  .sidebar { top: 0; bottom: 0; left: 0; border-radius: 0 26px 26px 0; transform: translateX(-100%); visibility: hidden; }
   .sidebar.open { transform: none; visibility: visible; }
   .sidebar .close { display: inline-grid; }
 }

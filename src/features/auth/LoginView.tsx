@@ -1,5 +1,7 @@
 import { useId, useState, type FormEvent } from 'react'
-import { Eye, EyeOff } from 'lucide-react'
+import { ArrowRight, Eye, EyeOff, LockKeyhole, UserRound } from 'lucide-react'
+import LoginArt from './LoginArt'
+import ActionButton from '@/shared/ui/ActionButton'
 import { useServices } from '@/app/services'
 import { useSessionStore } from '@/app/stores/session'
 import { toApiError } from '@/shared/lib/errors'
@@ -41,42 +43,55 @@ export default function LoginView() {
 
   return (
     <div className="login">
-      <aside className="side" aria-hidden="true">
-        <div className="mosaic">{Array.from({ length: 24 }, (_, i) => <i key={i} className={`p p${i % 8}`} />)}</div>
-      </aside>
-      <main className="main">
-      <section className="panel" aria-labelledby="titulo-acceso">
-        <img className="form-logo" src="/logo.svg" alt="Cinépolis" />
-        <h1 id="titulo-acceso">Inicia sesión</h1>
-        <p className="muted">Usa tu correo o usuario para continuar.</p>
-        {notice && <p className="notice warning" role="status">{notice}</p>}
-        <form className="form" noValidate onSubmit={submit}>
-          <div className="field">
-            <label htmlFor={`${id}-login`}>Correo o usuario</label>
-            <input id={`${id}-login`} value={login} onChange={event => setLogin(event.target.value)} className="input" type="text" autoComplete="username" autoCapitalize="none" spellCheck={false} autoFocus aria-invalid={error ? 'true' : undefined} />
+      <div className="login-bg" aria-hidden="true">
+        <i className="blob b1" /><i className="blob b2" /><i className="blob b3" />
+        <svg className="wave" viewBox="0 0 1440 220" preserveAspectRatio="none"><path d="M0 120 C 240 40 480 200 720 130 C 960 60 1200 170 1440 90 L1440 220 L0 220 Z" /></svg>
+        <i className="cloud c1" /><i className="cloud c2" />
+      </div>
+      <main className="login-card">
+        <section className="login-hero" aria-hidden="true">
+          <LoginArt />
+          <div className="login-hero-copy">
+            <p className="login-hello">¡Bienvenido!</p>
+            <p>Sistema de gestión de complejos</p>
           </div>
-          <div className="field">
-            <label htmlFor={`${id}-password`}>Contraseña</label>
-            <div className="password">
-              <input id={`${id}-password`} value={password} onChange={event => setPassword(event.target.value)} className="input" type={show ? 'text' : 'password'} autoComplete="current-password" aria-invalid={error ? 'true' : undefined} />
-              <button type="button" className="icon-btn" aria-label={show ? 'Ocultar contraseña' : 'Mostrar contraseña'} onClick={() => setShow(!show)}>
-                {show ? <EyeOff size={18} /> : <Eye size={18} />}
-              </button>
+        </section>
+        <section className="login-panel" aria-labelledby="titulo-acceso">
+          <img className="form-logo" src="/logo.svg" alt="Cinépolis" />
+          <h1 id="titulo-acceso">Inicia sesión</h1>
+          <p className="muted">Entra con tu correo o tu usuario.</p>
+          {notice && <p className="notice warning" role="status">{notice}</p>}
+          <form className="form" noValidate onSubmit={submit}>
+            <div className="login-field">
+              <label htmlFor={`${id}-login`}>Correo o usuario</label>
+              <div className="login-input">
+                <UserRound size={18} aria-hidden="true" />
+                <input id={`${id}-login`} value={login} onChange={event => setLogin(event.target.value)} type="text" autoComplete="username" autoCapitalize="none" spellCheck={false} autoFocus aria-invalid={error ? 'true' : undefined} placeholder="nombre@cinepolis.com" />
+              </div>
             </div>
-          </div>
-          {error && <p className="notice danger" role="alert">{error}</p>}
-          <button type="submit" className="btn btn-primary btn-block btn-indigo" disabled={busy}>{busy ? 'Entrando…' : 'Continuar'}</button>
-        </form>
-        {services.mode === 'mock' && (
-          <div className="demo">
-            <p><strong>Ambiente de demostración.</strong> Cuentas de prueba (contraseña <code>Demo-2026</code>):</p>
-            <ul>
-              <li><code>admin@cinepolis.test</code>: administrador general.</li>
-              <li><code>gerente.xalapa@cinepolis.test</code>: gerente con acceso solo a su complejo.</li>
-            </ul>
-          </div>
-        )}
-      </section>
+            <div className="login-field">
+              <label htmlFor={`${id}-password`}>Contraseña</label>
+              <div className="login-input">
+                <LockKeyhole size={18} aria-hidden="true" />
+                <input id={`${id}-password`} value={password} onChange={event => setPassword(event.target.value)} type={show ? 'text' : 'password'} autoComplete="current-password" aria-invalid={error ? 'true' : undefined} />
+                <button type="button" className="login-eye" aria-label={show ? 'Ocultar contraseña' : 'Mostrar contraseña'} onClick={() => setShow(!show)}>
+                  {show ? <EyeOff size={18} /> : <Eye size={18} />}
+                </button>
+              </div>
+            </div>
+            {error && <p className="notice danger" role="alert">{error}</p>}
+            <ActionButton type="submit" tone="blue" block label="Entrar" pendingLabel="Entrando" icon={<ArrowRight size={18} />} status={busy ? 'pending' : 'idle'} />
+          </form>
+          {services.mode === 'mock' && (
+            <div className="demo">
+              <p><strong>Ambiente de demostración.</strong> Contraseña <code>Demo-2026</code>:</p>
+              <ul>
+                <li><code>admin</code>: administrador general.</li>
+                <li><code>gerente.xalapa</code>: gerente de un complejo.</li>
+              </ul>
+            </div>
+          )}
+        </section>
       </main>
     </div>
   )
