@@ -54,6 +54,7 @@
   --tone-red: #e4003a; --tone-purple: #7b2ff7; --tone-blue: #1565e0; --tone-amber: #c26a00; --tone-teal: #00857a;
   --rating-aa: #15803d; --rating-a: #16a34a; --rating-b: #facc15; --rating-b15: #ea580c; --rating-c: #dc2626; --rating-d: #111827;
 
+  --font-display: 'Barlow Condensed', 'Montserrat Variable', system-ui, sans-serif;
   --font-title: 'Montserrat Variable', 'Montserrat', system-ui, sans-serif;
   --font-body: 'Inter Variable', 'Inter', system-ui, sans-serif;
 

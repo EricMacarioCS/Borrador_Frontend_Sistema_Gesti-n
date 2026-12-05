@@ -1,5 +1,29 @@
-.catalog-form .rule { border: 1px solid var(--line); border-radius: var(--radius-s); overflow: hidden; }
-.catalog-form .rule h4 { padding: 10px 14px; background: var(--surface-soft); font: 700 14px var(--font-title); }
-.catalog-form .rule h4 small { color: var(--muted); font: 400 12px var(--font-body); }
-.catalog-form .rule td { padding: 6px 14px; }
-.catalog-form .rule input[type='checkbox'] { width: 17px; height: 17px; accent-color: var(--blue); }
+.catalog-form .dul-summary { display: grid; grid-template-columns: 112px minmax(0, 1fr); align-items: center; gap: 14px; padding: 12px; border: 1px solid var(--line); border-radius: var(--radius-m); background: var(--surface-soft); }
+.catalog-form .dul-summary .dul-art.small { height: 84px; font-size: 40px; }
+.catalog-form .dul-summary h3 { font: 800 24px/1.05 var(--font-display); text-transform: uppercase; }
+.catalog-form .dul-summary p { margin-top: 2px; color: var(--muted); font-size: 13px; }
+.catalog-form .dul-kicker { color: var(--muted); font: 500 12px var(--font-body); }
+.catalog-form .dul-available { min-height: 42px; padding: 8px 12px; display: flex; align-items: center; gap: 10px; border: 1.5px solid var(--line-strong); border-radius: var(--radius-s); background: var(--surface-soft); cursor: pointer; }
+.catalog-form .dul-available.on { border-color: var(--success); background: var(--success-soft); }
+.catalog-form .dul-available input { width: 18px; height: 18px; accent-color: var(--success); }
+.catalog-form .dul-available span { display: grid; }
+.catalog-form .dul-available strong { font: 600 14px var(--font-title); }
+.catalog-form .dul-available small { color: var(--muted); font-size: 12px; }
+.catalog-form .dul-hint { margin-top: -6px; }
+.catalog-form .dul-rule { margin: 0; padding: 0; border: 0; min-width: 0; }
+.catalog-form .dul-rule legend { width: 100%; margin-bottom: 8px; padding: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; font: 600 15px var(--font-title); }
+.catalog-form .dul-rule legend small { color: var(--muted); font: 400 12px var(--font-body); }
+.catalog-form .dul-rule legend .action { margin-left: auto; color: var(--blue); }
+.catalog-form .dul-options { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; }
+.catalog-form .dul-option { padding: 10px 12px; display: grid; gap: 8px; border: 1.5px solid var(--line); border-radius: var(--radius-s); background: var(--surface-soft); transition: border-color .2s, background .2s; }
+.catalog-form .dul-option.checked { border-color: var(--blue); background: var(--accent-soft); }
+.catalog-form .dul-option:not(.checked) .dul-option-name span { color: var(--muted); text-decoration: line-through; }
+.catalog-form .dul-option-name { display: flex; align-items: center; gap: 10px; cursor: pointer; font-weight: 500; font-size: 14px; }
+.catalog-form .dul-option-name input { flex: none; width: 17px; height: 17px; accent-color: var(--blue); }
+.catalog-form .dul-option-name small { color: var(--muted); font-size: 12px; }
+.catalog-form .dul-option-extra { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; }
+.catalog-form .dul-option-extra .money-input { flex: 1; }
+.catalog-form .dul-option-extra .input { min-height: 34px; background: var(--surface); }
+@media (max-width: 520px) { .catalog-form .dul-summary { grid-template-columns: 80px minmax(0, 1fr); } }
+.dialog-footer .dul-remove { margin-right: auto; color: var(--danger); }
+.dialog-footer .dul-remove:hover:not(:disabled) { border-color: var(--danger); background: var(--danger-soft); }

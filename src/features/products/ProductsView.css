@@ -8,3 +8,78 @@
 .products-view .switch[aria-checked='true'] .track { background: var(--success); }
 .products-view .switch[aria-checked='true'] .thumb { left: 18px; }
 .products-view .switch[aria-checked='false'] .switch-label { color: var(--muted); }
+
+/* Dulcería con el mismo estilo que la del sitio web: categorías en botones, buscador redondo, secciones y tarjetas. */
+.products-view .dul-title { font: 800 32px/1.02 var(--font-display); letter-spacing: .01em; text-transform: uppercase; }
+.products-view .page-head .eyebrow { margin-bottom: 2px; color: var(--brand); font-weight: 600; text-transform: uppercase; letter-spacing: .06em; }
+
+.dul-bar { margin-bottom: 14px; display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 14px; }
+.dul-complex { min-width: 220px; }
+.dul-search { flex: 1 1 280px; max-width: 420px; min-height: 40px; display: flex; align-items: center; gap: 8px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--surface); }
+.dul-search:focus-within { border-color: var(--blue); box-shadow: 0 0 0 3px var(--accent-soft); }
+.dul-search svg { flex: none; color: var(--muted); }
+.dul-search input { flex: 1; min-width: 0; min-height: 38px; border: 0; background: transparent; font-size: 14px; }
+.dul-search input:focus { outline: none; }
+.dul-search input::-webkit-search-cancel-button { display: none; }
+.dul-clear { flex: none; width: 24px; height: 24px; display: grid; place-items: center; border: 0; border-radius: 50%; background: #f3f4f6; color: var(--muted); }
+.dul-layout { margin-left: auto; display: inline-flex; padding: 3px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); }
+.dul-layout button { min-height: 32px; padding: 0 12px; display: inline-flex; align-items: center; gap: 6px; border: 0; border-radius: 999px; background: transparent; color: var(--muted); font: 500 13px var(--font-body); }
+.dul-layout button[aria-pressed='true'] { background: var(--brand); color: #fff; }
+
+.dul-status { margin-bottom: 14px; display: flex; flex-wrap: wrap; gap: 8px; }
+.dul-stat { min-height: 34px; padding: 0 14px; display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--muted); font-size: 13px; }
+.dul-stat strong { color: var(--ink); font: 700 15px var(--font-title); }
+.dul-stat.on strong { color: var(--success); }
+.dul-stat.off strong { color: var(--danger); }
+.dul-stat:hover { border-color: var(--line-strong); }
+.dul-stat[aria-pressed='true'] { border-color: var(--brand); background: var(--brand-soft); color: var(--ink); }
+
+.dul-chips { margin-bottom: 20px; display: flex; flex-wrap: wrap; gap: 8px; }
+.dul-chip { min-height: 36px; padding: 0 14px; display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--surface); color: var(--ink); font: 500 14px var(--font-body); transition: border-color .2s, background .2s; }
+.dul-chip span { opacity: .65; font-size: 12px; }
+.dul-chip:hover { border-color: var(--brand); }
+.dul-chip[aria-pressed='true'] { border-color: var(--brand); background: var(--brand); color: #fff; }
+.dul-chip[aria-pressed='true'] span { opacity: .85; }
+
+.dul-sections { display: grid; grid-template-columns: minmax(0, 1fr); gap: 30px; }
+.dul-section-title { margin-bottom: 14px; padding-bottom: 8px; display: flex; align-items: baseline; gap: 8px; border-bottom: 1px solid var(--line); font: 800 26px/1.05 var(--font-display); letter-spacing: .02em; text-transform: uppercase; }
+.dul-section-title span { color: var(--muted); font: 500 13px var(--font-body); letter-spacing: 0; text-transform: none; }
+
+.dul-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 16px; }
+.dul-card { display: grid; grid-template-rows: auto 1fr auto auto; gap: 12px; padding: 16px; border: 1px solid var(--card-line); border-radius: var(--radius-m); background: var(--surface); transition: transform .25s cubic-bezier(.22, 1, .36, 1), box-shadow .25s cubic-bezier(.22, 1, .36, 1), border-color .2s; }
+.dul-card:hover { transform: translateY(-3px); border-color: var(--line-strong); box-shadow: 0 12px 26px rgba(17, 24, 39, .12); }
+.dul-card.off { background: var(--surface-soft); }
+.dul-card.off .dul-art { filter: grayscale(.85); opacity: .7; }
+.dul-card.off .dul-copy, .dul-card.off .dul-price { opacity: .7; }
+.dul-art-wrap { position: relative; }
+.dul-art { height: 130px; display: grid; place-items: center; border-radius: var(--radius-s); background: linear-gradient(140deg, hsl(var(--hue) 45% 38%), #111827); color: rgba(255, 255, 255, .85); font: 800 60px var(--font-display); }
+.dul-art.photo { overflow: hidden; background: var(--surface-soft); }
+.dul-art.photo img { width: 100%; height: 100%; object-fit: cover; transition: transform .3s cubic-bezier(.22, 1, .36, 1); }
+.dul-card:hover .dul-art.photo img { transform: scale(1.04); }
+.dul-badge { position: absolute; top: 8px; left: 8px; padding: 2px 10px; border-radius: 999px; background: var(--danger); color: #fff; font: 600 12px var(--font-body); }
+.dul-copy { display: grid; gap: 4px; align-content: start; }
+.dul-kicker { color: var(--muted); font: 500 12px var(--font-body); }
+.dul-copy h3 { font: 600 15px var(--font-title); }
+.dul-copy p { color: var(--muted); font-size: 13px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.dul-price { display: grid; gap: 2px; }
+.dul-price strong { font: 700 17px var(--font-title); }
+.dul-price small { color: var(--muted); font-size: 12px; }
+.dul-foot { padding-top: 12px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; border-top: 1px solid var(--line); }
+.dul-where { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; }
+.dul-up { color: var(--danger); }
+.dul-down { color: var(--success); }
+
+@media (prefers-reduced-motion: reduce) {
+  .dul-card, .dul-art.photo img { transition: none; }
+  .dul-card:hover, .dul-card:hover .dul-art.photo img { transform: none; }
+}
+@media (max-width: 640px) {
+  .dul-search { max-width: none; flex-basis: 100%; }
+  .dul-layout { margin-left: 0; }
+  .dul-complex { flex: 1 1 100%; }
+  /* En celular, estados y categorías se desplazan de lado en una sola línea. */
+  .dul-status, .dul-chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+  .dul-status::-webkit-scrollbar, .dul-chips::-webkit-scrollbar { display: none; }
+  .dul-stat, .dul-chip { flex: none; }
+  .products-view .dul-title { font-size: 28px; }
+}
