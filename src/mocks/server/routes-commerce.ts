@@ -6,6 +6,7 @@ import {
   requireChain, requireScope, route, strings, text, type Context
 } from './core'
 import { catalogJson, productJson } from './views'
+import { ladderProblem } from '@/domain/club'
 
 /* Tipos de boleto y tarifas */
 
@@ -313,6 +314,7 @@ function readPromotion(ctx: Context): Omit<PromotionRec, 'id' | 'version'> {
 }
 
 route('POST', '/promotions', 'promotions.manage', ctx => {
+  requireChain(ctx, 'las promociones')
   const promotion: PromotionRec = { id: nextId(ctx.state, 'promo'), version: 1, ...readPromotion(ctx) }
   ctx.state.promotions.unshift(promotion)
   logActivity(ctx, 'Promociones', `Creó la promoción ${promotion.name}.`)
@@ -320,6 +322,7 @@ route('POST', '/promotions', 'promotions.manage', ctx => {
 })
 
 route('PUT', '/promotions/:id', 'promotions.manage', ctx => {
+  requireChain(ctx, 'las promociones')
   const promotion = ctx.state.promotions.find(p => p.id === ctx.params[0]) ?? fail(404, 'NOT_FOUND')
   checkVersion(promotion, body(ctx).version)
   Object.assign(promotion, readPromotion(ctx), { version: promotion.version + 1 })
@@ -329,7 +332,34 @@ route('PUT', '/promotions/:id', 'promotions.manage', ctx => {
 
 route('GET', '/club-levels', 'any', ctx => ok({ items: ctx.state.clubLevels }))
 
+/** Igual que el servidor: todos los niveles a la vez y formando una escalera de visitas. */
+route('PUT', '/club-levels', 'promotions.manage', ctx => {
+  requireChain(ctx, 'los niveles del Club')
+  const items = list(body(ctx), 'levels').map(raw => {
+    const input = raw as Record<string, unknown>
+    const level = ctx.state.clubLevels.find(l => l.id === input.id) ?? invalid('El nivel no existe.', 'levels')
+    checkVersion(level, input.version)
+    const minVisits = integer(input, 'minVisits', 'Visitas mínimas', 0, 365)
+    const maxVisits = input.maxVisits === null ? null : integer(input, 'maxVisits', 'Visitas máximas', 0, 365)
+    if (maxVisits !== null && maxVisits < minVisits) invalid('Las visitas máximas no pueden ser menores que las mínimas.', 'maxVisits')
+    const pointsPercent = Number(input.pointsPercent)
+    if (!(pointsPercent > 0 && pointsPercent <= 100)) invalid('El porcentaje de puntos va de más de 0 a 100.', 'pointsPercent')
+    return { level, next: { name: text(input, 'name', 'el nombre', { max: 50 }), minVisits, maxVisits, pointsPercent, benefits: text(input, 'benefits', 'los beneficios', { optional: true, max: 2000 }) } }
+  })
+  if (items.length !== ctx.state.clubLevels.length || new Set(items.map(i => i.level.id)).size !== items.length) invalid('Envía todos los niveles del Club, ni más ni menos.', 'levels')
+  const problem = ladderProblem(items.map(i => i.next))
+  if (problem) invalid(problem, 'levels')
+  for (const { level, next } of items) {
+    if (JSON.stringify(next) === JSON.stringify({ name: level.name, minVisits: level.minVisits, maxVisits: level.maxVisits, pointsPercent: level.pointsPercent, benefits: level.benefits })) continue
+    Object.assign(level, next, { version: level.version + 1 })
+    logActivity(ctx, 'Club', `Actualizó el nivel ${level.name}.`)
+  }
+  ctx.state.clubLevels.sort((a, b) => a.minVisits - b.minVisits)
+  return ok({ items: ctx.state.clubLevels })
+})
+
 route('PUT', '/club-levels/:id', 'promotions.manage', ctx => {
+  requireChain(ctx, 'los niveles del Club')
   const level = ctx.state.clubLevels.find(l => l.id === ctx.params[0]) ?? fail(404, 'NOT_FOUND')
   const input = body(ctx)
   checkVersion(level, input.version)
@@ -337,7 +367,7 @@ route('PUT', '/club-levels/:id', 'promotions.manage', ctx => {
   const maxVisits = input.maxVisits === null ? null : integer(input, 'maxVisits', 'Visitas máximas', 0, 365)
   if (maxVisits !== null && maxVisits < minVisits) invalid('Las visitas máximas no pueden ser menores que las mínimas.', 'maxVisits')
   const pointsPercent = Number(input.pointsPercent)
-  if (!(pointsPercent >= 0 && pointsPercent <= 100)) invalid('El porcentaje de puntos va de 0 a 100.', 'pointsPercent')
+  if (!(pointsPercent > 0 && pointsPercent <= 100)) invalid('El porcentaje de puntos va de más de 0 a 100.', 'pointsPercent')
   Object.assign(level, {
     name: text(input, 'name', 'el nombre', { max: 60 }), minVisits, maxVisits, pointsPercent,
     benefits: text(input, 'benefits', 'los beneficios', { optional: true, max: 1000 }), version: level.version + 1

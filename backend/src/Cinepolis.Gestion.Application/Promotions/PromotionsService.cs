@@ -15,7 +15,9 @@ public sealed record PromotionInput(
     bool? AppliesToAll, IReadOnlyList<string>? ComplexIds, string? ClubLevelId);
 
 public sealed record ClubLevelDto(string Id, long Version, string Name, int MinVisits, int? MaxVisits, decimal PointsPercent, string Benefits);
-public sealed record ClubLevelInput(long? Version, string? Name, int? MinVisits, int? MaxVisits, decimal? PointsPercent, string? Benefits);
+public sealed record ClubLevelInput(long? Version, string? Name, int? MinVisits, int? MaxVisits, decimal? PointsPercent, string? Benefits, string? Id = null);
+/// <summary>Todos los niveles a la vez: así se revisa que los rangos de visitas no se encimen ni dejen huecos.</summary>
+public sealed record ClubLevelsInput(IReadOnlyList<ClubLevelInput>? Levels);
 
 public sealed record PromotionRecord(
     int Id, long Version, string Name, string Kind, string? Description, string? Restrictions, DateOnly ValidFrom, DateOnly? ValidTo,
@@ -40,13 +42,16 @@ public interface IPromotionRepository
 
 /// <summary>Promociones con vigencia, alcance por complejo y nivel del Club; niveles del Club.</summary>
 public sealed class PromotionsService(
-    IPromotionRepository promotions, IAuditLog audit, IUnitOfWork unitOfWork)
+    IPromotionRepository promotions, ICurrentUser user, IAuditLog audit, IUnitOfWork unitOfWork)
 {
+    private const string ChainOnly = "Las promociones y el Club son de toda la cadena: solo el administrador los modifica.";
+
     public async Task<ListDto<PromotionDto>> ListAsync(CancellationToken ct) =>
         ListDto.Of((await promotions.ListAsync(null, ct)).Select(ToDto));
 
     public async Task<PromotionDto> SaveAsync(string? routeId, PromotionInput input, CancellationToken ct)
     {
+        user.RequireChain(ChainOnly);
         int? id = routeId is null ? null : Input.RouteId(routeId);
         if (!Codes.PromotionKinds.IsKnownCode(input.Kind)) throw Fail.Validation("Tipo de promoción desconocido.", "kind");
         var validFrom = ClockTime.ParseDate(input.ValidFrom, "validFrom", "Inicio de vigencia");
@@ -89,16 +94,75 @@ public sealed class PromotionsService(
     public async Task<ListDto<ClubLevelDto>> ListClubLevelsAsync(CancellationToken ct) =>
         ListDto.Of((await promotions.ClubLevelsAsync(null, ct)).Select(ToDto));
 
-    public async Task<ClubLevelDto> SaveClubLevelAsync(string routeId, ClubLevelInput input, CancellationToken ct)
+    private static ClubLevelRecord ReadLevel(int id, ClubLevelInput input)
     {
-        var id = Input.RouteId(routeId);
         var version = Input.Version(input.Version);
         var minVisits = Input.Integer(input.MinVisits, "Visitas mínimas", "minVisits", 0, 365);
         int? maxVisits = input.MaxVisits is null ? null : Input.Integer(input.MaxVisits, "Visitas máximas", "maxVisits", 0, 365);
         if (maxVisits < minVisits) throw Fail.Validation("Las visitas máximas no pueden ser menores que las mínimas.", "maxVisits");
         if (input.PointsPercent is not (> 0 and <= 100)) throw Fail.Validation("El porcentaje de puntos va de más de 0 a 100.", "pointsPercent");
-        var level = new ClubLevelRecord(id, version, Input.Text(input.Name, "el nombre", "name", 50), minVisits, maxVisits,
+        return new ClubLevelRecord(id, version, Input.Text(input.Name, "el nombre", "name", 50), minVisits, maxVisits,
             decimal.Round(input.PointsPercent.Value, 2), Input.OptionalText(input.Benefits, "los beneficios", "benefits", 2000));
+    }
+
+    /// <summary>
+    /// Los niveles forman una escalera: el primero empieza en 0 visitas, cada uno empieza justo después del anterior
+    /// y solo el último queda sin límite. Así cada socio cae en un solo nivel.
+    /// </summary>
+    public static void CheckLadder(IReadOnlyList<ClubLevelRecord> levels)
+    {
+        var sorted = levels.OrderBy(l => l.MinVisits).ToList();
+        if (sorted.Select(l => l.Name.Trim().ToLowerInvariant()).Distinct().Count() != sorted.Count)
+            throw Fail.Validation("Dos niveles tienen el mismo nombre.", "levels");
+        if (sorted.Count > 0 && sorted[0].MinVisits != 0)
+            throw Fail.Validation($"El primer nivel ({sorted[0].Name}) debe empezar en 0 visitas.", "levels");
+        for (var i = 0; i < sorted.Count; i++)
+        {
+            var level = sorted[i];
+            var last = i == sorted.Count - 1;
+            if (last && level.MaxVisits is not null) throw Fail.Validation($"El último nivel ({level.Name}) debe quedar sin límite de visitas.", "levels");
+            if (!last && level.MaxVisits is null) throw Fail.Validation($"Solo el último nivel puede quedar sin límite; {level.Name} no lo es.", "levels");
+            if (!last && sorted[i + 1].MinVisits != level.MaxVisits + 1)
+                throw Fail.Validation($"{sorted[i + 1].Name} debe empezar en {level.MaxVisits + 1} visitas, justo después de {level.Name}.", "levels");
+        }
+    }
+
+    public async Task<ListDto<ClubLevelDto>> SaveClubLevelsAsync(ClubLevelsInput input, CancellationToken ct)
+    {
+        user.RequireChain(ChainOnly);
+        var levels = Input.List(input.Levels, "levels").Select(l => ReadLevel(Input.BodyId(l.Id, "El nivel", "levels"), l)).ToList();
+        if (levels.Select(l => l.Id).Distinct().Count() != levels.Count) throw Fail.Validation("Hay niveles repetidos.", "levels");
+        CheckLadder(levels);
+
+        await unitOfWork.InTransactionAsync(async token =>
+        {
+            var current = await promotions.ClubLevelsAsync(null, token);
+            if (current.Count != levels.Count || current.Any(c => levels.All(l => l.Id != c.Id)))
+                throw Fail.Validation("Envía todos los niveles del Club, ni más ni menos.", "levels");
+            foreach (var level in levels)
+            {
+                var version = await promotions.LockClubLevelAsync(level.Id, token) ?? throw Fail.NotFound();
+                if (version != level.Version) throw Fail.VersionConflict(version);
+            }
+            foreach (var level in levels)
+            {
+                var before = current.Single(c => c.Id == level.Id);
+                if (before with { Version = level.Version } == level) continue;
+                await promotions.UpdateClubLevelAsync(level, token);
+                await audit.RecordAsync("Club", $"Actualizó el nivel {level.Name}.", "nivel_club", level.Id.ToString(), AuditAction.Update, token,
+                    details: new { antes = ToDto(before), despues = ToDto(level) });
+            }
+            return true;
+        }, ct);
+        return ListDto.Of((await promotions.ClubLevelsAsync(null, ct)).Select(ToDto));
+    }
+
+    public async Task<ClubLevelDto> SaveClubLevelAsync(string routeId, ClubLevelInput input, CancellationToken ct)
+    {
+        user.RequireChain(ChainOnly);
+        var id = Input.RouteId(routeId);
+        var version = Input.Version(input.Version);
+        var level = ReadLevel(id, input);
 
         await unitOfWork.InTransactionAsync(async token =>
         {

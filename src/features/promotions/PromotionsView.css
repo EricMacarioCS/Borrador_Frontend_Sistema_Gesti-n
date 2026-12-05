@@ -1,5 +1,75 @@
-.promotions-view .spaced { margin-bottom: 12px; }
-.promotions-view .levels { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; }
-.promotions-view .level { display: grid; gap: 6px; justify-items: start; }
-.promotions-view .level h2 { font: 700 18px var(--font-title); }
-.promotions-view code { font-size: 12px; }
+/* Promociones y Club: mismo lenguaje visual que Tarifas y Dulcería, con lo mínimo en pantalla. */
+.promotions-view .pro-title { font: 800 32px/1.02 var(--font-display); letter-spacing: .01em; text-transform: uppercase; }
+.promotions-view .pro-eyebrow { margin-bottom: 2px; color: var(--brand); font-weight: 600; text-transform: uppercase; letter-spacing: .06em; }
+.pro-spaced { margin-bottom: 12px; }
+.pro-hint { margin-top: 12px; }
+
+/* Filtros */
+.pro-filters { margin-bottom: 16px; display: flex; gap: 8px; overflow-x: auto; }
+.pro-chip { flex: none; min-height: 36px; padding: 0 14px; display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--surface); color: var(--ink); font: 500 14px var(--font-body); }
+.pro-chip span { opacity: .65; font-size: 12px; }
+.pro-chip:hover { border-color: var(--brand); }
+.pro-chip[aria-pressed='true'] { border-color: var(--brand); background: var(--brand); color: #fff; }
+
+/* Tarjetas de promoción */
+.pro-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.pro-card { padding: 16px 18px; display: grid; grid-template-columns: 110px 1fr auto; align-items: center; gap: 18px; }
+.pro-card-ended { opacity: .75; }
+.pro-kind { justify-self: start; padding: 6px 10px; border-radius: 8px; background: linear-gradient(140deg, var(--brand), #111827); color: #fff; font: 800 16px/1 var(--font-display); text-transform: uppercase; letter-spacing: .02em; text-align: center; }
+.pro-card-copy h3 { font: 800 22px/1.05 var(--font-display); text-transform: uppercase; }
+.pro-card-copy p { margin-top: 3px; color: var(--muted); font-size: 14px; }
+.pro-card-copy .pro-meta { margin-top: 6px; color: var(--ink); font-size: 13px; }
+.pro-card-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.pro-end { color: var(--danger); }
+
+/* Formulario */
+.pro-fieldset { margin: 0; padding: 0; border: 0; display: grid; gap: 8px; }
+.pro-fieldset legend { margin-bottom: 6px; padding: 0; font-weight: 600; font-size: 14px; }
+.pro-segments { display: flex; flex-wrap: wrap; gap: 6px; }
+.pro-segment { min-height: 36px; padding: 0 14px; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--surface); color: var(--ink); font: 500 14px var(--font-body); cursor: pointer; }
+.pro-segment:hover { border-color: var(--brand); }
+.pro-segment[aria-checked='true'], .pro-segment[aria-pressed='true'] { border-color: var(--brand); background: var(--brand); color: #fff; }
+.pro-segments-small .pro-segment { min-height: 30px; padding: 0 10px; font-size: 13px; }
+.pro-dates { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; }
+.pro-dates .field { min-width: 160px; }
+.pro-dates > .select { width: auto; min-width: 220px; }
+
+/* Barra de cambios sin guardar (igual que en Tarifas) */
+.pro-savebar { position: sticky; top: calc(var(--topbar-height) + 10px); z-index: 5; margin-bottom: 16px; padding: 12px 14px 12px 18px; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; border-radius: var(--radius-l); background: var(--navy-950); color: #fff; box-shadow: var(--shadow-float); }
+.pro-savebar-text { margin-right: auto; display: grid; }
+.pro-savebar-text small { color: rgba(255, 255, 255, .75); }
+.pro-savebar .btn-secondary { background: transparent; color: #fff; border-color: rgba(255, 255, 255, .4); }
+.pro-savebar .btn-primary { background: #fff; color: var(--navy-950); border-color: #fff; }
+
+/* Escalera de niveles */
+.pro-ladder { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; counter-reset: level; }
+.pro-level { position: relative; padding: 18px; display: grid; align-content: start; gap: 12px; border-top: 4px solid var(--brand); }
+.pro-level:nth-child(2) { border-top-color: #4f46e5; }
+.pro-level:nth-child(3) { border-top-color: #111827; }
+.pro-level-changed { box-shadow: 0 0 0 2px var(--brand); }
+.pro-level-step { position: absolute; top: 14px; right: 16px; color: var(--muted); font: 800 28px/1 var(--font-display); opacity: .35; }
+.pro-level-name { width: calc(100% - 40px); padding: 2px 4px; margin-left: -4px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--ink); font: 800 24px/1.1 var(--font-display); text-transform: uppercase; }
+.pro-level-name:hover, .pro-level-name:focus { border-color: var(--line-strong); background: var(--surface); outline: none; }
+.pro-level-visits { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 15px; }
+.pro-level-visits small { width: 100%; color: var(--muted); font-size: 12px; }
+.pro-level-points { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
+.pro-mini { width: 74px; min-height: 34px; padding: 0 8px; text-align: right; font-weight: 600; }
+.pro-level-benefits { min-height: 72px; font-size: 13px; }
+
+@media (max-width: 720px) {
+  .promotions-view .pro-title { font-size: 28px; }
+  .pro-card { grid-template-columns: 1fr; gap: 10px; }
+  .pro-card-actions { justify-content: flex-start; }
+}
+
+/* Lo que se elige se resalta */
+.pro-chip, .pro-segment { gap: 6px; display: inline-flex; align-items: center; transition: background .2s, border-color .2s, color .2s, box-shadow .2s, transform .1s; }
+.pro-chip:active, .pro-segment:active { transform: scale(.97); }
+.pro-chip[aria-pressed='true'], .pro-segment[aria-checked='true'], .pro-segment[aria-pressed='true'] { box-shadow: 0 4px 12px rgba(43, 58, 159, .28); font-weight: 600; }
+.pro-card { border: 1px solid var(--card-line, var(--line)); transition: border-color .2s, box-shadow .2s, transform .2s; }
+.pro-card:hover { border-color: var(--brand); box-shadow: 0 10px 24px rgba(17, 24, 39, .10); transform: translateY(-2px); }
+.pro-card-selected { border-color: var(--brand); box-shadow: 0 0 0 2px var(--brand), 0 10px 24px rgba(43, 58, 159, .18); }
+.pro-level { transition: box-shadow .2s, transform .2s; }
+.pro-level:focus-within { box-shadow: 0 0 0 2px var(--brand), 0 12px 26px rgba(43, 58, 159, .16); transform: translateY(-2px); }
+.pro-form .input:focus, .pro-form .textarea:focus, .pro-form .select:focus, .promotions-view .pro-mini:focus { border-color: var(--brand); box-shadow: 0 0 0 3px var(--brand-soft); outline: none; }
+@media (prefers-reduced-motion: reduce) { .pro-card, .pro-level, .pro-chip, .pro-segment { transition: none; transform: none !important; } }

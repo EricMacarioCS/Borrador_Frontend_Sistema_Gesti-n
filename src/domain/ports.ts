@@ -83,7 +83,8 @@ export interface PromotionsPort {
   create(input: PromotionInput): Promise<Promotion>
   update(id: Id, input: PromotionInput & { version: number }): Promise<Promotion>
   listClubLevels(signal?: AbortSignal): Promise<ClubLevel[]>
-  saveClubLevel(level: ClubLevel): Promise<ClubLevel>
+  /** Guarda todos los niveles a la vez: el servidor revisa que los rangos de visitas formen una escalera. */
+  saveClubLevels(levels: ClubLevel[]): Promise<ClubLevel[]>
 }
 
 export interface ContentPort {

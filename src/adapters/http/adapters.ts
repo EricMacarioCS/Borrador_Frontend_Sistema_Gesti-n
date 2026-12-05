@@ -197,8 +197,8 @@ export function createHttpAdapters(options: HttpAdapterOptions): Omit<Services, 
         return M.toPromotion(M.parse(S.PromotionDto, await http.put(path('/promotions/{id}', id), { body: input }), 'promotion'))
       },
       listClubLevels: signal => list('/club-levels', S.ClubLevelDto, M.toClubLevel, 'club-levels', { signal }),
-      async saveClubLevel(level) {
-        return M.toClubLevel(M.parse(S.ClubLevelDto, await http.put(path('/club-levels/{id}', level.id), { body: level }), 'club-level'))
+      async saveClubLevels(levels) {
+        return M.parse(S.ListOf(S.ClubLevelDto), await http.put('/club-levels', { body: { levels } }), 'club-levels').items.map(M.toClubLevel)
       }
     },
 

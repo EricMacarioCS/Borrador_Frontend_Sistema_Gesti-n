@@ -1,38 +1,92 @@
+/**
+ * Promociones y Club. Casos de uso (solo administrador de la cadena): crear y editar promociones (con vigencia,
+ * complejos y reglas) y configurar los niveles del Club. Pensado para hacer cada tarea con los menos pasos:
+ * la lista se filtra con un clic, y duplicar o terminar una promoción no requiere abrir el formulario.
+ */
 import { useState } from 'react'
-import { Pencil, Plus } from 'lucide-react'
-import ClubLevelDialog from './ClubLevelDialog'
-import PromotionDialog from './PromotionDialog'
-import { useClubLevels, usePromotions } from '@/app/queries'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { CalendarX, Check, Copy, Pencil, Plus } from 'lucide-react'
+import ClubLevels from './ClubLevels'
+import PromotionDialog, { type PromotionDialogMode } from './PromotionDialog'
+import { keys, useClubLevels, usePromotions } from '@/app/queries'
+import { useServices } from '@/app/services'
 import { useSession } from '@/app/stores/session'
 import { PROMOTION_LABELS } from '@/domain/labels'
-import type { ClubLevel, Promotion } from '@/domain/models'
+import type { Promotion } from '@/domain/models'
 import StateView from '@/shared/ui/StateView'
+import ActionButton from '@/shared/ui/ActionButton'
+import { confirmAction, toast, toastError } from '@/shared/hooks/feedback'
 import { formatDate } from '@/shared/lib/datetime'
 import './PromotionsView.css'
 
+type Status = 'active' | 'upcoming' | 'ended'
+const STATUS: Record<Status, { label: string; tone: string }> = {
+  active: { label: 'Vigentes', tone: 'success' },
+  upcoming: { label: 'Próximas', tone: 'info' },
+  ended: { label: 'Terminadas', tone: 'muted' }
+}
+
 export default function PromotionsView() {
   const store = useSession()
+  const { promotions: port } = useServices()
+  const queryClient = useQueryClient()
   const promotions = usePromotions()
   const levels = useClubLevels()
   const [tab, setTab] = useState<'promotions' | 'club'>('promotions')
-  const [editing, setEditing] = useState<{ promotion: Promotion | null } | null>(null)
-  const [editingLevel, setEditingLevel] = useState<ClubLevel | null>(null)
+  const [filter, setFilter] = useState<Status>('active')
+  const [dialog, setDialog] = useState<PromotionDialogMode | null>(null)
+  const today = store.today()
+  const canEdit = store.chainAdmin
 
-  function state(p: Promotion) {
-    const today = store.today()
-    if (p.validTo && p.validTo < today) return { label: 'Vencida', tone: 'muted' }
-    return p.validFrom > today ? { label: 'Programada', tone: 'info' } : { label: 'Vigente', tone: 'success' }
+  const status = (p: Promotion): Status => p.validTo && p.validTo < today ? 'ended' : p.validFrom > today ? 'upcoming' : 'active'
+  const all = promotions.data ?? []
+  const counts = { active: 0, upcoming: 0, ended: 0 }
+  for (const p of all) counts[status(p)]++
+  const shown = all.filter(p => status(p) === filter).sort((a, b) => (a.validTo ?? '9999').localeCompare(b.validTo ?? '9999') || a.name.localeCompare(b.name))
+
+  const levelName = (id: string | null) => id ? `Socios ${levels.data?.find(l => l.id === id)?.name ?? 'del Club'}` : 'Todo el público'
+  const where = (p: Promotion) => p.appliesToAll ? 'Toda la cadena' : p.complexIds.length === 1 ? store.complexName(p.complexIds[0]!) : `${p.complexIds.length} complejos`
+  const when = (p: Promotion) => {
+    const s = status(p)
+    if (s === 'upcoming') return `Empieza el ${formatDate(p.validFrom, 'short')}`
+    if (s === 'ended') return `Terminó el ${formatDate(p.validTo!, 'short')}`
+    return p.validTo ? (p.validTo === today ? 'Termina hoy' : `Hasta el ${formatDate(p.validTo, 'short')}`) : 'Sin fecha de fin'
   }
-  const sorted = [...(promotions.data ?? [])].sort((a, b) => Number(state(a).label === 'Vencida') - Number(state(b).label === 'Vencida') || a.name.localeCompare(b.name))
-  const levelName = (id: string | null) => id ? levels.data?.find(l => l.id === id)?.name ?? '—' : 'Todo público'
+
+  const endToday = useMutation({
+    mutationFn: (p: Promotion) => {
+      const { id, version, ...input } = p
+      return port.update(id, { ...input, validTo: today, version })
+    },
+    onSuccess: saved => {
+      void queryClient.invalidateQueries({ queryKey: keys.promotions() })
+      void queryClient.invalidateQueries({ queryKey: keys.activity() })
+      toast(`${saved.name} termina hoy.`)
+    },
+    onError: toastError
+  })
+
+  async function askEnd(p: Promotion) {
+    const ok = await confirmAction({
+      title: 'Terminar la promoción',
+      text: `${p.name} deja de mostrarse en el sitio web después de hoy (${where(p).toLowerCase()}). Las ventas que ya la usaron no cambian. ¿Seguro?`,
+      confirmLabel: 'Sí, termina hoy', danger: true
+    })
+    if (ok) endToday.mutate(p)
+  }
 
   return (
     <section className="promotions-view">
       <div className="page-head">
         <div>
-          <h1>Promociones y Club</h1>
+          <p className="eyebrow pro-eyebrow">Comercial</p>
+          <h1 className="pro-title">{tab === 'promotions' ? 'Promociones' : 'Niveles del Club'}</h1>
         </div>
-        {tab === 'promotions' && <button type="button" className="btn btn-primary" onClick={() => setEditing({ promotion: null })}><Plus size={16} /> Nueva promoción</button>}
+        {tab === 'promotions' && canEdit && (
+          <div className="page-actions">
+            <ActionButton label="Nueva promoción" icon={<Plus size={17} />} onClick={() => setDialog({ promotion: null })} />
+          </div>
+        )}
       </div>
 
       <div className="tabs" role="tablist" aria-label="Secciones">
@@ -40,48 +94,48 @@ export default function PromotionsView() {
         <button type="button" role="tab" aria-selected={tab === 'club'} onClick={() => setTab('club')}>Niveles del Club</button>
       </div>
 
+      {!canEdit && <p className="notice small pro-spaced">Las promociones y el Club son de toda la cadena: solo el administrador los modifica.</p>}
+
       {tab === 'promotions' ? (
-        <StateView loading={promotions.isPending} error={promotions.error} empty={!sorted.length} skeleton="rows"
-          emptyTitle="Sin promociones" onRetry={() => void promotions.refetch()}>
-          <div className="panel table-wrap">
-            <table className="data">
-              <thead><tr><th>Promoción</th><th>Tipo</th><th>Restricciones</th><th>Complejos</th><th>Socios</th><th>Vigencia</th><th>Estado</th><th className="actions-col"><span className="visually-hidden">Acciones</span></th></tr></thead>
-              <tbody>
-                {sorted.map(p => (
-                  <tr key={p.id} className={state(p).label === 'Vencida' ? 'row-off' : undefined}>
-                    <td><span className="stack"><strong>{p.name}</strong><small>{p.description}</small></span></td>
-                    <td>{PROMOTION_LABELS[p.kind]}</td>
-                    <td className="small">{p.restrictions}</td>
-                    <td>{p.appliesToAll ? 'Toda la cadena' : `${p.complexIds.length} ${p.complexIds.length === 1 ? 'complejo' : 'complejos'}`}</td>
-                    <td>{levelName(p.clubLevelId)}</td>
-                    <td>{formatDate(p.validFrom, 'short')} – {p.validTo ? formatDate(p.validTo, 'short') : 'sin fin'}</td>
-                    <td><span className={`pill ${state(p).tone}`}>{state(p).label}</span></td>
-                    <td className="actions-col"><button type="button" className="action" aria-label={`Editar ${p.name}`} onClick={() => setEditing({ promotion: p })}><Pencil size={15} /> Editar</button></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </StateView>
-      ) : (
-        <StateView loading={levels.isPending} error={levels.error} skeleton="rows" onRetry={() => void levels.refetch()}>
-          <p className="notice small spaced">Los niveles se calculan con las visitas del semestre (tabla <code>nivel_club</code>). Las cuentas de los socios no se administran aquí.</p>
-          <div className="levels">
-            {levels.data?.map(level => (
-              <article key={level.id} className="panel panel-pad level">
-                <h2>{level.name}</h2>
-                <p className="muted">{level.maxVisits === null ? `${level.minVisits} visitas o más` : `De ${level.minVisits} a ${level.maxVisits} visitas`} por semestre</p>
-                <p><strong>{level.pointsPercent} %</strong> del gasto en puntos</p>
-                <p className="small">{level.benefits || 'Sin beneficios descritos.'}</p>
-                <button type="button" className="action" aria-label={`Editar ${level.name}`} onClick={() => setEditingLevel(level)}><Pencil size={15} /> Editar</button>
-              </article>
+        <>
+          <div className="pro-filters" role="group" aria-label="Filtrar por vigencia">
+            {(Object.keys(STATUS) as Status[]).map(key => (
+              <button key={key} type="button" className="pro-chip" aria-pressed={filter === key} onClick={() => setFilter(key)}>
+                {filter === key && <Check size={14} aria-hidden="true" />}{STATUS[key].label} <span>{counts[key]}</span>
+              </button>
             ))}
           </div>
-        </StateView>
-      )}
+          <StateView loading={promotions.isPending} error={promotions.error} skeleton="cards" onRetry={() => void promotions.refetch()}
+            empty={!shown.length} emptyTitle={`Sin promociones ${STATUS[filter].label.toLowerCase()}`}
+            emptyText={filter === 'active' && canEdit ? 'Crea una con «Nueva promoción» o duplica una terminada.' : undefined}>
+            <ul className="pro-list" role="list">
+              {shown.map(p => (
+                <li key={p.id} className={`panel pro-card pro-card-${status(p)}${dialog?.promotion?.id === p.id ? ' pro-card-selected' : ''}`} aria-current={dialog?.promotion?.id === p.id || undefined}>
+                  <span className="pro-kind">{PROMOTION_LABELS[p.kind]}</span>
+                  <div className="pro-card-copy">
+                    <h3>{p.name}</h3>
+                    <p>{p.description}</p>
+                    <p className="pro-meta">{where(p)} · {levelName(p.clubLevelId)} · <strong>{when(p)}</strong></p>
+                  </div>
+                  {canEdit && (
+                    <div className="pro-card-actions">
+                      <button type="button" className="btn btn-secondary btn-small" aria-label={`Editar ${p.name}`} onClick={() => setDialog({ promotion: p })}><Pencil size={14} /> Editar</button>
+                      <button type="button" className="btn btn-ghost btn-small" aria-label={`Duplicar ${p.name}`} onClick={() => setDialog({ promotion: p, copy: true })}><Copy size={14} /> Duplicar</button>
+                      {status(p) === 'active' && p.validTo !== today && (
+                        <button type="button" className="btn btn-ghost btn-small pro-end" aria-label={`Terminar hoy ${p.name}`} disabled={endToday.isPending} onClick={() => void askEnd(p)}>
+                          <CalendarX size={14} /> Terminar hoy
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </StateView>
+        </>
+      ) : <ClubLevels />}
 
-      <PromotionDialog open={!!editing} promotion={editing?.promotion ?? null} onClose={() => setEditing(null)} />
-      <ClubLevelDialog level={editingLevel} onClose={() => setEditingLevel(null)} />
+      <PromotionDialog mode={dialog} onClose={() => setDialog(null)} />
     </section>
   )
 }

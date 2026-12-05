@@ -66,8 +66,8 @@ Lo que el frontend del sistema de gestión espera del backend. La fuente ejecuta
 | `DELETE /complexes/{id}/catalog/{productId}?version=` | `products.manage` | |
 | `GET /complexes/{id}/price-history` | sesión | |
 | `PUT /complexes/{id}/catalog/{productId}/availability` | `products.manage` | `{ version, available }`. Marca a mano el producto como disponible o no disponible en ese complejo; no toca precio ni opciones. Queda en la bitácora. |
-| `GET /promotions`, `POST`, `PUT /promotions/{id}` | sesión / `promotions.manage` | Solo las columnas de `promocion`. `kind` es un código de `promotionKinds`; días, salas o porcentaje se escriben en `restrictions`. |
-| `GET /club-levels`, `PUT /club-levels/{id}` | sesión / `promotions.manage` | |
+| `GET /promotions`, `POST`, `PUT /promotions/{id}` | sesión / `promotions.manage` y administrador de la cadena | Solo las columnas de `promocion`. `kind` es un código de `promotionKinds`; días, salas o porcentaje se escriben en `restrictions`. |
+| `GET /club-levels`, `PUT /club-levels` (todos a la vez), `PUT /club-levels/{id}` | sesión / `promotions.manage` y administrador de la cadena | `PUT /club-levels` recibe `{ levels: [...] }` con **todos** los niveles y rechaza huecos o niveles encimados en las visitas. |
 | `GET /banners`, `POST`, `PUT /banners/{id}`, `DELETE /banners/{id}?version=` | sesión / `content.manage` | |
 | `GET /employees`, `POST`, `PUT /employees/{id}` | `employees.manage` | Salario en `salary` (dinero). Los empleados no se borran: se dan de baja. |
 | `GET /roles`, `POST`, `PUT /roles/{id}` | `employees.manage` | |
