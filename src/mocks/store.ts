@@ -45,7 +45,11 @@ export interface BannerRec {
   id: string; version: number; title: string; imageUrl: string; targetUrl: string; startsOn: string; endsOn: string | null
   active: boolean; appliesToAll: boolean; complexIds: string[]
 }
-export interface RoleRec { id: string; version: number; name: string; isManager: boolean; responsibilities: string; area: string }
+export interface RoleRec {
+  id: string; version: number; name: string; isManager: boolean; responsibilities: string; area: string
+  /** `rol_permiso`. Opcional para no invalidar datos ya guardados en el navegador: sin él se usan los permisos por alcance. */
+  permissions?: Permission[]
+}
 export interface EmployeeRec {
   id: string; version: number; firstName: string; lastName: string; secondLastName: string | null; email: string | null; phone: string | null
   birthDate: string; hiredOn: string; salaryCents: number; status: string; complexId: string; roleId: string

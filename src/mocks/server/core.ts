@@ -77,7 +77,8 @@ export function userById(state: MockState, id: string | null): MockUser | null {
     id: account.id, username: account.username, email: account.email, complexId: account.complexId,
     name: employee ? `${employee.firstName} ${employee.lastName}` : account.username,
     roleName: state.roles.find(role => role.id === account.roleId)?.name ?? 'Sin puesto',
-    permissions: account.complexId === null ? ADMIN_PERMISSIONS : COMPLEX_PERMISSIONS
+    // Los permisos salen del puesto (`rol_permiso`), como en el servidor real.
+    permissions: state.roles.find(role => role.id === account.roleId)?.permissions ?? (account.complexId === null ? ADMIN_PERMISSIONS : COMPLEX_PERMISSIONS)
   }
 }
 

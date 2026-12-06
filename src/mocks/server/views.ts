@@ -123,7 +123,11 @@ export function catalogJson(state: MockState, complexId: string, entry: CatalogR
   }
 }
 
-export function employeeJson(employee: EmployeeRec): EmployeeJson {
+export function employeeJson(state: MockState, employee: EmployeeRec): EmployeeJson {
   const { salaryCents, ...rest } = employee
-  return { ...rest, salary: money(salaryCents) }
+  const user = state.users.find(u => u.employeeId === employee.id)
+  return {
+    ...rest, salary: money(salaryCents),
+    account: user ? { username: user.username, active: user.active, chainWide: user.complexId === null, lastAccess: user.lastAccess } : null
+  }
 }

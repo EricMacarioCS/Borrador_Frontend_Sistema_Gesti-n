@@ -69,8 +69,11 @@ Lo que el frontend del sistema de gestión espera del backend. La fuente ejecuta
 | `GET /promotions`, `POST`, `PUT /promotions/{id}` | sesión / `promotions.manage` y administrador de la cadena | Solo las columnas de `promocion`. `kind` es un código de `promotionKinds`; días, salas o porcentaje se escriben en `restrictions`. |
 | `GET /club-levels`, `PUT /club-levels` (todos a la vez), `PUT /club-levels/{id}` | sesión / `promotions.manage` y administrador de la cadena | `PUT /club-levels` recibe `{ levels: [...] }` con **todos** los niveles y rechaza huecos o niveles encimados en las visitas. |
 | `GET /banners`, `POST`, `PUT /banners/{id}`, `DELETE /banners/{id}?version=` | sesión / `content.manage` | |
-| `GET /employees`, `POST`, `PUT /employees/{id}` | `employees.manage` | Salario en `salary` (dinero). Los empleados no se borran: se dan de baja. |
-| `GET /roles`, `POST`, `PUT /roles/{id}` | `employees.manage` | |
+| `GET /employees`, `POST`, `PUT /employees/{id}` | `employees.manage` | Salario en `salary` (dinero). Los empleados no se borran: se dan de baja. `account` (solo lectura): `{ username, active, chainWide, lastAccess }` o `null`. Al dar de baja o pasar a un puesto sin mando, su cuenta se desactiva y se cierran sus sesiones. |
+| `POST /employees/{id}/account` | `employees.manage` | Da cuenta (`usuario_admin`) a un mando activo con correo. `201 { employee, temporaryPassword }`: la contraseña temporal se muestra una vez; se guarda solo su huella. `422` si el puesto no es de mando o falta el correo; `403` si el puesto tiene permisos que quien la da no tiene. |
+| `PUT /employees/{id}/account` | `employees.manage` | `{ active }`. Quitar el acceso cierra sus sesiones. No aplica a la cuenta propia ni, para un gerente, a una cuenta de toda la cadena (`403`). |
+| `POST /employees/{id}/account/password` | `employees.manage` | Nueva contraseña temporal `{ employee, temporaryPassword }`; la anterior deja de servir y se cierran sus sesiones. |
+| `GET /roles`, `POST`, `PUT /roles/{id}` | `employees.manage` | `permissions`: códigos de `rol_permiso`. Solo los puestos de mando tienen permisos. Escribir: solo el administrador; nadie cambia los permisos de su propio puesto (`403`). Quitar el mando con cuentas activas: `409 RESOURCE_IN_USE`. |
 | `GET /activity?limit` | sesión | Bitácora de cambios: quién, cuándo, área y resumen. |
 
 **Todo sale de la base.** El panel no guarda nada fuera de `cinepolis_vision`: no hay fechas de cartelera, idiomas por película, portada, preguntas frecuentes, páginas legales, reglas de compra, reglas automáticas de promoción ni opciones de folio o mitades, porque la base no tiene columnas para ellos.

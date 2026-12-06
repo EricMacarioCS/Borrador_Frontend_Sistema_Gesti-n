@@ -1,7 +1,9 @@
 /** Banners, empleados, roles y bitácora. */
 import { isSafeLink } from '@/domain/rules'
 import { addDays } from '@/shared/lib/datetime'
-import type { BannerRec, EmployeeRec } from '../store'
+import type { Permission } from '@/domain/models'
+import { ADMIN_PERMISSIONS } from '../fixtures'
+import type { BannerRec, EmployeeRec, RoleRec } from '../store'
 import {
   body, cents, checkVersion, fail, invalid, inScope, isoDate, logActivity, nextId, noContent, nullableText, ok, requireChain, requireScope, route,
   strings, text, type Context
@@ -58,9 +60,30 @@ route('DELETE', '/banners/:id', 'content.manage', ctx => {
 
 /* Empleados y roles */
 
-route('GET', '/employees', 'employees.manage', ctx => ok({ items: ctx.state.employees.filter(e => inScope(ctx, e.complexId)).map(employeeJson) }))
+route('GET', '/employees', 'employees.manage', ctx =>
+  ok({ items: ctx.state.employees.filter(e => inScope(ctx, e.complexId)).map(e => employeeJson(ctx.state, e)) }))
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+
+const accountOf = (ctx: Context, employeeId: string) => ctx.state.users.find(u => u.employeeId === employeeId) ?? null
+const selfEmployeeId = (ctx: Context) => ctx.state.users.find(u => u.id === ctx.user.id)?.employeeId ?? null
+const rolePermissions = (ctx: Context, roleId: string): Permission[] => ctx.state.roles.find(r => r.id === roleId)?.permissions ?? []
+/** Cierra las sesiones abiertas de una cuenta. */
+function revokeSessions(ctx: Context, userId: string) {
+  for (const session of Object.values(ctx.state.sessions)) if (session.userId === userId) session.userId = null
+}
+/** Nadie puede dar acceso con permisos que él mismo no tiene. */
+function requireGrantable(ctx: Context, roleId: string) {
+  if (rolePermissions(ctx, roleId).some(p => !ctx.user.permissions.includes(p))) {
+    fail(403, 'FORBIDDEN', 'Ese puesto tiene permisos que tú no tienes: solo el administrador puede darle cuenta.')
+  }
+}
+/** Contraseña temporal al azar, sin letras que se confundan. En el simulador se guarda tal cual; el servidor guarda solo su huella. */
+function temporaryPassword() {
+  const alphabet = 'abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+  const group = () => Array.from(crypto.getRandomValues(new Uint8Array(5)), b => alphabet[b % alphabet.length]).join('')
+  return `${group()}-${group()}-${group()}`
+}
 
 function readEmployee(ctx: Context, current: EmployeeRec | null): Omit<EmployeeRec, 'id' | 'version'> {
   const input = body(ctx)
@@ -92,40 +115,134 @@ route('POST', '/employees', 'employees.manage', ctx => {
   const employee: EmployeeRec = { id: nextId(ctx.state, 'emp'), version: 1, ...readEmployee(ctx, null) }
   ctx.state.employees.unshift(employee)
   logActivity(ctx, 'Empleados', `Registró a ${employee.firstName} ${employee.lastName}.`)
-  return ok(employeeJson(employee), 201)
+  return ok(employeeJson(ctx.state, employee), 201)
 })
 
 route('PUT', '/employees/:id', 'employees.manage', ctx => {
   const employee = ctx.state.employees.find(e => e.id === ctx.params[0]) ?? fail(404, 'NOT_FOUND')
   requireScope(ctx, employee.complexId)
+  const account = accountOf(ctx, employee.id)
+  if (account?.complexId === null) requireChain(ctx, 'a quien administra toda la cadena')
   checkVersion(employee, body(ctx).version)
-  Object.assign(employee, readEmployee(ctx, employee), { version: employee.version + 1 })
+  const values = readEmployee(ctx, employee)
+  if (account) {
+    const changesAccess = values.status !== employee.status || values.roleId !== employee.roleId || values.complexId !== employee.complexId
+    if (changesAccess && selfEmployeeId(ctx) === employee.id) fail(403, 'FORBIDDEN', 'No puedes cambiar tu propio puesto, complejo o estado: pídeselo a otro administrador.')
+    if (values.roleId !== employee.roleId && account.active) requireGrantable(ctx, values.roleId)
+    // La cuenta sigue al empleado: mismo puesto y complejo; con la baja o sin mando, se desactiva.
+    account.roleId = values.roleId
+    if (account.complexId !== null) account.complexId = values.complexId
+    const isManager = ctx.state.roles.find(r => r.id === values.roleId)?.isManager === true
+    if (values.status !== 'active' || !isManager) account.active = false
+    if (changesAccess) revokeSessions(ctx, account.id)
+  }
+  Object.assign(employee, values, { version: employee.version + 1 })
   logActivity(ctx, 'Empleados', `Actualizó a ${employee.firstName} ${employee.lastName}.`)
-  return ok(employeeJson(employee))
+  return ok(employeeJson(ctx.state, employee))
 })
 
-route('GET', '/roles', 'employees.manage', ctx => ok({ items: ctx.state.roles }))
+/* Cuenta de acceso: solo para puestos de mando con el empleado activo. */
+
+function employeeForAccount(ctx: Context) {
+  const employee = ctx.state.employees.find(e => e.id === ctx.params[0]) ?? fail(404, 'NOT_FOUND')
+  requireScope(ctx, employee.complexId)
+  return employee
+}
+function requireEligible(ctx: Context, employee: EmployeeRec) {
+  if (employee.status !== 'active') invalid('Solo el personal activo puede tener cuenta.', 'status')
+  const role = ctx.state.roles.find(r => r.id === employee.roleId)!
+  if (!role.isManager) invalid(`El puesto ${role.name} no es de mando: no lleva cuenta de acceso.`, 'roleId')
+  if (!rolePermissions(ctx, role.id).length) invalid(`El puesto ${role.name} no tiene permisos: pide al administrador que se los asigne.`, 'roleId')
+  requireGrantable(ctx, role.id)
+}
+function existingAccount(ctx: Context, employee: EmployeeRec) {
+  const account = accountOf(ctx, employee.id) ?? fail(404, 'NOT_FOUND', 'Esta persona no tiene cuenta.')
+  if (account.complexId === null) requireChain(ctx, 'a quien administra toda la cadena')
+  if (account.id === ctx.user.id) fail(403, 'FORBIDDEN', 'Tu propia cuenta se administra desde «Cambiar contraseña».')
+  return account
+}
+
+route('POST', '/employees/:id/account', 'employees.manage', ctx => {
+  const employee = employeeForAccount(ctx)
+  if (accountOf(ctx, employee.id)) fail(409, 'DUPLICATE', 'Esta persona ya tiene cuenta.')
+  requireEligible(ctx, employee)
+  const email = employee.email ?? invalid('Registra el correo de la persona antes de darle cuenta.', 'email')
+  const basis = email.split('@')[0]!.normalize('NFD').toLowerCase().replace(/[^a-z0-9._-]/g, '').slice(0, 70) || 'usuario'
+  let username = basis
+  for (let n = 2; ctx.state.users.some(u => u.username === username || u.email === email); n++) {
+    if (ctx.state.users.some(u => u.email === email)) fail(409, 'DUPLICATE', 'Ese correo ya tiene cuenta.')
+    username = `${basis}${n}`
+  }
+  const password = temporaryPassword()
+  ctx.state.users.push({
+    id: nextId(ctx.state, 'u'), employeeId: employee.id, username, email, password, roleId: employee.roleId, complexId: employee.complexId,
+    active: true, lastAccess: null, createdAt: new Date(ctx.now).toISOString()
+  })
+  logActivity(ctx, 'Acceso', `Dio cuenta de acceso a ${employee.firstName} ${employee.lastName} (${username}).`)
+  return ok({ employee: employeeJson(ctx.state, employee), temporaryPassword: password }, 201)
+})
+
+route('PUT', '/employees/:id/account', 'employees.manage', ctx => {
+  const employee = employeeForAccount(ctx)
+  const account = existingAccount(ctx, employee)
+  const active = body(ctx).active
+  if (typeof active !== 'boolean') invalid('Indica si la cuenta queda activa.', 'active')
+  if (active) requireEligible(ctx, employee)
+  account.active = active as boolean
+  if (!account.active) revokeSessions(ctx, account.id)
+  logActivity(ctx, 'Acceso', `${account.active ? 'Reactivó' : 'Desactivó'} la cuenta de ${employee.firstName} ${employee.lastName} (${account.username}).`)
+  return ok(employeeJson(ctx.state, employee))
+})
+
+route('POST', '/employees/:id/account/password', 'employees.manage', ctx => {
+  const employee = employeeForAccount(ctx)
+  const account = existingAccount(ctx, employee)
+  if (!account.active) invalid('La cuenta está desactivada: actívala primero.', 'active')
+  account.password = temporaryPassword()
+  revokeSessions(ctx, account.id)
+  logActivity(ctx, 'Acceso', `Generó una contraseña temporal para ${employee.firstName} ${employee.lastName} (${account.username}).`)
+  return ok({ employee: employeeJson(ctx.state, employee), temporaryPassword: account.password })
+})
+
+/* Puestos y sus permisos */
+
+const ROLE_JSON = (role: RoleRec) => ({ ...role, permissions: role.permissions ?? [] })
+route('GET', '/roles', 'employees.manage', ctx => ok({ items: ctx.state.roles.map(ROLE_JSON) }))
 
 function saveRole(ctx: Context, id: string | null) {
   requireChain(ctx, 'los puestos')
   const input = body(ctx)
   const name = text(input, 'name', 'el nombre del puesto', { max: 80 })
   if (ctx.state.roles.some(r => r.id !== id && r.name.toLowerCase() === name.toLowerCase())) fail(409, 'DUPLICATE', 'Ese puesto ya existe.')
+  const isManager = input.isManager === true
+  let permissions: Permission[] | undefined
+  if (Array.isArray(input.permissions)) {
+    permissions = [...new Set(input.permissions as string[])] as Permission[]
+    if (permissions.some(p => !ADMIN_PERMISSIONS.includes(p))) invalid('Hay un permiso desconocido.', 'permissions')
+    if (!isManager && permissions.length) invalid('Solo los puestos de mando tienen permisos: los demás no entran al sistema.', 'permissions')
+  }
   const values = {
-    name, isManager: input.isManager === true, responsibilities: text(input, 'responsibilities', 'las responsabilidades', { optional: true, max: 1000 }),
+    name, isManager, responsibilities: text(input, 'responsibilities', 'las responsabilidades', { optional: true, max: 1000 }),
     area: text(input, 'area', 'el área', { optional: true, max: 80 })
   }
   if (id) {
     const role = ctx.state.roles.find(r => r.id === id) ?? fail(404, 'NOT_FOUND')
     checkVersion(role, input.version)
-    Object.assign(role, values, { version: role.version + 1 })
+    const selfRoleId = ctx.state.users.find(u => u.id === ctx.user.id)?.roleId
+    const before = role.permissions ?? []
+    const permissionsChange = permissions !== undefined && [...permissions].sort().join() !== [...before].sort().join()
+    if (id === selfRoleId && (permissionsChange || !isManager)) fail(403, 'FORBIDDEN', 'No puedes cambiar los permisos de tu propio puesto.')
+    if (role.isManager && !isManager && ctx.state.users.some(u => u.roleId === id && u.active)) {
+      fail(409, 'RESOURCE_IN_USE', 'Hay cuentas activas con este puesto: desactívalas antes de quitarle el mando.')
+    }
+    Object.assign(role, values, permissions ? { permissions } : {}, { version: role.version + 1 })
     logActivity(ctx, 'Empleados', `Actualizó el puesto ${name}.`)
-    return ok(role)
+    return ok(ROLE_JSON(role))
   }
-  const role = { id: nextId(ctx.state, 'rol'), version: 1, ...values }
+  const role: RoleRec = { id: nextId(ctx.state, 'rol'), version: 1, ...values, permissions: permissions ?? [] }
   ctx.state.roles.push(role)
   logActivity(ctx, 'Empleados', `Creó el puesto ${name}.`)
-  return ok(role, 201)
+  return ok(ROLE_JSON(role), 201)
 }
 route('POST', '/roles', 'employees.manage', ctx => saveRole(ctx, null))
 route('PUT', '/roles/:id', 'employees.manage', ctx => saveRole(ctx, ctx.params[0]!))

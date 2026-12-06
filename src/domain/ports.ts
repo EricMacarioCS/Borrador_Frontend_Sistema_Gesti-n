@@ -3,7 +3,7 @@
  * (API real) y el mismo adaptador sobre el simulador de `src/mocks`. Las vistas solo conocen estas interfaces.
  */
 import type {
-  Activity, Banner, BannerInput, CatalogEntry, CatalogEntryInput, ClubLevel, Employee, EmployeeInput,
+  AccountIssued, Activity, Banner, BannerInput, CatalogEntry, CatalogEntryInput, ClubLevel, Employee, EmployeeInput,
   Id, Movie, MovieInput, PriceChange, PriceSheet, Product, ProductCategory, ProductInput,
   Promotion, PromotionInput, ReferenceData, Role, Room, Complex, Screening, ScreeningItem, ScreeningUpdate,
   ScheduleRequest, SchedulePlan, SeatTemplate, Session, TicketPrice, TicketPriceHistoryEntry, TicketType
@@ -98,6 +98,9 @@ export interface EmployeesPort {
   list(signal?: AbortSignal): Promise<Employee[]>
   create(input: EmployeeInput): Promise<Employee>
   update(id: Id, input: EmployeeInput & { version: number }): Promise<Employee>
+  createAccount(employeeId: Id): Promise<AccountIssued>
+  setAccountActive(employeeId: Id, active: boolean): Promise<Employee>
+  resetPassword(employeeId: Id): Promise<AccountIssued>
   listRoles(signal?: AbortSignal): Promise<Role[]>
   saveRole(role: Omit<Role, 'id'> & { id: Id | null }): Promise<Role>
 }

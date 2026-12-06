@@ -147,15 +147,25 @@ export const toClubLevel = (dto: Out<typeof S.ClubLevelDto>): M.ClubLevel => dto
 
 export const toBanner = (dto: Out<typeof S.BannerDto>): M.Banner => dto
 
-export const toRole = (dto: Out<typeof S.RoleDto>): M.Role => dto
+export const toPermissions = (codes: string[]): M.Permission[] =>
+  codes.filter((p): p is M.Permission => (PERMISSIONS as readonly string[]).includes(p))
+
+export const toRole = (dto: Out<typeof S.RoleDto>): M.Role => ({ ...dto, permissions: toPermissions(dto.permissions) })
 
 const EMPLOYEE_STATUSES: readonly M.EmployeeStatus[] = ['active', 'leave', 'inactive']
 export const toEmployee = (dto: Out<typeof S.EmployeeDto>): M.Employee => ({
   id: dto.id, version: dto.version, firstName: dto.firstName, lastName: dto.lastName, secondLastName: dto.secondLastName,
   email: dto.email, phone: dto.phone, birthDate: dto.birthDate, hiredOn: dto.hiredOn, salaryCents: cents(dto.salary),
-  status: oneOf(dto.status, EMPLOYEE_STATUSES, 'active', 'employee.status'), complexId: dto.complexId, roleId: dto.roleId
+  status: oneOf(dto.status, EMPLOYEE_STATUSES, 'active', 'employee.status'), complexId: dto.complexId, roleId: dto.roleId,
+  account: dto.account && { ...dto.account, lastAccess: dto.account.lastAccess ? parseInstant(dto.account.lastAccess) : null }
 })
 
-export const fromEmployee = ({ salaryCents, ...rest }: M.EmployeeInput & { version?: number }) => ({ ...rest, salary: money(salaryCents) })
+export const toAccountIssued = (dto: Out<typeof S.AccountIssuedDto>): M.AccountIssued => ({ employee: toEmployee(dto.employee), temporaryPassword: dto.temporaryPassword })
+
+/** La cuenta no viaja al guardar al empleado: se administra con sus propias rutas. */
+export const fromEmployee = ({ salaryCents, ...input }: M.EmployeeInput & { version?: number; account?: unknown }) => {
+  const { account: _account, ...rest } = input
+  return { ...rest, salary: money(salaryCents) }
+}
 
 export const toActivity = (dto: Out<typeof S.ActivityDto>): M.Activity => ({ ...dto, at: parseInstant(dto.at) })

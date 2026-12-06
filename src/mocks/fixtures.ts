@@ -274,14 +274,15 @@ export const BANNER_SEEDS = [
 
 /* Empleados */
 
-export const ROLE_SEEDS = [
-  { id: 'rol-admin', name: 'Administrador del sistema', isManager: true, responsibilities: 'Administra la cartelera, los precios y el personal de toda la cadena.', area: 'Corporativo' },
-  { id: 'rol-gerente', name: 'Gerente', isManager: true, responsibilities: 'Responsable de la operación y resultados del complejo.', area: 'Dirección' },
-  { id: 'rol-sub-admin', name: 'Subgerente administrativo', isManager: true, responsibilities: 'Caja, cortes, inventario y personal.', area: 'Administración' },
-  { id: 'rol-supervisor', name: 'Supervisor', isManager: true, responsibilities: 'Coordina turnos de taquilla y dulcería.', area: 'Operación' },
-  { id: 'rol-taquilla', name: 'Taquillero', isManager: false, responsibilities: 'Venta de boletos en taquilla.', area: 'Taquilla' },
-  { id: 'rol-dulceria', name: 'Dulcería', isManager: false, responsibilities: 'Preparación y entrega de alimentos.', area: 'Dulcería' },
-  { id: 'rol-proyeccion', name: 'Técnico de proyección', isManager: false, responsibilities: 'Operación de proyectores y sonido.', area: 'Proyección' }
+/** Puestos (`rol`) con sus permisos (`rol_permiso`). Solo los de mando tienen permisos: los demás no entran al sistema. */
+export const ROLE_SEEDS: { id: string; name: string; isManager: boolean; responsibilities: string; area: string; permissions: Permission[] }[] = [
+  { id: 'rol-admin', name: 'Administrador del sistema', isManager: true, responsibilities: 'Administra la cartelera, los precios y el personal de toda la cadena.', area: 'Corporativo', permissions: ADMIN_PERMISSIONS },
+  { id: 'rol-gerente', name: 'Gerente', isManager: true, responsibilities: 'Responsable de la operación y resultados del complejo.', area: 'Dirección', permissions: COMPLEX_PERMISSIONS },
+  { id: 'rol-sub-admin', name: 'Subgerente administrativo', isManager: true, responsibilities: 'Caja, cortes, inventario y personal.', area: 'Administración', permissions: ['dashboard.view', 'screenings.manage', 'products.manage'] },
+  { id: 'rol-supervisor', name: 'Supervisor', isManager: true, responsibilities: 'Coordina turnos de taquilla y dulcería.', area: 'Operación', permissions: ['dashboard.view', 'screenings.manage'] },
+  { id: 'rol-taquilla', name: 'Taquillero', isManager: false, responsibilities: 'Venta de boletos en taquilla.', area: 'Taquilla', permissions: [] },
+  { id: 'rol-dulceria', name: 'Dulcería', isManager: false, responsibilities: 'Preparación y entrega de alimentos.', area: 'Dulcería', permissions: [] },
+  { id: 'rol-proyeccion', name: 'Técnico de proyección', isManager: false, responsibilities: 'Operación de proyectores y sonido.', area: 'Proyección', permissions: [] }
 ]
 
 const FIRST = ['Mariana', 'Carlos', 'Fernanda', 'Jorge', 'Daniela', 'Ricardo', 'Valeria', 'Emilio', 'Paola', 'Héctor', 'Lucía', 'Andrés']

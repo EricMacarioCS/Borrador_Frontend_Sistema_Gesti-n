@@ -52,7 +52,7 @@ Los datos simulados se guardan en el navegador (`localStorage`, clave `cp-admin-
 | Tarifas | Matriz de precios explícitos por complejo, tipo de sala, proyección y tipo de boleto, con calculadora para llenarla, resaltado de cambios y confirmación antes de guardar. Tipos de boleto. Ver [docs/modulos/tarifas.md](docs/modulos/tarifas.md). | `precio_boleto`, `tipo_boleto` |
 | Promociones y Club | Promociones con vigencia, complejos y nivel del Club; se filtran, duplican o terminan con un clic. Niveles del Club editados en su lugar como escalera de visitas. Ver [docs/modulos/promociones-club.md](docs/modulos/promociones-club.md). | `promocion`, `promocion_complejo`, `nivel_club` |
 | Complejos y salas | Datos del complejo, tipo de sala, proyecciones y **editor del plano de asientos**. | `complejo`, `ciudad`, `sala`, `asiento_plantilla` |
-| Empleados | Personal por complejo y puestos. Los salarios solo se ven al editar. | `empleado`, `rol` |
+| Empleados y puestos | Personal por complejo; solo los puestos de mando reciben cuenta, con contraseña temporal y confirmación. Cada puesto define qué puede hacer. Ver [docs/modulos/empleados-y-puestos.md](docs/modulos/empleados-y-puestos.md). | `empleado`, `rol`, `rol_permiso`, `usuario_admin` |
 | Configuración | Cuenta (usuario, correo, puesto y alcance), ambiente y datos de la organización. | `usuario_admin`, `empleado`, `rol` |
 
 ## Arquitectura

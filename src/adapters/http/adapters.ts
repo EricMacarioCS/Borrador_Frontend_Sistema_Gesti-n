@@ -223,6 +223,15 @@ export function createHttpAdapters(options: HttpAdapterOptions): Omit<Services, 
       async update(id, input) {
         return M.toEmployee(M.parse(S.EmployeeDto, await http.put(path('/employees/{id}', id), { body: M.fromEmployee(input) }), 'employee'))
       },
+      async createAccount(id) {
+        return M.toAccountIssued(M.parse(S.AccountIssuedDto, await http.post(path('/employees/{id}/account', id), { body: {} }), 'account'))
+      },
+      async setAccountActive(id, active) {
+        return M.toEmployee(M.parse(S.EmployeeDto, await http.put(path('/employees/{id}/account', id), { body: { active } }), 'employee'))
+      },
+      async resetPassword(id) {
+        return M.toAccountIssued(M.parse(S.AccountIssuedDto, await http.post(path('/employees/{id}/account/password', id), { body: {} }), 'account'))
+      },
       listRoles: signal => list('/roles', S.RoleDto, M.toRole, 'roles', { signal }),
       async saveRole(role) {
         const { id, ...body } = role

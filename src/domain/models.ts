@@ -416,6 +416,17 @@ export interface Role extends Versioned {
   isManager: boolean
   responsibilities: string
   area: string
+  /** Qué puede hacer en el sistema una cuenta con este puesto (`rol_permiso`). Solo los puestos de mando tienen. */
+  permissions: Permission[]
+}
+
+/** Cuenta de acceso del empleado (`usuario_admin`). */
+export interface EmployeeAccount {
+  username: string
+  active: boolean
+  /** Administra toda la cadena (`complejo_id` nulo). Solo el administrador la modifica. */
+  chainWide: boolean
+  lastAccess: Date | null
 }
 
 export type EmployeeStatus = 'active' | 'leave' | 'inactive'
@@ -433,9 +444,14 @@ export interface Employee extends Versioned {
   status: EmployeeStatus
   complexId: Id
   roleId: Id
+  /** `null`: no entra al sistema. */
+  account: EmployeeAccount | null
 }
 
-export type EmployeeInput = Omit<Employee, 'id' | 'version'>
+export type EmployeeInput = Omit<Employee, 'id' | 'version' | 'account'>
+
+/** La contraseña temporal llega una sola vez: no se guarda en el navegador. */
+export interface AccountIssued { employee: Employee; temporaryPassword: string }
 
 /* Bitácora */
 
