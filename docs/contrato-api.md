@@ -20,6 +20,9 @@ Lo que el frontend del sistema de gestión espera del backend. La fuente ejecuta
 | `GET /session` | Sesión actual y token CSRF. Crea una sesión anónima si no existe. |
 | `POST /session` | `{ login, password }` → sesión. `login` es el correo o el nombre de usuario de `usuario_admin` (sin distinguir mayúsculas). Credenciales incorrectas: `401 INVALID_CREDENTIALS` (mismo error si la cuenta no existe o está desactivada). Al entrar se actualiza `ultimo_acceso`. Tras 5 fallos, `423 ACCOUNT_LOCKED` por 15 minutos con `Retry-After`. Emite una sesión nueva (evita fijación). |
 | `DELETE /session` | Cierra la sesión. |
+| `PUT /session/password` | `{ currentPassword, newPassword }` → `204`. Cambia la contraseña propia: 12 caracteres o más, sin el usuario o correo y sin palabras obvias. La actual equivocada da `422` (no `401`, para no cerrar la sesión) y cuenta como intento fallido: tras 5, `423 ACCOUNT_LOCKED`. Cierra las demás sesiones de la cuenta. |
+
+Todas las respuestas del API llevan `Cache-Control: no-store`.
 
 ```json
 {

@@ -110,6 +110,22 @@ describe('cuentas de acceso (usuario_admin)', () => {
   })
 })
 
+describe('cambiar la contraseña propia', () => {
+  it('pide la actual, aplica las reglas y cierra las demás sesiones', async () => {
+    const laptop = await signedIn('clave-laptop', MANAGER)
+    const phone = await signedIn('clave-telefono', MANAGER)
+    expect((await rejection(laptop.auth.changePassword('no-es', 'faro-luna-verde-27'))).code).toBe('VALIDATION_FAILED')
+    expect((await rejection(laptop.auth.changePassword(MANAGER.password, 'corta'))).detail).toMatch(/12 caracteres/)
+    expect((await laptop.auth.getSession()).user).not.toBeNull()
+
+    await laptop.auth.changePassword(MANAGER.password, 'faro-luna-verde-27')
+    expect((await laptop.auth.getSession()).user).not.toBeNull()
+    expect((await phone.auth.getSession()).user).toBeNull()
+    expect((await rejection(client('clave-vieja').auth.signIn(MANAGER.email, MANAGER.password))).code).toBe('INVALID_CREDENTIALS')
+    expect((await client('clave-nueva').auth.signIn(MANAGER.email, 'faro-luna-verde-27')).user).not.toBeNull()
+  })
+})
+
 describe('alcance por complejo', () => {
   it('el administrador modifica cualquier complejo', async () => {
     const ports = await signedIn('admin-alcance')

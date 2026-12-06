@@ -71,6 +71,9 @@ export function createHttpAdapters(options: HttpAdapterOptions): Omit<Services, 
       },
       async signOut() {
         return keepSession(M.parse(S.SessionDto, await raw.delete('/session'), 'session'))
+      },
+      async changePassword(currentPassword, newPassword) {
+        await http.put('/session/password', { body: { currentPassword, newPassword } })
       }
     },
 

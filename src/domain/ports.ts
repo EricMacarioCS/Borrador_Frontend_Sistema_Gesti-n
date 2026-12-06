@@ -14,6 +14,8 @@ export interface AuthPort {
   /** `login`: correo o nombre de usuario. */
   signIn(login: string, password: string): Promise<Session>
   signOut(): Promise<Session>
+  /** Cambia la contraseña propia; las demás sesiones de la cuenta se cierran. */
+  changePassword(currentPassword: string, newPassword: string): Promise<void>
 }
 
 export interface ReferencePort {

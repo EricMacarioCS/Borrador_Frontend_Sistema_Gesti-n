@@ -27,6 +27,7 @@ public interface IAdminAccountRepository
     /// <summary>Busca por correo o por nombre de usuario, sin distinguir mayúsculas.</summary>
     Task<AdminAccount?> FindByLoginAsync(string login, CancellationToken cancellationToken);
     Task TouchLastAccessAsync(int userId, DateTime at, CancellationToken cancellationToken);
+    Task SetPasswordAsync(int userId, string passwordHash, CancellationToken cancellationToken);
 }
 
 public interface IAdminSessionRepository
@@ -34,6 +35,8 @@ public interface IAdminSessionRepository
     Task CreateAsync(int userId, string tokenHash, string? ip, string? userAgent, DateTime startedAt, DateTime expiresAt, CancellationToken cancellationToken);
     Task<AdminSessionRecord?> FindAsync(string tokenHash, CancellationToken cancellationToken);
     Task RevokeAsync(string tokenHash, CancellationToken cancellationToken);
+    /// <summary>Cierra las demás sesiones de la cuenta; la indicada sigue abierta.</summary>
+    Task RevokeOthersAsync(int userId, string keepTokenHash, CancellationToken cancellationToken);
 }
 
 public sealed class AdminSessionOptions
@@ -99,6 +102,34 @@ public sealed class AuthService(
         if (session is null || session.Revoked || !session.Account.Active) return new SessionResolution.Anonymous();
         if (session.ExpiresAt <= clock.ToLocalWallClock(clock.Now)) return new SessionResolution.Expired();
         return new SessionResolution.Active(session.Account);
+    }
+
+    /// <summary>
+    /// La persona cambia su propia contraseña: confirma la actual, la nueva cumple <see cref="PasswordPolicy"/> y se cierran sus
+    /// demás sesiones. Un error en la actual responde 422 (no 401) para no cerrar la sesión en el navegador, y cuenta como intento fallido.
+    /// </summary>
+    public async Task ChangePasswordAsync(string? token, string? current, string? next, CancellationToken ct)
+    {
+        if (await ResolveAsync(token, ct) is not SessionResolution.Active(var account)) throw Fail.SessionRequired();
+        var key = $"cambio:{account.Id}";
+        if (throttle.LockedFor(key) is { } wait) throw Fail.AccountLocked((int)Math.Ceiling(wait.TotalSeconds));
+        if (!passwords.Verify(current ?? "", account.PasswordHash))
+        {
+            throttle.RegisterFailure(key);
+            throw Fail.Validation("La contraseña actual no es correcta.", "currentPassword");
+        }
+        throttle.Reset(key);
+        var password = next ?? "";
+        if (PasswordPolicy.Problem(password, account.Username, account.Email) is { } problem) throw Fail.Validation(problem, "newPassword");
+        if (passwords.Verify(password, account.PasswordHash)) throw Fail.Validation("La nueva contraseña debe ser distinta de la actual.", "newPassword");
+
+        await unitOfWork.InTransactionAsync(async t =>
+        {
+            await accounts.SetPasswordAsync(account.Id, passwords.Hash(password), t);
+            await sessions.RevokeOthersAsync(account.Id, tokens.Hash(token!), t);
+            await audit.RecordAsync("Acceso", $"{account.Name} cambió su contraseña.", "usuario_admin", account.Id.ToString(), AuditAction.Update, t, account.Id);
+            return true;
+        }, ct);
     }
 
     public Task SignOutAsync(string? token, CancellationToken ct) =>

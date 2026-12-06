@@ -44,6 +44,7 @@ Los datos simulados se guardan en el navegador (`localStorage`, clave `cp-admin-
 
 | Módulo | Qué permite | Tablas principales |
 | --- | --- | --- |
+| Acceso y sesión | Entrar con correo o usuario, bloqueo temporal con cuenta regresiva, aviso de mayúsculas, cierre por inactividad y **cambiar la contraseña propia** (cierra las demás sesiones). Ver [docs/modulos/acceso-y-sesion.md](docs/modulos/acceso-y-sesion.md). | `usuario_admin`, `sesion_admin` |
 | Panel principal | Información operativa: funciones de hoy, cartelera, estrenos y preventas de la semana, películas sin funciones o que terminan pronto, productos no disponibles y bitácora reciente. Sin ventas ni ingresos. | `funcion`, `pelicula`, `detalle_catalogo` |
 | Películas | Catálogo, fechas de cartelera, reparto, medios y estado calculado (próximamente, preventa, estreno). | `pelicula`, `persona`, `pelicula_persona` |
 | Funciones y horarios | Lista por fechas, edición, retiro y **programación por lote en cuatro pasos** con salas compatibles, limpieza entre funciones y revisión de traslapes en el servidor. | `funcion`, `sala`, `sala_formato_sala` |

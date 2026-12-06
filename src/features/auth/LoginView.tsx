@@ -1,4 +1,4 @@
-import { useId, useState, type FormEvent } from 'react'
+import { useEffect, useId, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { ArrowRight, Eye, EyeOff, LockKeyhole, UserRound } from 'lucide-react'
 import LoginArt from './LoginArt'
 import ActionButton from '@/shared/ui/ActionButton'
@@ -19,6 +19,17 @@ export default function LoginView() {
   const [show, setShow] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  /** Segundos que faltan para poder intentar de nuevo tras el bloqueo por intentos fallidos. */
+  const [lockedFor, setLockedFor] = useState(0)
+  const [capsLock, setCapsLock] = useState(false)
+
+  useEffect(() => {
+    if (lockedFor <= 0) return
+    const timer = setTimeout(() => setLockedFor(lockedFor - 1), 1000)
+    return () => clearTimeout(timer)
+  }, [lockedFor])
+  const readCaps = (event: KeyboardEvent<HTMLInputElement>) => setCapsLock(event.getModifierState('CapsLock'))
+  const clock = `${Math.floor(lockedFor / 60)}:${String(lockedFor % 60).padStart(2, '0')}`
 
   const notice = endedReason === 'idle'
     ? 'Cerramos tu sesión por inactividad.'
@@ -36,7 +47,14 @@ export default function LoginView() {
       await signIn(login.trim(), password)
       // Con la sesión abierta, el guardia de `App` lleva a la ruta pedida o al primer módulo permitido.
     } catch (caught) {
-      setError(errorMessage(toApiError(caught)))
+      const apiError = toApiError(caught)
+      if (apiError.code === 'ACCOUNT_LOCKED' && apiError.retryAfterSeconds) {
+        setLockedFor(apiError.retryAfterSeconds)
+        setError('Por seguridad, la cuenta quedó en pausa tras varios intentos fallidos.')
+      } else {
+        setError(errorMessage(apiError))
+      }
+      setPassword('')
       setBusy(false)
     }
   }
@@ -73,14 +91,15 @@ export default function LoginView() {
               <label htmlFor={`${id}-password`}>Contraseña</label>
               <div className="login-input">
                 <LockKeyhole size={18} aria-hidden="true" />
-                <input id={`${id}-password`} value={password} onChange={event => setPassword(event.target.value)} type={show ? 'text' : 'password'} autoComplete="current-password" aria-invalid={error ? 'true' : undefined} />
+                <input id={`${id}-password`} value={password} onChange={event => setPassword(event.target.value)} type={show ? 'text' : 'password'} autoComplete="current-password" aria-invalid={error ? 'true' : undefined} onKeyUp={readCaps} onKeyDown={readCaps} onBlur={() => setCapsLock(false)} />
                 <button type="button" className="login-eye" aria-label={show ? 'Ocultar contraseña' : 'Mostrar contraseña'} onClick={() => setShow(!show)}>
                   {show ? <EyeOff size={18} /> : <Eye size={18} />}
                 </button>
               </div>
             </div>
-            {error && <p className="notice danger" role="alert">{error}</p>}
-            <ActionButton type="submit" tone="blue" block label="Entrar" pendingLabel="Entrando" icon={<ArrowRight size={18} />} status={busy ? 'pending' : 'idle'} />
+            {capsLock && <p className="login-caps" role="status">Tienes activadas las mayúsculas.</p>}
+            {error && <p className="notice danger" role="alert">{error}{lockedFor > 0 && <> Intenta de nuevo en <strong>{clock}</strong>.</>}</p>}
+            <ActionButton type="submit" tone="blue" block label={lockedFor > 0 ? `Espera ${clock}` : 'Entrar'} pendingLabel="Entrando" icon={<ArrowRight size={18} />} status={busy ? 'pending' : 'idle'} disabled={lockedFor > 0} />
           </form>
           {services.mode === 'mock' && (
             <div className="demo">

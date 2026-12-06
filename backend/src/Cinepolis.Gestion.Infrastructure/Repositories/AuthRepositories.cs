@@ -59,6 +59,9 @@ public sealed class AdminAccountRepository(DbSession db) : Repository(db), IAdmi
 
     public Task TouchLastAccessAsync(int userId, DateTime at, CancellationToken ct) =>
         ExecuteAsync("update usuario_admin set ultimo_acceso = @at where usuario_admin_id = @userId", new { userId, at }, ct);
+
+    public Task SetPasswordAsync(int userId, string passwordHash, CancellationToken ct) =>
+        ExecuteAsync("update usuario_admin set password_hash = @passwordHash where usuario_admin_id = @userId", new { userId, passwordHash }, ct);
 }
 
 public sealed class AdminSessionRepository(DbSession db) : Repository(db), IAdminSessionRepository
@@ -83,6 +86,12 @@ public sealed class AdminSessionRepository(DbSession db) : Repository(db), IAdmi
 
     public Task RevokeAsync(string tokenHash, CancellationToken ct) =>
         ExecuteAsync("update sesion_admin set revocada = true where token_hash = @tokenHash", new { tokenHash }, ct);
+
+    public Task RevokeOthersAsync(int userId, string keepTokenHash, CancellationToken ct) =>
+        ExecuteAsync("""
+            update sesion_admin set revocada = true
+            where usuario_admin_id = @userId and token_hash <> @keepTokenHash and revocada = false
+            """, new { userId, keepTokenHash }, ct);
 }
 
 /// <summary>Bitácora en <c>auditoria_cambio</c>: el área y el resumen van en <c>datos_nuevos</c>.</summary>
