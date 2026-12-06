@@ -63,8 +63,8 @@ export default function DashboardView() {
     <section className="dashboard-view">
       <div className="page-head">
         <div>
-          <p className="eyebrow dash-eyebrow">{formatDate(today)}</p>
-          <h1 className="dash-title">Hola, {firstName}</h1>
+          <p className="eyebrow">{formatDate(today)}</p>
+          <h1>Hola, {firstName}</h1>
         </div>
         <div className="page-actions">
           {store.complexes.length > 1 && (

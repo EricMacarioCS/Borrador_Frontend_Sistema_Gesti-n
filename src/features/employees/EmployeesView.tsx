@@ -79,8 +79,8 @@ export default function EmployeesView() {
     <section className="employees-view">
       <div className="page-head">
         <div>
-          <p className="eyebrow emp-eyebrow">Operación</p>
-          <h1 className="emp-title">{tab === 'staff' ? 'Empleados' : 'Puestos'}</h1>
+          <p className="eyebrow">Operación</p>
+          <h1>{tab === 'staff' ? 'Empleados' : 'Puestos'}</h1>
         </div>
         <div className="page-actions">
           {tab === 'staff'
@@ -97,13 +97,13 @@ export default function EmployeesView() {
       {tab === 'staff' ? (
         <>
           <div className="emp-toolbar">
-            <div className="emp-chips" role="group" aria-label="Filtrar por estado">
+            <div className="chips" role="group" aria-label="Filtrar por estado">
               {STATUSES.map(([key]) => (
-                <button key={key} type="button" className="emp-chip" aria-pressed={status === key} onClick={() => setStatus(key)}>
+                <button key={key} type="button" className="chip" aria-pressed={status === key} onClick={() => setStatus(key)}>
                   {status === key && <Check size={14} aria-hidden="true" />}{FILTER_LABELS[key]} <span>{counts[key]}</span>
                 </button>
               ))}
-              <button type="button" className="emp-chip" aria-pressed={onlyAccounts} onClick={() => setOnlyAccounts(v => !v)}>
+              <button type="button" className="chip" aria-pressed={onlyAccounts} onClick={() => setOnlyAccounts(v => !v)}>
                 {onlyAccounts && <Check size={14} aria-hidden="true" />}Con cuenta
               </button>
             </div>

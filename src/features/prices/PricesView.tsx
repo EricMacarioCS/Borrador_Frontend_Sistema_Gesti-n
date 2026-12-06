@@ -136,8 +136,8 @@ export default function PricesView() {
     <section className="prices-view">
       <div className="page-head">
         <div>
-          <p className="eyebrow tar-eyebrow">Tarifas</p>
-          <h1 className="tar-title">{tab === 'prices' ? 'Precios del complejo' : tab === 'history' ? 'Historial de la tarifa' : 'Tipos de boleto'}</h1>
+          <p className="eyebrow">Tarifas</p>
+          <h1>{tab === 'prices' ? 'Precios del complejo' : tab === 'history' ? 'Historial de la tarifa' : 'Tipos de boleto'}</h1>
         </div>
         {tab === 'types' && store.chainAdmin && (
           <div className="page-actions">

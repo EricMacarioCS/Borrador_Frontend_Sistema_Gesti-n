@@ -118,9 +118,9 @@ export default function EmployeeDialog({ open, employee: initial, access, canTou
 
         <fieldset className="full emp-fieldset">
           <legend>Puesto</legend>
-          <div className="emp-chips" role="radiogroup" aria-label="Puesto">
+          <div className="chips" role="radiogroup" aria-label="Puesto">
             {roles.data?.map(r => (
-              <button key={r.id} type="button" role="radio" aria-checked={d.roleId === r.id} className="emp-chip" onClick={() => update({ roleId: r.id })}>
+              <button key={r.id} type="button" role="radio" aria-checked={d.roleId === r.id} className="chip" onClick={() => update({ roleId: r.id })}>
                 {d.roleId === r.id && <Check size={14} aria-hidden="true" />}{r.name}
               </button>
             ))}
@@ -142,9 +142,9 @@ export default function EmployeeDialog({ open, employee: initial, access, canTou
         {employee && (
           <fieldset className="full emp-fieldset">
             <legend>Estado</legend>
-            <div className="emp-chips" role="radiogroup" aria-label="Estado">
+            <div className="chips" role="radiogroup" aria-label="Estado">
               {STATUSES.map(([value, label]) => (
-                <button key={value} type="button" role="radio" aria-checked={d.status === value} className={`emp-chip${value === 'inactive' ? ' emp-chip-danger' : ''}`} onClick={() => update({ status: value })}>
+                <button key={value} type="button" role="radio" aria-checked={d.status === value} className={`chip${value === 'inactive' ? ' chip-danger' : ''}`} onClick={() => update({ status: value })}>
                   {d.status === value && <Check size={14} aria-hidden="true" />}{label}
                 </button>
               ))}

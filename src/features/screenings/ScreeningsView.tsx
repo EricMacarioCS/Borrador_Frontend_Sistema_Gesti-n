@@ -103,10 +103,10 @@ export default function ScreeningsView() {
           <label htmlFor="f-hasta">Hasta</label>
           <input id="f-hasta" value={to} onChange={e => setTo(e.target.value)} className="input" type="date" min={from} />
         </div>
-        <div className="presets">
-          <button type="button" className="btn btn-ghost btn-small" onClick={() => setRange(1)}>Hoy</button>
-          <button type="button" className="btn btn-ghost btn-small" onClick={() => setRange(7)}>7 días</button>
-          <button type="button" className="btn btn-ghost btn-small" onClick={() => setRange(14)}>14 días</button>
+        <div className="presets chips chips-small" role="group" aria-label="Rango rápido">
+          {([[1, 'Hoy'], [7, '7 días'], [14, '14 días']] as const).map(([count, label]) => (
+            <button key={count} type="button" className="chip" aria-pressed={from === today && to === addDays(today, count - 1)} onClick={() => setRange(count)}>{label}</button>
+          ))}
         </div>
       </div>
 

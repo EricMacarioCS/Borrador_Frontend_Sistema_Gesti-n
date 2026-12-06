@@ -86,8 +86,8 @@ export default function ContentView() {
     <section className="content-view">
       <div className="page-head">
         <div>
-          <p className="eyebrow ban-eyebrow">Cartelera</p>
-          <h1 className="ban-title">Banners</h1>
+          <p className="eyebrow">Cartelera</p>
+          <h1>Banners</h1>
         </div>
         {canEdit && (
           <div className="page-actions">
@@ -100,7 +100,7 @@ export default function ContentView() {
 
       <div className="ban-filters" role="group" aria-label="Filtrar por estado">
         {(Object.keys(STATUS) as Status[]).map(key => (
-          <button key={key} type="button" className="ban-chip" aria-pressed={filter === key} onClick={() => setFilter(key)}>
+          <button key={key} type="button" className="chip" aria-pressed={filter === key} onClick={() => setFilter(key)}>
             {filter === key && <Check size={14} aria-hidden="true" />}{STATUS[key]} <span>{counts[key]}</span>
           </button>
         ))}

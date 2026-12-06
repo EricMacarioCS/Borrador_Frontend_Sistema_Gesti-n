@@ -1,5 +1,3 @@
-.prices-view .tar-title { font: 800 32px/1.02 var(--font-display); letter-spacing: .01em; text-transform: uppercase; }
-.prices-view .tar-eyebrow { margin-bottom: 2px; color: var(--brand); font-weight: 600; text-transform: uppercase; letter-spacing: .06em; }
 .prices-view .tar-spaced { margin-bottom: 14px; }
 .prices-view .tar-spaced-top { margin-top: 14px; }
 
@@ -69,7 +67,6 @@
 @media (max-width: 640px) {
   .tar-complex { flex: 1 1 100%; }
   .tar-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .prices-view .tar-title { font-size: 28px; }
 }
 
 /* Tope de precio */

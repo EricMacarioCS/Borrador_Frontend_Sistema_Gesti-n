@@ -55,6 +55,7 @@ Los datos simulados se guardan en el navegador (`localStorage`, clave `cp-admin-
 | Complejos y salas | Datos del complejo, tipo de sala, proyecciones y **editor del plano de asientos**. | `complejo`, `ciudad`, `sala`, `asiento_plantilla` |
 | Empleados y puestos | Personal por complejo; solo los puestos de mando reciben cuenta, con contraseña temporal y confirmación. Cada puesto define qué puede hacer. Ver [docs/modulos/empleados-y-puestos.md](docs/modulos/empleados-y-puestos.md). | `empleado`, `rol`, `rol_permiso`, `usuario_admin` |
 | Configuración | Cuenta (usuario, correo, puesto y alcance), cambiar contraseña y **bitácora** filtrable por área (cada gerente ve solo su complejo). Páginas de error 403 y 404. Ver [docs/modulos/inicio-configuracion-errores.md](docs/modulos/inicio-configuracion-errores.md). | `usuario_admin`, `empleado`, `rol` |
+| Base visual y despliegue | Encabezados y chips compartidos por todas las pantallas; imagen de Docker con nginx sin privilegios y encabezados de seguridad. Ver [docs/modulos/base-visual-y-despliegue.md](docs/modulos/base-visual-y-despliegue.md). | — |
 
 ## Arquitectura
 

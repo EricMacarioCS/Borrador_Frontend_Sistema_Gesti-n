@@ -1,6 +1,4 @@
 /* Inicio: mismo encabezado que los demás módulos. */
-.dashboard-view .dash-title { font: 800 32px/1.02 var(--font-display); letter-spacing: .01em; text-transform: uppercase; }
-.dashboard-view .dash-eyebrow { margin-bottom: 2px; color: var(--brand); font-weight: 600; text-transform: uppercase; letter-spacing: .06em; }
 .dashboard-view .dash-activity-body { padding: 4px 20px 14px; }
 .dashboard-view .scope { min-width: 220px; }
 .dashboard-view .panel { border-color: var(--card-line); border-radius: 14px; }

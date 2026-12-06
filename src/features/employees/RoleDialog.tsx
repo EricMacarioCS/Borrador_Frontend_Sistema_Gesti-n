@@ -72,18 +72,18 @@ export default function RoleDialog({ open, role, accounts, onClose }: { open: bo
 
         <fieldset className="full emp-fieldset">
           <legend>¿Entra al sistema?</legend>
-          <div className="emp-chips" role="radiogroup" aria-label="Tipo de puesto">
-            <button type="button" role="radio" aria-checked={d.isManager} className="emp-chip" onClick={() => update({ isManager: true })}>{d.isManager && <Check size={14} aria-hidden="true" />}Sí, es de mando</button>
-            <button type="button" role="radio" aria-checked={!d.isManager} className="emp-chip" onClick={() => update({ isManager: false })}>{!d.isManager && <Check size={14} aria-hidden="true" />}No, solo se registra</button>
+          <div className="chips" role="radiogroup" aria-label="Tipo de puesto">
+            <button type="button" role="radio" aria-checked={d.isManager} className="chip" onClick={() => update({ isManager: true })}>{d.isManager && <Check size={14} aria-hidden="true" />}Sí, es de mando</button>
+            <button type="button" role="radio" aria-checked={!d.isManager} className="chip" onClick={() => update({ isManager: false })}>{!d.isManager && <Check size={14} aria-hidden="true" />}No, solo se registra</button>
           </div>
         </fieldset>
 
         {d.isManager && (
           <fieldset className="full emp-fieldset">
             <legend>Qué puede hacer</legend>
-            <div className="emp-chips" role="group" aria-label="Permisos">
+            <div className="chips" role="group" aria-label="Permisos">
               {ALL.map(p => (
-                <button key={p} type="button" aria-pressed={d.permissions.includes(p)} className="emp-chip" onClick={() => toggle(p)}>
+                <button key={p} type="button" aria-pressed={d.permissions.includes(p)} className="chip" onClick={() => toggle(p)}>
                   {d.permissions.includes(p) && <Check size={14} aria-hidden="true" />}{PERMISSION_LABELS[p]}
                 </button>
               ))}

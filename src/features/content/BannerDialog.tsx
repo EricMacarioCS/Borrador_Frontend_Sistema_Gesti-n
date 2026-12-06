@@ -95,9 +95,9 @@ export default function BannerDialog({ open, banner, onClose }: { open: boolean;
 
         <fieldset className="full ban-fieldset">
           <legend>Al pulsarlo lleva a</legend>
-          <div className="ban-segments" role="group" aria-label="Enlaces rápidos">
+          <div className="chips" role="group" aria-label="Enlaces rápidos">
             {LINKS.map(link => (
-              <button key={link.url} type="button" className="ban-segment" aria-pressed={d.targetUrl === link.url} onClick={() => update({ targetUrl: link.url })}>
+              <button key={link.url} type="button" className="chip" aria-pressed={d.targetUrl === link.url} onClick={() => update({ targetUrl: link.url })}>
                 {d.targetUrl === link.url && <Check size={14} aria-hidden="true" />}{link.label}
               </button>
             ))}
@@ -117,9 +117,9 @@ export default function BannerDialog({ open, banner, onClose }: { open: boolean;
               <label htmlFor={`${id}-to`}>Hasta</label>
               <input id={`${id}-to`} value={d.endsOn ?? ''} onChange={e => update({ endsOn: e.target.value || null })} className="input" type="date" min={d.startsOn} />
             </div>
-            <div className="ban-segments ban-segments-small" role="group" aria-label="Duración rápida">
+            <div className="chips chips-small" role="group" aria-label="Duración rápida">
               {DURATIONS.map(x => (
-                <button key={x.label} type="button" aria-pressed={activeDuration === x} className="ban-segment"
+                <button key={x.label} type="button" aria-pressed={activeDuration === x} className="chip"
                   onClick={() => update({ endsOn: x.days === null ? null : addDays(d.startsOn, x.days) })}>{activeDuration === x && <Check size={13} aria-hidden="true" />}{x.label}</button>
               ))}
             </div>
@@ -129,13 +129,13 @@ export default function BannerDialog({ open, banner, onClose }: { open: boolean;
         <fieldset className="full ban-fieldset">
           <legend>Estado y dónde se ve</legend>
           <div className="ban-dates">
-            <div className="ban-segments" role="radiogroup" aria-label="Estado">
-              <button type="button" role="radio" aria-checked={d.active} className="ban-segment" onClick={() => update({ active: true })}>{d.active && <Check size={14} aria-hidden="true" />}Publicado</button>
-              <button type="button" role="radio" aria-checked={!d.active} className="ban-segment" onClick={() => update({ active: false })}>{!d.active && <Check size={14} aria-hidden="true" />}En pausa</button>
+            <div className="chips" role="radiogroup" aria-label="Estado">
+              <button type="button" role="radio" aria-checked={d.active} className="chip" onClick={() => update({ active: true })}>{d.active && <Check size={14} aria-hidden="true" />}Publicado</button>
+              <button type="button" role="radio" aria-checked={!d.active} className="chip" onClick={() => update({ active: false })}>{!d.active && <Check size={14} aria-hidden="true" />}En pausa</button>
             </div>
-            <div className="ban-segments" role="radiogroup" aria-label="Dónde">
-              <button type="button" role="radio" aria-checked={d.appliesToAll} className="ban-segment" onClick={() => update({ appliesToAll: true })}>{d.appliesToAll && <Check size={14} aria-hidden="true" />}Toda la cadena</button>
-              <button type="button" role="radio" aria-checked={!d.appliesToAll} className="ban-segment" onClick={() => update({ appliesToAll: false })}>{!d.appliesToAll && <Check size={14} aria-hidden="true" />}Algunos complejos</button>
+            <div className="chips" role="radiogroup" aria-label="Dónde">
+              <button type="button" role="radio" aria-checked={d.appliesToAll} className="chip" onClick={() => update({ appliesToAll: true })}>{d.appliesToAll && <Check size={14} aria-hidden="true" />}Toda la cadena</button>
+              <button type="button" role="radio" aria-checked={!d.appliesToAll} className="chip" onClick={() => update({ appliesToAll: false })}>{!d.appliesToAll && <Check size={14} aria-hidden="true" />}Algunos complejos</button>
             </div>
           </div>
           {!d.appliesToAll && <MultiSelect value={d.complexIds} onChange={complexIds => update({ complexIds })} label="Complejos" options={complexOptions} placeholder="Elige los complejos" />}

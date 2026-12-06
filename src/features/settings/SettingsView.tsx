@@ -34,8 +34,8 @@ export default function SettingsView() {
     <section className="settings-view">
       <div className="page-head">
         <div>
-          <p className="eyebrow set-eyebrow">Sistema</p>
-          <h1 className="set-title">{tab === 'general' ? 'Configuración' : 'Bitácora'}</h1>
+          <p className="eyebrow">Sistema</p>
+          <h1>{tab === 'general' ? 'Configuración' : 'Bitácora'}</h1>
         </div>
       </div>
 
@@ -87,9 +87,9 @@ export default function SettingsView() {
         </div>
       ) : (
         <>
-          <div className="set-chips" role="group" aria-label="Filtrar por módulo">
+          <div className="chips set-areas" role="group" aria-label="Filtrar por módulo">
             {AREAS.map(([key, label]) => (
-              <button key={label} type="button" className="set-chip" aria-pressed={area === key} onClick={() => setArea(key)}>
+              <button key={label} type="button" className="chip" aria-pressed={area === key} onClick={() => setArea(key)}>
                 {area === key && <Check size={14} aria-hidden="true" />}{label}
               </button>
             ))}

@@ -90,9 +90,9 @@ export default function PromotionDialog({ mode, onClose }: { mode: PromotionDial
 
         <fieldset className="full pro-fieldset">
           <legend>Tipo</legend>
-          <div className="pro-segments" role="radiogroup" aria-label="Tipo">
+          <div className="chips" role="radiogroup" aria-label="Tipo">
             {kinds.map(([value, label]) => (
-              <button key={value} type="button" role="radio" aria-checked={d.kind === value} className="pro-segment" onClick={() => update({ kind: value })}>{d.kind === value && <Check size={14} aria-hidden="true" />}{label}</button>
+              <button key={value} type="button" role="radio" aria-checked={d.kind === value} className="chip" onClick={() => update({ kind: value })}>{d.kind === value && <Check size={14} aria-hidden="true" />}{label}</button>
             ))}
           </div>
         </fieldset>
@@ -114,9 +114,9 @@ export default function PromotionDialog({ mode, onClose }: { mode: PromotionDial
               <label htmlFor={`${id}-to`}>Hasta</label>
               <input id={`${id}-to`} value={d.validTo ?? ''} onChange={e => update({ validTo: e.target.value || null })} className="input" type="date" min={d.validFrom} />
             </div>
-            <div className="pro-segments pro-segments-small" role="group" aria-label="Duración rápida">
+            <div className="chips chips-small" role="group" aria-label="Duración rápida">
               {durations.map(x => (
-                <button key={x.label} type="button" aria-pressed={activeDuration === x} className="pro-segment"
+                <button key={x.label} type="button" aria-pressed={activeDuration === x} className="chip"
                   onClick={() => update({ validTo: x.days === null ? null : addDays(d.validFrom, x.days) })}>{activeDuration === x && <Check size={13} aria-hidden="true" />}{x.label}</button>
               ))}
             </div>
@@ -126,9 +126,9 @@ export default function PromotionDialog({ mode, onClose }: { mode: PromotionDial
         <fieldset className="full pro-fieldset">
           <legend>Dónde y para quién</legend>
           <div className="pro-dates">
-            <div className="pro-segments" role="radiogroup" aria-label="Dónde">
-              <button type="button" role="radio" aria-checked={d.appliesToAll} className="pro-segment" onClick={() => update({ appliesToAll: true })}>{d.appliesToAll && <Check size={14} aria-hidden="true" />}Toda la cadena</button>
-              <button type="button" role="radio" aria-checked={!d.appliesToAll} className="pro-segment" onClick={() => update({ appliesToAll: false })}>{!d.appliesToAll && <Check size={14} aria-hidden="true" />}Algunos complejos</button>
+            <div className="chips" role="radiogroup" aria-label="Dónde">
+              <button type="button" role="radio" aria-checked={d.appliesToAll} className="chip" onClick={() => update({ appliesToAll: true })}>{d.appliesToAll && <Check size={14} aria-hidden="true" />}Toda la cadena</button>
+              <button type="button" role="radio" aria-checked={!d.appliesToAll} className="chip" onClick={() => update({ appliesToAll: false })}>{!d.appliesToAll && <Check size={14} aria-hidden="true" />}Algunos complejos</button>
             </div>
             <select aria-label="Para quién" value={d.clubLevelId ?? ''} onChange={e => update({ clubLevelId: e.target.value || null })} className="select">
               <option value="">Todo el público</option>
