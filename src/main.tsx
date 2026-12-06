@@ -9,12 +9,14 @@ import { createRoot } from 'react-dom/client'
 import { RouterProvider } from 'react-router/dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import BootError from './app/BootError'
+import { applyTheme } from './app/theme/theme'
 import { loadConfig } from './app/config'
 import { createAppRouter } from './app/router'
 import { ConfigContext, createServices, ServicesContext } from './app/services'
 import { useSessionStore } from './app/stores/session'
 import { ApiError } from './shared/lib/errors'
 
+applyTheme()
 const root = createRoot(document.getElementById('root')!)
 
 async function start() {

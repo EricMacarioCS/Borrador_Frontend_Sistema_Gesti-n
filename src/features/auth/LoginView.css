@@ -1,5 +1,5 @@
 /* Acceso de escritorio: fondo azul con curvas y nubes, y una tarjeta con la ilustración a un lado y el formulario al otro. */
-.login { position: relative; min-height: 100dvh; padding: 40px 24px; display: grid; place-items: center; overflow: hidden; background: linear-gradient(135deg, #0a1a5c 0%, #1631b8 48%, #2f4bff 100%); }
+.login { color-scheme: light; position: relative; min-height: 100dvh; padding: 40px 24px; display: grid; place-items: center; overflow: hidden; background: linear-gradient(135deg, #0a1a5c 0%, #1631b8 48%, #2f4bff 100%); }
 .login-bg { position: absolute; inset: 0; pointer-events: none; }
 .login-bg .blob { position: absolute; border-radius: 50%; filter: blur(2px); }
 .login-bg .b1 { width: 520px; height: 520px; top: -180px; left: -140px; background: radial-gradient(circle at 40% 40%, rgba(120, 150, 255, .55), rgba(120, 150, 255, 0) 70%); }
@@ -41,14 +41,14 @@
 .login-field label { font-size: 13px; font-weight: 600; color: #26304d; }
 .login-input { min-height: 50px; padding: 0 6px 0 18px; display: flex; align-items: center; gap: 10px; border: 1.5px solid #dfe4f2; border-radius: 999px; background: #f6f8ff; color: #7d89b0; transition: border-color .2s, box-shadow .2s, background .2s; }
 .login-input:focus-within { border-color: #2f4bff; background: #fff; color: #2f4bff; box-shadow: 0 0 0 4px rgba(47, 75, 255, .14); }
-.login-input input { flex: 1; min-width: 0; height: 46px; border: 0; background: transparent; color: var(--ink); font: 500 15px var(--font-body); outline: none; }
+.login-input input { flex: 1; min-width: 0; height: 46px; border: 0; background: transparent; color: #111827; font: 500 15px var(--font-body); outline: none; }
 .login-input input::placeholder { color: #a7b0cc; }
 .login-input:has(input[aria-invalid='true']) { border-color: var(--danger); }
 .login-eye { width: 38px; height: 38px; display: grid; place-items: center; border: 0; border-radius: 50%; background: transparent; color: #7d89b0; cursor: pointer; }
 .login-eye:hover { background: #e9edff; color: #2f4bff; }
 .login-panel .action-btn { min-height: 52px; margin-top: 4px; font-size: 15px; }
 .login-panel .action-icon { width: 42px; height: 42px; }
-.login .demo { margin-top: 14px; padding: 12px 16px; border-radius: 16px; background: #f3f5ff; font-size: 13px; color: var(--muted); }
+.login .demo { margin-top: 14px; padding: 12px 16px; border-radius: 16px; background: #f3f5ff; font-size: 13px; color: #6b7280; }
 .login .demo ul { margin-top: 6px; padding-left: 18px; }
 .login code { color: #1a2a8a; font-size: 12px; font-weight: 600; }
 

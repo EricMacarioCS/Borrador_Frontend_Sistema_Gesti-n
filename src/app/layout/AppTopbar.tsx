@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { FlaskConical, KeyRound, LogOut, MapPin, Menu } from 'lucide-react'
 import WinkAvatar from '@/app/layout/WinkAvatar'
+import ThemeToggle from '@/app/theme/ThemeToggle'
 import { useServices } from '@/app/services'
 import { useSession } from '@/app/stores/session'
 import ChangePasswordDialog from '@/features/auth/ChangePasswordDialog'
@@ -28,6 +29,7 @@ export default function AppTopbar({ onMenu }: { onMenu: () => void }) {
       <button type="button" className="icon-btn menu" aria-label="Abrir menú" onClick={onMenu}><Menu size={20} /></button>
       <div className="right">
         {services.mode === 'mock' && <span className="demo-pill" role="img" aria-label="Demostración con datos simulados" title="Demostración con datos simulados"><FlaskConical size={16} aria-hidden="true" /></span>}
+        <ThemeToggle />
         <span className="scope"><MapPin size={14} aria-hidden="true" /> {scope}</span>
         <div className="user">
           <WinkAvatar name={user?.name ?? ''} />

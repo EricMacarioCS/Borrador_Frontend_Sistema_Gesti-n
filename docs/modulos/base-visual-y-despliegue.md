@@ -50,3 +50,17 @@ docker run --rm gestion nginx -t
 docker run --rm -p 8080:8080 gestion   # y abrir http://localhost:8080
 curl -sI http://localhost:8080/ | grep -i -E "content-security|cross-origin|x-frame"
 ```
+
+## Rediseño con referencias (diciembre 2026)
+
+Inspirado en tableros de referencia de Vane: tarjetas suaves y redondas, colores pastel para las cifras y modo noche. Se mantienen los colores de marca, la barra lateral oscura y el logo.
+
+| Pieza | Dónde | Qué cambió |
+| --- | --- | --- |
+| Fondo y tarjetas | `styles/tokens.css`, `base.css` | Fondo con degradado muy suave; radios de 10, 14 y 20 px; sombras ligeras; barra superior translúcida. |
+| Tonos pastel | `--pastel-*` y `--pastel-*-ink` | Azul, durazno, lila, menta y mantequilla. Siempre texto en el tono fuerte del mismo color (contraste AA). |
+| Inicio | `features/dashboard` | Saludo con ilustración propia y accesos a lo más usado (según permisos), anillos de «Cómo va el día» y cifras en tarjetas pastel. |
+| Anillo de avance | `shared/ui/ProgressRing.tsx` | Reutilizable: valor, total, etiqueta y detalle. |
+| Modo noche | `app/theme` | Interruptor de día y noche en la barra superior. Solo se guarda la preferencia (`cp-theme`) en el navegador. Cambia las variables de color; la pantalla de acceso se queda clara. |
+
+Para agregar un color nuevo, defínelo en `:root` y en `:root[data-theme='dark']` de `tokens.css`; no uses colores sueltos en los componentes.

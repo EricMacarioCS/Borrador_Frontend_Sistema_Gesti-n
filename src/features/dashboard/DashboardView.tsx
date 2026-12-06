@@ -2,12 +2,14 @@ import { useState } from 'react'
 import { Link } from 'react-router'
 import { useQueries } from '@tanstack/react-query'
 import { Armchair, CalendarDays, CalendarPlus, CircleCheck, Clapperboard, History, MapPin, PackageX, Popcorn, Sparkles, Ticket, TriangleAlert } from 'lucide-react'
+import DashboardHero from './DashboardHero'
+import ProgressRing from '@/shared/ui/ProgressRing'
 import { keys, useMovies, useScreenings } from '@/app/queries'
 import { useServices } from '@/app/services'
 import { useSession } from '@/app/stores/session'
 import ActivityList from '@/features/settings/ActivityList'
 import StateView from '@/shared/ui/StateView'
-import { addDays, formatDate } from '@/shared/lib/datetime'
+import { addDays } from '@/shared/lib/datetime'
 import './DashboardView.css'
 
 const count = (n: number) => n.toLocaleString('es-MX')
@@ -15,7 +17,7 @@ const count = (n: number) => n.toLocaleString('es-MX')
 /**
  * Inicio: cifras del día, lo que necesita atención (estrenos sin funciones, productos agotados) y los últimos cambios.
  * No muestra ventas ni ingresos; esas cifras se consultan en Vista y en los sistemas de la cadena.
- * Sin accesos rápidos repetidos: el menú lateral ya lleva a cada módulo.
+ * El saludo lleva a lo que más se hace en el día; los anillos dicen cómo va el día de un vistazo.
  */
 export default function DashboardView() {
   const store = useSession()
@@ -53,39 +55,44 @@ export default function DashboardView() {
   const canSchedule = store.can('screenings.manage')
   const firstName = store.session.user?.name.split(' ')[0] ?? ''
   const metrics = [
-    { label: 'Funciones hoy', value: week.isPending ? '—' : count(todays.length), Icon: Ticket, tone: 'time' },
-    { label: 'En cartelera', value: movies.isPending || week.isPending ? '—' : count(showing.length), Icon: Clapperboard, tone: 'film' },
-    { label: 'Estrenos', value: movies.isPending ? '—' : count(releases.length), Icon: Sparkles, tone: 'new' },
-    { label: 'Salas', value: count(scopeComplexes.reduce((sum, c) => sum + c.roomCount, 0)), Icon: Armchair, tone: 'cx' }
+    { label: 'Funciones hoy', value: week.isPending ? '—' : count(todays.length), Icon: Ticket, tone: 'blue' },
+    { label: 'En cartelera', value: movies.isPending || week.isPending ? '—' : count(showing.length), Icon: Clapperboard, tone: 'mint' },
+    { label: 'Estrenos', value: movies.isPending ? '—' : count(releases.length), Icon: Sparkles, tone: 'butter' },
+    { label: 'Salas', value: count(scopeComplexes.reduce((sum, c) => sum + c.roomCount, 0)), Icon: Armchair, tone: 'lilac' }
   ]
+
+  /* Anillos: cómo va el día. */
+  const now = store.nowTime()
+  const started = todays.filter(s => s.startTime <= now).length
+  const releasesScheduled = releases.filter(m => scheduledMovieIds.has(m.id)).length
+  const catalogTotal = catalogs.reduce((sum, query) => sum + (query.data?.length ?? 0), 0)
 
   return (
     <section className="dashboard-view">
-      <div className="page-head">
-        <div>
-          <p className="eyebrow">{formatDate(today)}</p>
-          <h1>Hola, {firstName}</h1>
-        </div>
-        <div className="page-actions">
-          {store.complexes.length > 1 && (
-            <div className="field scope">
-              <label htmlFor="d-complejo" className="visually-hidden">Complejo</label>
-              <select id="d-complejo" value={complexId} onChange={event => setComplexId(event.target.value)} className="select">
-                <option value="">Toda la cadena</option>
-                {store.complexes.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-              </select>
-            </div>
-          )}
-          {canSchedule && <Link to="/funciones/programar" className="btn btn-primary"><CalendarPlus size={16} /> Programar funciones</Link>}
-        </div>
+      <div className="dash-top">
+        <DashboardHero firstName={firstName} today={today} scope={store.complexes.length > 1 && (
+          <div className="field scope">
+            <label htmlFor="d-complejo" className="visually-hidden">Complejo</label>
+            <select id="d-complejo" value={complexId} onChange={event => setComplexId(event.target.value)} className="select">
+              <option value="">Toda la cadena</option>
+              {store.complexes.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </select>
+          </div>
+        )} />
+        <article className="panel dash-rings" aria-labelledby="dash-dia">
+          <h2 id="dash-dia">Cómo va el día</h2>
+          <ProgressRing value={started} total={todays.length} label="Funciones iniciadas" detail={`${count(started)} de ${count(todays.length)}`} tone="blue" />
+          <ProgressRing value={releasesScheduled} total={releases.length} label="Estrenos con funciones" detail={`${count(releasesScheduled)} de ${count(releases.length)}`} tone="peach" />
+          {showProducts && <ProgressRing value={catalogTotal - unavailable.length} total={catalogTotal} label="Dulcería disponible" detail={`${count(unavailable.length)} agotados`} tone="mint" />}
+        </article>
       </div>
 
       <div className="metrics">
         {metrics.map(({ label, value, Icon, tone }) => (
-          <article key={label} className="panel metric">
-            <span className={`metric-icon ${tone}`}><Icon size={24} strokeWidth={1.75} aria-hidden="true" /></span>
-            <strong>{value}</strong>
+          <article key={label} className={`metric pastel-${tone}`}>
+            <span className="metric-icon"><Icon size={22} strokeWidth={1.9} aria-hidden="true" /></span>
             <span className="label">{label}</span>
+            <strong>{value}</strong>
           </article>
         ))}
       </div>
