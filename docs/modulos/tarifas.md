@@ -60,7 +60,8 @@ erDiagram
     detalle_venta_boleto {
         int detalle_venta_boleto_id PK
         numeric precio_unitario
-        numeric cargo_lentes "NUEVO: lo cobrado por lentes en ese boleto"
+        numeric cargo_extra "lo cobrado por lentes (concepto_extra = Lentes 3D)"
+        varchar concepto_extra
     }
     precio_boleto {
         int precio_boleto_id PK
@@ -150,7 +151,7 @@ Cada complejo tiene un **cargo por lentes 3D** (`complejo.cargo_lentes_3d`). Se 
 - Solo aplica cuando la función es 3D (`funcion.formato_id` → `formato_sala.nombre_formato = '3D'`). En 2D nunca se cobra.
 - Va **aparte** del precio del boleto. El precio 3D de la tabla sigue siendo el de la entrada; si hoy ya incluye los lentes, conviene bajarlo al mismo tiempo que se activa el cargo para no cobrarlos dos veces.
 - Tope de $100 en la pantalla, en el servidor y en la base (`CHECK`).
-- **Requiere un cambio en la base**: [`backend/db/2026-12-lentes-3d.sql`](../../backend/db/2026-12-lentes-3d.sql). Agrega `complejo.cargo_lentes_3d` y `detalle_venta_boleto.cargo_lentes`, ambas con valor por omisión 0, así que el sitio actual sigue funcionando igual hasta que las use.
+- **Requiere un cambio en la base**: [`backend/db/2026-12-lentes-3d.sql`](../../backend/db/2026-12-lentes-3d.sql). Agrega `complejo.cargo_lentes_3d` con valor por omisión 0, así que el sitio actual sigue funcionando igual hasta que la use. Lo cobrado en cada venta no lleva columna nueva: usa el flujo de cargos adicionales que ya existe en la base.
 
 Lo que tendrá que hacer el sitio web (no se tocó):
 
@@ -160,7 +161,7 @@ case when fs.nombre_formato = '3D' then c.cargo_lentes_3d else 0 end   -- cargo 
 -- funcion f → formato_sala fs (f.formato_id); sala → complejo c
 ```
 
-Guardar ese valor en `detalle_venta_boleto.cargo_lentes`, sumarlo a `venta.importe_total` y mostrarlo en el ticket como «Lentes 3D» (cantidad × cargo).
+Ese valor sigue el flujo de cargos adicionales: `detalle_carrito.cargo_extra` + `concepto_extra = 'Lentes 3D'` al apartar → `detalle_venta_boleto.cargo_extra` + `concepto_extra` al pagar → suma en `venta.cargo_extra_total`. El ticket lo muestra como «Lentes 3D» (cantidad × cargo).
 
 ### Cómo lo usa el sitio web
 
