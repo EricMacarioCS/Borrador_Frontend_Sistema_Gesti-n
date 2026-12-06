@@ -235,7 +235,7 @@ public sealed class EmployeeRepository(DbSession db) : Repository(db), IEmployee
         (await QueryAsync<RoleRow>($"""
             select r.rol_id as Id, r.{Version} as Version, r.nombre_rol as Name, r.es_mando as IsManager,
                    r.descripcion_responsabilidades as Responsibilities, r.area_trabajo as Area,
-                   coalesce(array_agg(p.codigo order by p.codigo) filter (where p.codigo is not null), '{{}}') as Permissions
+                   coalesce(array_agg(p.codigo::text order by p.codigo) filter (where p.codigo is not null), array[]::text[]) as Permissions
             from rol r
             left join rol_permiso rp on rp.rol_id = r.rol_id
             left join permiso p on p.permiso_id = rp.permiso_id
