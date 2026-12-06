@@ -251,5 +251,8 @@ route('PUT', '/roles/:id', 'employees.manage', ctx => saveRole(ctx, ctx.params[0
 
 route('GET', '/activity', 'any', ctx => {
   const limit = Math.min(100, Math.max(1, Number(ctx.request.query.get('limit') ?? 20)))
-  return ok({ items: ctx.state.activity.slice(0, limit) })
+  const area = ctx.request.query.get('area')
+  // Una cuenta de complejo solo ve lo que hizo el personal de su complejo.
+  const visible = ctx.state.activity.filter(a => (ctx.user.complexId === null || a.complexId === ctx.user.complexId) && (!area || a.area === area))
+  return ok({ items: visible.slice(0, limit).map(({ complexId: _complexId, ...rest }) => rest) })
 })

@@ -55,6 +55,24 @@ public sealed class ContentAndActivityTests(ApiFixture api)
     }
 
     [Fact]
+    public async Task El_gerente_solo_ve_en_la_bitacora_lo_de_su_complejo_y_se_filtra_por_area()
+    {
+        using var admin = await api.SignedInAsync(ApiFixture.Admin);
+        var title = TestData.Unique("Solo cadena");
+        await TestData.CreateMovieAsync(admin, title);
+        using var manager = await api.SignedInAsync(ApiFixture.Manager);
+        var name = TestData.Unique("Bit");
+        (await manager.PostAsync("employees", EmployeesTests.Employee(name))).Expect(HttpStatusCode.Created);
+
+        var seen = (await manager.GetAsync("activity?limit=100")).Expect(HttpStatusCode.OK).Items.Select(a => a.GetProperty("summary").GetString()).ToList();
+        Assert.Contains($"Registró a {name} Prueba.", seen);
+        Assert.DoesNotContain($"Registró {title}.", seen);
+
+        var movies = (await admin.GetAsync("activity?limit=100&area=Películas")).Expect(HttpStatusCode.OK).Items;
+        Assert.All(movies, a => Assert.Equal("Películas", a.GetProperty("area").GetString()));
+    }
+
+    [Fact]
     public async Task Los_datos_de_referencia_traen_complejos_y_proyecciones()
     {
         using var admin = await api.SignedInAsync(ApiFixture.Admin);

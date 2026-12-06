@@ -108,8 +108,11 @@ export interface EmployeesPort {
 }
 
 export interface ActivityPort {
-  /** Últimos cambios hechos en el sistema (bitácora). */
-  list(limit: number, signal?: AbortSignal): Promise<Activity[]>
+  /**
+   * Últimos cambios hechos en el sistema (bitácora), del más reciente al más viejo. Una cuenta de complejo solo recibe
+   * lo que hizo el personal de su complejo. `area` filtra por módulo (por ejemplo, «Tarifas»).
+   */
+  list(limit: number, signal?: AbortSignal, area?: string): Promise<Activity[]>
 }
 
 export interface Services {

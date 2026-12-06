@@ -1,4 +1,6 @@
-.boot-error { min-height: 100dvh; display: grid; place-items: center; padding: 20px; background: var(--navy-950); }
-.boot-error .card { max-width: 460px; padding: 32px; display: grid; gap: 12px; text-align: center; justify-items: center; }
-.boot-error h1 { font: 800 24px var(--font-title); }
+/* Fallas al abrir el sistema o una pantalla: mismo estilo que los avisos 404 y 403. */
+.boot-error { min-height: 100dvh; display: grid; place-items: center; padding: 20px; background: radial-gradient(circle at 20% 10%, rgba(59, 91, 219, .35), transparent 45%), var(--navy-950); }
+.boot-error .card { max-width: 460px; padding: 36px 32px; display: grid; gap: 10px; text-align: center; justify-items: center; }
+.boot-error h1 { font: 800 26px/1.1 var(--font-display); text-transform: uppercase; }
 .boot-error p, .boot-error small { color: var(--muted); }
+.boot-error .btn { margin-top: 8px; }

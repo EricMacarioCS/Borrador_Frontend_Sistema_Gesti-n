@@ -77,7 +77,7 @@ Todas las respuestas del API llevan `Cache-Control: no-store`.
 | `PUT /employees/{id}/account` | `employees.manage` | `{ active }`. Quitar el acceso cierra sus sesiones. No aplica a la cuenta propia ni, para un gerente, a una cuenta de toda la cadena (`403`). |
 | `POST /employees/{id}/account/password` | `employees.manage` | Nueva contraseña temporal `{ employee, temporaryPassword }`; la anterior deja de servir y se cierran sus sesiones. |
 | `GET /roles`, `POST`, `PUT /roles/{id}` | `employees.manage` | `permissions`: códigos de `rol_permiso`. Solo los puestos de mando tienen permisos. Escribir: solo el administrador; nadie cambia los permisos de su propio puesto (`403`). Quitar el mando con cuentas activas: `409 RESOURCE_IN_USE`. |
-| `GET /activity?limit` | sesión | Bitácora de cambios: quién, cuándo, área y resumen. |
+| `GET /activity?limit&area` | sesión | Bitácora de cambios: quién, cuándo, área y resumen. `limit` de 1 a 100; `area` opcional. El gerente solo recibe lo hecho por usuarios de su complejo. |
 
 **Todo sale de la base.** El panel no guarda nada fuera de `cinepolis_vision`: no hay fechas de cartelera, idiomas por película, portada, preguntas frecuentes, páginas legales, reglas de compra, reglas automáticas de promoción ni opciones de folio o mitades, porque la base no tiene columnas para ellos.
 

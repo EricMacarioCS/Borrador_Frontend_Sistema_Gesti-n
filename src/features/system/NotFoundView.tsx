@@ -1,18 +1,13 @@
-import { Link } from 'react-router'
 import { SearchX } from 'lucide-react'
+import SystemMessage from './SystemMessage'
 import { useSession } from '@/app/stores/session'
-import './system.css'
 
 export default function NotFoundView() {
   const store = useSession()
   return (
     <div className={store.signedIn ? undefined : 'system-alone'}>
-      <div className="panel empty system-view">
-        <SearchX size={36} aria-hidden="true" />
-        <h1>Esta página no existe</h1>
-        <p>Revisa la dirección o vuelve al inicio.</p>
-        <Link to="/" className="btn btn-primary">Ir al inicio</Link>
-      </div>
+      <SystemMessage code="404" icon={<SearchX size={26} />} title="Esta página no existe"
+        text="Revisa la dirección o vuelve al inicio." action={{ to: '/', label: 'Ir al inicio' }} />
     </div>
   )
 }

@@ -154,7 +154,7 @@ export function seedState(): MockState {
     roles: F.ROLE_SEEDS.map(role => ({ ...role, version: 1 })),
     employees: [F.ADMIN_EMPLOYEE, ...F.employeeSeeds()].map(employee => ({ ...employee, version: 1 })),
     activity: [
-      { id: 'act-3', at: at(1), actor: 'Ana Torres', area: 'Dulcería', summary: 'Cambió el precio de Palomitas en Xalapa Centro.' },
+      { id: 'act-3', at: at(1), actor: 'Mariana López', area: 'Dulcería', summary: 'Cambió el precio de Palomitas en Xalapa Centro.', complexId: 'xal-centro' },
       { id: 'act-2', at: at(5), actor: 'Ana Torres', area: 'Funciones', summary: 'Programó 24 funciones de Horizonte infinito.' },
       { id: 'act-1', at: at(26), actor: 'Ana Torres', area: 'Películas', summary: 'Registró Ciudad de sombras con preventa.' }
     ],

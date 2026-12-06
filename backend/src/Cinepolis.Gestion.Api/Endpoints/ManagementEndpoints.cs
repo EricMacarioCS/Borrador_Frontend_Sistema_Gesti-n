@@ -38,7 +38,7 @@ public static class ManagementEndpoints
         MapContent(api);
         MapEmployees(api);
 
-        api.MapGet("/activity", (int? limit, ActivityService s, CancellationToken ct) => s.ListAsync(limit, ct));
+        api.MapGet("/activity", (int? limit, string? area, ActivityService s, CancellationToken ct) => s.ListAsync(limit, area, ct));
     }
 
     private static void MapComplexes(RouteGroupBuilder api)

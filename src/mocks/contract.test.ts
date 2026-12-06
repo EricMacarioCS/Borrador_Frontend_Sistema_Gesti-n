@@ -126,6 +126,19 @@ describe('cambiar la contraseña propia', () => {
   })
 })
 
+describe('bitácora', () => {
+  it('el gerente solo ve lo que hizo el personal de su complejo y se filtra por área', async () => {
+    const admin = await signedIn('admin-bitacora')
+    const category = await admin.products.createCategory('Solo cadena')
+    const manager = await signedIn('gerente-bitacora', MANAGER)
+    const seen = await manager.activity.list(100)
+    expect(seen.length).toBeGreaterThan(0)
+    expect(seen.some(a => a.summary.includes(category.name))).toBe(false)
+    const filtered = await admin.activity.list(100, undefined, 'Dulcería')
+    expect(filtered.every(a => a.area === 'Dulcería')).toBe(true)
+  })
+})
+
 describe('alcance por complejo', () => {
   it('el administrador modifica cualquier complejo', async () => {
     const ports = await signedIn('admin-alcance')

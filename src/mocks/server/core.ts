@@ -102,7 +102,7 @@ export function requireChain(ctx: Context, what: string) {
 
 /** Bitácora de cambios: requiere tabla nueva en la BD (ver docs/mapeo-bd.md). */
 export function logActivity(ctx: Context, area: string, summary: string) {
-  ctx.state.activity.unshift({ id: nextId(ctx.state, 'act'), at: new Date(ctx.now).toISOString(), actor: ctx.user.name, area, summary })
+  ctx.state.activity.unshift({ id: nextId(ctx.state, 'act'), at: new Date(ctx.now).toISOString(), actor: ctx.user.name, area, summary, complexId: ctx.user.complexId })
   ctx.state.activity = ctx.state.activity.slice(0, 200)
 }
 

@@ -127,7 +127,7 @@ public sealed class ActivityRepository(DbSession db) : Repository(db), IActivity
         public string Summary { get; set; } = "";
     }
 
-    public async Task<IReadOnlyList<ActivityRecord>> LatestAsync(int limit, CancellationToken ct) =>
+    public async Task<IReadOnlyList<ActivityRecord>> LatestAsync(int limit, IReadOnlyList<int>? complexIds, string? area, CancellationToken ct) =>
         (await QueryAsync<Row>("""
             select a.auditoria_id as Id, a.fecha_evento as At,
                    coalesce(nullif(trim(concat_ws(' ', e.nombre, e.apellido_paterno)), ''), u.username, 'Sistema') as Actor,
@@ -136,8 +136,10 @@ public sealed class ActivityRepository(DbSession db) : Repository(db), IActivity
             from auditoria_cambio a
             left join usuario_admin u on u.usuario_admin_id = a.usuario_admin_id
             left join empleado e on e.empleado_id = u.empleado_id
+            where (@complexIds::int[] is null or u.complejo_id = any(@complexIds))
+              and (@area::text is null or coalesce(a.datos_nuevos->>'area', a.tabla_afectada) = @area)
             order by a.fecha_evento desc, a.auditoria_id desc
             limit @limit
-            """, new { limit }, ct))
+            """, new { limit, complexIds = complexIds?.ToArray(), area }, ct))
         .Select(r => new ActivityRecord(r.Id, r.At, r.Actor, r.Area, r.Summary)).ToList();
 }

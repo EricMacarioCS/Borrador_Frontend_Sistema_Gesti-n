@@ -1,19 +1,21 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { useQueries } from '@tanstack/react-query'
-import { Armchair, BadgePercent, CalendarDays, CalendarPlus, CircleCheck, Clapperboard, MapPin, PackageX, Popcorn, Sparkles, Tags, Ticket, TriangleAlert } from 'lucide-react'
+import { Armchair, CalendarDays, CalendarPlus, CircleCheck, Clapperboard, History, MapPin, PackageX, Popcorn, Sparkles, Ticket, TriangleAlert } from 'lucide-react'
 import { keys, useMovies, useScreenings } from '@/app/queries'
 import { useServices } from '@/app/services'
 import { useSession } from '@/app/stores/session'
+import ActivityList from '@/features/settings/ActivityList'
 import StateView from '@/shared/ui/StateView'
-import { addDays } from '@/shared/lib/datetime'
+import { addDays, formatDate } from '@/shared/lib/datetime'
 import './DashboardView.css'
 
 const count = (n: number) => n.toLocaleString('es-MX')
 
 /**
- * Panel operativo: cifras del día y pendientes. No muestra ventas ni ingresos;
- * esas cifras se consultan en Vista y en los sistemas de la cadena.
+ * Inicio: cifras del día, lo que necesita atención (estrenos sin funciones, productos agotados) y los últimos cambios.
+ * No muestra ventas ni ingresos; esas cifras se consultan en Vista y en los sistemas de la cadena.
+ * Sin accesos rápidos repetidos: el menú lateral ya lleva a cada módulo.
  */
 export default function DashboardView() {
   const store = useSession()
@@ -49,14 +51,7 @@ export default function DashboardView() {
   const catalogsLoading = catalogs.some(query => query.isPending)
 
   const canSchedule = store.can('screenings.manage')
-  const quickLinks = [
-    { to: '/funciones', label: 'Funciones', Icon: CalendarDays, show: canSchedule },
-    { to: '/peliculas', label: 'Películas', Icon: Clapperboard, show: store.can('movies.manage') },
-    { to: '/dulceria', label: 'Dulcería', Icon: Popcorn, show: showProducts },
-    { to: '/tarifas', label: 'Tarifas', Icon: Tags, show: store.can('prices.manage') },
-    { to: '/promociones', label: 'Promociones', Icon: BadgePercent, show: store.can('promotions.manage') }
-  ].filter(link => link.show)
-
+  const firstName = store.session.user?.name.split(' ')[0] ?? ''
   const metrics = [
     { label: 'Funciones hoy', value: week.isPending ? '—' : count(todays.length), Icon: Ticket, tone: 'time' },
     { label: 'En cartelera', value: movies.isPending || week.isPending ? '—' : count(showing.length), Icon: Clapperboard, tone: 'film' },
@@ -67,7 +62,10 @@ export default function DashboardView() {
   return (
     <section className="dashboard-view">
       <div className="page-head">
-        <h1>Inicio</h1>
+        <div>
+          <p className="eyebrow dash-eyebrow">{formatDate(today)}</p>
+          <h1 className="dash-title">Hola, {firstName}</h1>
+        </div>
         <div className="page-actions">
           {store.complexes.length > 1 && (
             <div className="field scope">
@@ -78,7 +76,7 @@ export default function DashboardView() {
               </select>
             </div>
           )}
-          {canSchedule && <Link to="/funciones/programar" className="btn btn-primary"><CalendarPlus size={16} /> Programar</Link>}
+          {canSchedule && <Link to="/funciones/programar" className="btn btn-primary"><CalendarPlus size={16} /> Programar funciones</Link>}
         </div>
       </div>
 
@@ -91,12 +89,6 @@ export default function DashboardView() {
           </article>
         ))}
       </div>
-
-      {quickLinks.length > 0 && (
-        <nav className="quick" aria-label="Accesos rápidos">
-          {quickLinks.map(({ to, label, Icon }) => <Link key={to} to={to} className="panel"><Icon size={28} strokeWidth={1.5} aria-hidden="true" />{label}</Link>)}
-        </nav>
-      )}
 
       <div className="grid">
         <article className="panel">
@@ -137,6 +129,11 @@ export default function DashboardView() {
             </StateView>
           </article>
         )}
+
+        <article className="panel dash-activity">
+          <div className="panel-head"><h2><History size={18} aria-hidden="true" />Últimos cambios</h2></div>
+          <div className="dash-activity-body"><ActivityList limit={6} compact /></div>
+        </article>
       </div>
     </section>
   )

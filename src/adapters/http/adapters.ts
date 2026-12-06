@@ -244,7 +244,7 @@ export function createHttpAdapters(options: HttpAdapterOptions): Omit<Services, 
     },
 
     activity: {
-      list: (limit, signal) => list('/activity', S.ActivityDto, M.toActivity, 'activity', { signal, query: { limit } })
+      list: (limit, signal, area) => list('/activity', S.ActivityDto, M.toActivity, 'activity', { signal, query: area ? { limit, area } : { limit } })
     }
   }
 }

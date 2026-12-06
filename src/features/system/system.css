@@ -1,4 +1,8 @@
-.system-alone { min-height: 100dvh; padding: 24px; display: grid; place-items: center; }
+.system-alone { min-height: 100dvh; padding: 24px; display: grid; place-items: center; background: var(--navy-950); }
 .system-alone .panel { width: min(100%, 480px); }
-.system-view h1 { font: 700 20px var(--font-title); color: var(--ink); }
-.system-view svg { color: var(--blue); }
+.system-view { margin: 6vh auto 0; max-width: 520px; padding: 40px 28px; display: grid; justify-items: center; gap: 8px; text-align: center; }
+.system-icon { width: 56px; height: 56px; display: grid; place-items: center; border-radius: 16px; background: var(--brand-soft); color: var(--brand); }
+.system-view .system-code { margin: 4px 0 -4px; font: 800 88px/1 var(--font-display); letter-spacing: .02em; background: linear-gradient(140deg, var(--brand), #111827); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.system-view h1 { font: 800 24px/1.1 var(--font-display); text-transform: uppercase; color: var(--ink); }
+.system-view p { color: var(--muted); }
+.system-view .btn { margin-top: 10px; }

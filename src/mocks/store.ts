@@ -54,7 +54,11 @@ export interface EmployeeRec {
   id: string; version: number; firstName: string; lastName: string; secondLastName: string | null; email: string | null; phone: string | null
   birthDate: string; hiredOn: string; salaryCents: number; status: string; complexId: string; roleId: string
 }
-export interface ActivityRec { id: string; at: string; actor: string; area: string; summary: string }
+export interface ActivityRec {
+  id: string; at: string; actor: string; area: string; summary: string
+  /** Complejo de la cuenta que hizo el cambio (`usuario_admin.complejo_id`); nulo o ausente: toda la cadena. */
+  complexId?: string | null
+}
 /** Cuenta de acceso, como `usuario_admin`. `complexId` nulo: administrador de toda la cadena. */
 export interface UserRec {
   id: string; employeeId: string; username: string; email: string

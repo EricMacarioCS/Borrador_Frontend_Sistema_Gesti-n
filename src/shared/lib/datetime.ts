@@ -102,3 +102,13 @@ export function zonedInstant(isoDate: string, time: string, timeZone = DEFAULT_T
 export function minutesBetween(from: Date, to: Date): number {
   return Math.round((to.getTime() - from.getTime()) / 60000)
 }
+
+/** Hace cuánto pasó algo, en palabras: «hace un momento», «hace 5 min», «hace 3 h», «ayer» o la fecha. */
+export function timeAgo(instant: Date, now: Date = new Date()): string {
+  const minutes = Math.floor((now.getTime() - instant.getTime()) / 60_000)
+  if (minutes < 1) return 'hace un momento'
+  if (minutes < 60) return `hace ${minutes} min`
+  if (minutes < 24 * 60) return `hace ${Math.floor(minutes / 60)} h`
+  if (minutes < 48 * 60) return 'ayer'
+  return formatDateTime(instant)
+}
