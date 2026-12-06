@@ -133,7 +133,8 @@ export const toTicketType = (dto: Out<typeof S.TicketTypeDto>): M.TicketType => 
 
 export const toPriceSheet = (dto: Out<typeof S.PriceSheetDto>): M.PriceSheet => ({
   complexId: dto.complexId, version: dto.version,
-  prices: dto.prices.map(p => ({ roomType: p.roomType, projection: p.projection, ticketTypeId: p.ticketTypeId, priceCents: cents(p.price), onlineFeeCents: cents(p.onlineFee) }))
+  prices: dto.prices.map(p => ({ roomType: p.roomType, projection: p.projection, ticketTypeId: p.ticketTypeId, priceCents: cents(p.price), onlineFeeCents: cents(p.onlineFee) })),
+  glassesFeeCents: cents(dto.glassesFee)
 })
 
 export const toTicketPriceHistory = (dto: Out<typeof S.TicketPriceHistoryDto>): M.TicketPriceHistoryEntry => ({

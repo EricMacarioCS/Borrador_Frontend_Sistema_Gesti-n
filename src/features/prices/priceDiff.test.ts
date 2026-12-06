@@ -12,6 +12,15 @@ const row = (general: number | null, nino: number | null, fee: number | null = 6
 })
 
 describe('cambios de la tarifa', () => {
+  it('el cargo por lentes 3D cuenta como un cambio aparte y vacío no se guarda', () => {
+    const same = [row(10000, 8000)]
+    expect(diffSheets(same, same, types, { before: 0, after: 0 }).changes).toEqual([])
+    expect(diffSheets(same, same, types, { before: 0, after: null }).changes).toEqual([])
+    const diff = diffSheets(same, same, types, { before: 0, after: 2000 })
+    expect(diff.changes).toEqual([expect.objectContaining({ key: 'glasses', column: 'Lentes 3D', beforeCents: 0, afterCents: 2000, kind: 'up' })])
+    expect(diff.big).toEqual([])
+  })
+
   it('sin cambios no hay nada que confirmar', () => {
     expect(diffSheets([row(10000, 8000)], [row(10000, 8000)], types).changes).toEqual([])
   })

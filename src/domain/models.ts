@@ -340,6 +340,8 @@ export interface TicketPrice {
 export interface PriceSheet extends Versioned {
   complexId: Id
   prices: TicketPrice[]
+  /** Cargo por lentes 3D (`complejo.cargo_lentes_3d`): se suma a cada boleto de una función 3D, como concepto aparte. */
+  glassesFeeCents: Cents
 }
 
 /** Un precio que cambió en un guardado de la tarifa. Sala, proyección y boleto vienen como texto para mostrarse tal cual. */

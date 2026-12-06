@@ -61,7 +61,7 @@ Todas las respuestas del API llevan `Cache-Control: no-store`.
 | `PUT /screenings/{id}` | `screenings.manage` | Sala, fecha, hora, proyección, idioma y activa. Con boletos vendidos solo cambia idioma o proyección. Traslape: `SCHEDULE_CONFLICT`. |
 | `POST /screenings/removals` | `screenings.manage` | `{ ids }`. Rechaza funciones con boletos vendidos, que ya empezaron o con asientos en un carrito activo vigente. Los renglones de `detalle_carrito` de carritos abandonados o vencidos se quitan antes de borrar (y esos carritos, si quedan vacíos), porque la llave `RESTRICT` impide borrar los asientos. |
 | `GET /ticket-types`, `POST`, `PUT /ticket-types/{id}` | sesión / `prices.manage` | `fixedPrice` para boletos de precio fijo. |
-| `GET`/`PUT /complexes/{id}/ticket-prices` | sesión / `prices.manage` | Hoja de precios completa del complejo con versión. |
+| `GET`/`PUT /complexes/{id}/ticket-prices` | sesión / `prices.manage` | Hoja de precios completa del complejo con versión, más `glassesFee` (cargo por lentes 3D por boleto, de 0 a $100). En el `PUT`, `glassesFee` es opcional: si no viene, se conserva. |
 | `GET /product-categories`, `POST` | sesión / `products.manage` + cadena | |
 | `GET /products`, `POST`, `PUT /products/{id}` | sesión / `products.manage` + cadena | Solo columnas de `producto_dulceria`, `modificador_regla` y `modificador_opcion`. Reglas y opciones anidadas; IDs que empiezan con `tmp-` son nuevos. Al cambiar opciones se ajustan los catálogos. |
 | `GET /complexes/{id}/catalog` | sesión | Producto, precio local, disponibilidad y opciones. No hay existencias. |

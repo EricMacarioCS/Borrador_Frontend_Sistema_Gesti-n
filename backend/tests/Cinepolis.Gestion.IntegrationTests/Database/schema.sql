@@ -5023,3 +5023,10 @@ ALTER TABLE ONLY public.venta
 --
 
 
+
+-- Cambio pendiente de aplicar en el servidor: backend/db/2026-12-lentes-3d.sql.
+-- Al regenerar este archivo con pg_dump después de aplicarlo, quitar este bloque.
+ALTER TABLE public.complejo ADD COLUMN cargo_lentes_3d numeric(8,2) NOT NULL DEFAULT 0
+    CONSTRAINT ck_complejo_cargo_lentes_3d CHECK (cargo_lentes_3d >= 0 AND cargo_lentes_3d <= 100);
+ALTER TABLE public.detalle_venta_boleto ADD COLUMN cargo_lentes numeric(8,2) NOT NULL DEFAULT 0
+    CONSTRAINT ck_detalle_venta_boleto_cargo_lentes CHECK (cargo_lentes >= 0);

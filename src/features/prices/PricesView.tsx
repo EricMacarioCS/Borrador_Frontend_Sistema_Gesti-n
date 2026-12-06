@@ -6,10 +6,11 @@
 import { useMemo, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { BadgePercent, Calculator as CalculatorIcon, Check, History, Pencil, Plus, RotateCcw, Tag, Ticket } from 'lucide-react'
+import GlassesFee from './GlassesFee'
 import TicketTypeDialog from './TicketTypeDialog'
 import SaveSheetDialog from './SaveSheetDialog'
 import PriceHistory from './PriceHistory'
-import { buildMatrix, calculate, diffSheets, MAX_ONLINE_FEE_CENTS, MAX_TICKET_PRICE_CENTS, overCap, overwrittenBy, toPrices, type Calculator, type MatrixRow } from './priceMatrix'
+import { buildMatrix, calculate, diffSheets, MAX_GLASSES_FEE_CENTS, MAX_ONLINE_FEE_CENTS, MAX_TICKET_PRICE_CENTS, overCap, overwrittenBy, toPrices, type Calculator, type MatrixRow } from './priceMatrix'
 import { keys, usePriceSheet, useRooms, useTicketTypes } from '@/app/queries'
 import { useServices } from '@/app/services'
 import { useSession } from '@/app/stores/session'
@@ -47,16 +48,20 @@ export default function PricesView() {
   const [rows, setRows] = useSyncedState([built], () => built)
   const updateRow = (index: number, change: (row: MatrixRow) => MatrixRow) => setRows(current => current.map((row, i) => (i === index ? change(row) : row)))
 
-  const diff = useMemo(() => diffSheets(built, rows, rateTypes), [built, rows, rateTypes])
+  const savedGlasses = sheet.data?.glassesFeeCents ?? 0
+  const [glasses, setGlasses] = useSyncedState<number | null>([savedGlasses, sheet.data], () => savedGlasses)
+  const diff = useMemo(() => diffSheets(built, rows, rateTypes, { before: savedGlasses, after: glasses }), [built, rows, rateTypes, savedGlasses, glasses])
   const changedKeys = useMemo(() => new Set(diff.changes.map(change => change.key)), [diff])
   const dirty = diff.changes.length > 0
   useDirtyGuard(dirty)
   const missingFee = rows.some(row => row.onlineFeeCents === null && Object.values(row.prices).some(v => v !== null))
   const tooHigh = useMemo(() => overCap(rows), [rows])
-  const invalidCells = missingFee || tooHigh.size > 0
-  const blockedReason = tooHigh.size > 0
+  const glassesProblem = glasses === null ? 'Escribe el cargo por lentes 3D (0 si no se cobra).'
+    : glasses > MAX_GLASSES_FEE_CENTS ? `El cargo por lentes 3D pasa del tope de ${formatMoney(MAX_GLASSES_FEE_CENTS)}.` : undefined
+  const invalidCells = missingFee || tooHigh.size > 0 || !!glassesProblem
+  const blockedReason = glassesProblem ?? (tooHigh.size > 0
     ? `${plural(tooHigh.size, 'precio pasa', 'precios pasan')} del tope (boleto ${formatMoney(MAX_TICKET_PRICE_CENTS)}, cargo en línea ${formatMoney(MAX_ONLINE_FEE_CENTS)}). ¿Un cero de más?`
-    : missingFee ? 'Falta el cargo en línea en alguna fila con precios.' : undefined
+    : missingFee ? 'Falta el cargo en línea en alguna fila con precios.' : undefined)
   const empty = rows.filter(row => row.inUse).reduce((n, row) => n + Object.values(row.prices).filter(v => v === null).length, 0)
 
   /** Filas agrupadas por tipo de sala, como secciones. */
@@ -76,7 +81,10 @@ export default function PricesView() {
   }
 
   async function undo() {
-    if (await confirmAction({ title: 'Deshacer los cambios', text: `Se regresan ${plural(diff.changes.length, 'precio', 'precios')} a como están guardados.`, confirmLabel: 'Deshacer' })) setRows(built)
+    if (await confirmAction({ title: 'Deshacer los cambios', text: `Se regresan ${plural(diff.changes.length, 'precio', 'precios')} a como están guardados.`, confirmLabel: 'Deshacer' })) {
+      setRows(built)
+      setGlasses(savedGlasses)
+    }
   }
 
   /* Calculadora */
@@ -112,7 +120,7 @@ export default function PricesView() {
   /* Guardar, siempre con confirmación */
   const [confirmOpen, setConfirmOpen] = useState(false)
   const save = useMutation({
-    mutationFn: () => port.saveSheet(complexId, sheet.data!.version, toPrices(rows)),
+    mutationFn: () => port.saveSheet(complexId, sheet.data!.version, toPrices(rows), glasses ?? savedGlasses),
     onSuccess: saved => {
       toast(`Tarifa de ${store.complexName(saved.complexId)} guardada.`)
       // Deja ver la palomita del botón antes de cerrar y mostrar la tarifa nueva.
@@ -234,6 +242,7 @@ export default function PricesView() {
           <StateView loading={sheet.isPending || rooms.isPending || ticketTypes.isPending} error={sheet.error ?? rooms.error ?? ticketTypes.error}
             empty={!rows.length} emptyTitle="Este complejo no tiene salas" emptyText="Da de alta sus salas en Complejos y salas para poder ponerles precio."
             skeleton="rows" onRetry={() => { void sheet.refetch(); void rooms.refetch(); void ticketTypes.refetch() }}>
+            <GlassesFee value={glasses} saved={savedGlasses} onChange={setGlasses} rows={rows} rateTypes={rateTypes} problem={glassesProblem} />
             {empty > 0 && <p className="notice warning small tar-spaced">{plural(empty, 'precio vacío', 'precios vacíos')}: esas combinaciones no se podrán vender en este complejo.</p>}
             <div className="tar-sections">
               {sections.map(section => (

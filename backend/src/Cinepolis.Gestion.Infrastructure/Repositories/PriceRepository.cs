@@ -58,6 +58,15 @@ public sealed class PriceRepository(DbSession db) : Repository(db), IPriceReposi
             where tipo_boleto_id = @ticketTypeId
             """, new { ticketTypeId, v.Name, v.Description, v.IsPromotional, v.FixedPrice }, ct);
 
+    private sealed class SheetHead
+    {
+        public long Version { get; set; }
+        public decimal GlassesFee { get; set; }
+    }
+
+    public Task SetGlassesFeeAsync(int complexId, decimal fee, CancellationToken ct) =>
+        ExecuteAsync("update complejo set cargo_lentes_3d = @fee where complejo_id = @complexId", new { complexId, fee }, ct);
+
     private sealed class HistoryRow
     {
         public long Id { get; set; }
@@ -92,8 +101,14 @@ public sealed class PriceRepository(DbSession db) : Repository(db), IPriceReposi
     public async Task<PriceSheetRecord> SheetAsync(int complexId, CancellationToken ct)
     {
         var args = new { complexId, area = StandardArea };
-        var version = await ScalarAsync<long>(
-            $"select {SetVersion("precio_boleto_id")} from precio_boleto where complejo_id = @complexId and area_category_code = @area", args, ct);
+        // La versión cubre las filas de la tarifa y el cargo por lentes 3D, sin depender de otros datos del complejo.
+        var head = await SingleOrDefaultAsync<SheetHead>($"""
+            select (hashtext(p.version::text || ':' || c.cargo_lentes_3d::text)::bigint & 2147483647) as Version, c.cargo_lentes_3d as GlassesFee
+            from complejo c,
+                 (select {SetVersion("precio_boleto_id")} as version from precio_boleto
+                  where complejo_id = @complexId and area_category_code = @area) p
+            where c.complejo_id = @complexId
+            """, args, ct);
         var rows = await QueryAsync<PriceRowDb>("""
             select tipo_sala as RoomType, formato_id as FormatId, tipo_boleto_id as TicketTypeId, precio as Price,
                    cargo_servicio_online as OnlineFee
@@ -101,7 +116,8 @@ public sealed class PriceRepository(DbSession db) : Repository(db), IPriceReposi
             where complejo_id = @complexId and area_category_code = @area
             order by tipo_sala, formato_id, tipo_boleto_id
             """, args, ct);
-        return new PriceSheetRecord(version, rows.Select(r => new PriceRow(r.RoomType, r.FormatId, r.TicketTypeId, r.Price, r.OnlineFee)).ToList());
+        return new PriceSheetRecord(head?.Version ?? 0, rows.Select(r => new PriceRow(r.RoomType, r.FormatId, r.TicketTypeId, r.Price, r.OnlineFee)).ToList(),
+            head?.GlassesFee ?? 0);
     }
 
     /// <summary>

@@ -98,8 +98,14 @@ function change(key: string, row: string, column: string, beforeCents: number | 
   return { key, row, column, beforeCents, afterCents, kind, percent }
 }
 
-/** Compara la tarifa guardada con la editada, celda por celda (solo las combinaciones que se usan o que cambiaron). */
-export function diffSheets(saved: MatrixRow[], edited: MatrixRow[], ticketTypes: TicketType[]): SheetDiff {
+/** Nombre del cargo por lentes en la tabla de cambios, el historial y el ticket. */
+export const GLASSES_LABEL = 'Lentes 3D'
+
+/**
+ * Compara la tarifa guardada con la editada, celda por celda (solo las combinaciones que se usan o que cambiaron).
+ * `glasses` es el cargo por lentes 3D guardado y el editado; `null` en `after` si el campo está vacío (no cuenta como cambio).
+ */
+export function diffSheets(saved: MatrixRow[], edited: MatrixRow[], ticketTypes: TicketType[], glasses?: { before: number; after: number | null }): SheetDiff {
   const before = new Map(saved.map(row => [rowKey(row), row]))
   const changes: PriceChange[] = []
   for (const row of edited) {
@@ -112,6 +118,10 @@ export function diffSheets(saved: MatrixRow[], edited: MatrixRow[], ticketTypes:
     const hasPrices = Object.values(row.prices).some(value => value !== null)
     const fee = change(`${rowKey(row)}|fee`, label, 'Cargo en línea', old?.onlineFeeCents ?? null, hasPrices ? row.onlineFeeCents : old?.onlineFeeCents ?? null)
     if (fee && hasPrices) changes.push(fee)
+  }
+  if (glasses && glasses.after !== null) {
+    const item = change('glasses', 'Funciones 3D', GLASSES_LABEL, glasses.before, glasses.after)
+    if (item) changes.push(item)
   }
   return {
     changes,
@@ -132,6 +142,7 @@ export function overwrittenBy(rows: MatrixRow[], filled: MatrixRow[]): number {
 /** Topes contra errores de captura (por ejemplo, un cero de más). El servidor valida los mismos. */
 export const MAX_TICKET_PRICE_CENTS = 200_000
 export const MAX_ONLINE_FEE_CENTS = 20_000
+export const MAX_GLASSES_FEE_CENTS = 10_000
 
 /** Celdas que pasan del tope: `fila|tipo` o `fila|fee`. */
 export function overCap(rows: MatrixRow[]): Set<string> {

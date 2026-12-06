@@ -154,9 +154,10 @@ export function createHttpAdapters(options: HttpAdapterOptions): Omit<Services, 
       async getSheet(complexId, signal) {
         return M.toPriceSheet(M.parse(S.PriceSheetDto, await http.get(path('/complexes/{id}/ticket-prices', complexId), { signal }), 'ticket-prices'))
       },
-      async saveSheet(complexId, version, prices) {
+      async saveSheet(complexId, version, prices, glassesFeeCents) {
         const body = {
           version,
+          glassesFee: M.money(glassesFeeCents),
           prices: prices.map(p => ({ roomType: p.roomType, projection: p.projection, ticketTypeId: p.ticketTypeId, price: M.money(p.priceCents), onlineFee: M.money(p.onlineFeeCents) }))
         }
         return M.toPriceSheet(M.parse(S.PriceSheetDto, await http.put(path('/complexes/{id}/ticket-prices', complexId), { body }), 'ticket-prices'))

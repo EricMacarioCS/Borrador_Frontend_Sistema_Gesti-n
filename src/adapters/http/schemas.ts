@@ -124,7 +124,8 @@ export const PriceSheetDto = z.object({
   complexId: z.string(), version: Version,
   prices: z.array(z.object({
     roomType: z.string(), projection: z.string(), ticketTypeId: z.string(), price: MoneyDto, onlineFee: MoneyDto
-  }))
+  })),
+  glassesFee: MoneyDto
 })
 
 export const TicketPriceHistoryDto = z.object({

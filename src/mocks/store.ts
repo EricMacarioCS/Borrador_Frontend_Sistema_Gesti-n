@@ -88,7 +88,7 @@ export interface MockState {
   movies: MovieRec[]
   screenings: ScreeningRec[]
   ticketTypes: TicketTypeRec[]
-  priceSheets: Record<string, { version: number; prices: PriceRec[] }>
+  priceSheets: Record<string, { version: number; prices: PriceRec[]; glassesFeeCents?: number }>
   /** Guardados de la tarifa por complejo, como los que el servidor saca de `auditoria_cambio`. Opcional para no invalidar datos ya guardados en el navegador. */
   ticketPriceHistory?: Record<string, TicketPriceHistoryRec[]>
   categories: { id: string; name: string }[]

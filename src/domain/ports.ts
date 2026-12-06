@@ -61,7 +61,7 @@ export interface PricesPort {
   listTicketTypes(signal?: AbortSignal): Promise<TicketType[]>
   saveTicketType(type: Omit<TicketType, 'id'> & { id: Id | null }): Promise<TicketType>
   getSheet(complexId: Id, signal?: AbortSignal): Promise<PriceSheet>
-  saveSheet(complexId: Id, version: number, prices: TicketPrice[]): Promise<PriceSheet>
+  saveSheet(complexId: Id, version: number, prices: TicketPrice[], glassesFeeCents: number): Promise<PriceSheet>
   /** Últimos guardados de la tarifa del complejo, del más reciente al más viejo. */
   history(complexId: Id, signal?: AbortSignal): Promise<TicketPriceHistoryEntry[]>
 }

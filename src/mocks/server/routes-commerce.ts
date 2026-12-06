@@ -39,13 +39,15 @@ function saveTicketType(ctx: Context, id: string | null) {
 route('POST', '/ticket-types', 'prices.manage', ctx => saveTicketType(ctx, null))
 route('PUT', '/ticket-types/:id', 'prices.manage', ctx => saveTicketType(ctx, ctx.params[0]!))
 
-const sheetJson = (complexId: string, sheet: { version: number; prices: { roomType: string; projection: string; ticketTypeId: string; priceCents: number; onlineFeeCents: number }[] }) => ({
+const sheetJson = (complexId: string, sheet: { version: number; glassesFeeCents?: number; prices: { roomType: string; projection: string; ticketTypeId: string; priceCents: number; onlineFeeCents: number }[] }) => ({
   complexId, version: sheet.version,
-  prices: sheet.prices.map(p => ({ roomType: p.roomType, projection: p.projection, ticketTypeId: p.ticketTypeId, price: money(p.priceCents), onlineFee: money(p.onlineFeeCents) }))
+  prices: sheet.prices.map(p => ({ roomType: p.roomType, projection: p.projection, ticketTypeId: p.ticketTypeId, price: money(p.priceCents), onlineFee: money(p.onlineFeeCents) })),
+  glassesFee: money(sheet.glassesFeeCents ?? 0)
 })
 
 /** Topes contra errores de captura (un cero de más). Iguales a los del servidor real. */
 const MAX_TICKET_PRICE_CENTS = 200_000
+const MAX_GLASSES_FEE_CENTS = 10_000
 const MAX_ONLINE_FEE_CENTS = 20_000
 
 /** Lo que cambió entre dos tarifas, como lo guarda el servidor en la bitácora. */
@@ -122,8 +124,18 @@ route('PUT', '/complexes/:id/ticket-prices', 'prices.manage', ctx => {
     if (onlineFeeCents > MAX_ONLINE_FEE_CENTS) invalid('Un cargo en línea pasa del tope de 200 pesos.', 'prices')
     return { roomType, projection, ticketTypeId, priceCents, onlineFeeCents }
   })
-  const { summary, changes } = priceDiff(ctx, sheet.prices, prices)
-  ctx.state.priceSheets[complexId] = { version: sheet.version + 1, prices }
+  const before = sheet.glassesFeeCents ?? 0
+  const glassesFeeCents = input.glassesFee === undefined || input.glassesFee === null ? before : cents(input.glassesFee, 'El cargo por lentes 3D', 'glassesFee')
+  if (glassesFeeCents > MAX_GLASSES_FEE_CENTS) invalid('El cargo por lentes 3D pasa del tope de 100 pesos.', 'glassesFee')
+  const diff = priceDiff(ctx, sheet.prices, prices)
+  let { summary, changes } = diff
+  if (glassesFeeCents !== before) {
+    const pesos = (value: number) => `$${(value / 100).toFixed(2)}`
+    const glassesSummary = `Lentes 3D: de ${pesos(before)} a ${pesos(glassesFeeCents)}.`
+    summary = changes.length === 0 ? `Cambió el cargo por lentes 3D. ${glassesSummary}` : `${summary} ${glassesSummary}`
+    changes = [...changes, { roomType: 'Todas', projection: '3D', ticketType: 'Lentes 3D', beforeCents: before, afterCents: glassesFeeCents }]
+  }
+  ctx.state.priceSheets[complexId] = { version: sheet.version + 1, prices, glassesFeeCents }
   const history = ctx.state.ticketPriceHistory ??= {}
   history[complexId] = [{ id: nextId(ctx.state, 'tph'), at: new Date(ctx.now).toISOString(), actor: ctx.user.name, summary, changes }, ...(history[complexId] ?? [])].slice(0, 50)
   logActivity(ctx, 'Tarifas', `Actualizó ${prices.length} precios de ${ctx.state.complexes.find(c => c.id === complexId)?.name}.`)

@@ -167,8 +167,19 @@ describe('alcance por complejo', () => {
     expect((await rejection(manager.complexes.listRooms('ver-boulevard'))).code).toBe('FORBIDDEN')
     expect((await rejection(manager.prices.getSheet('ver-boulevard'))).code).toBe('FORBIDDEN')
     const sheet = await manager.prices.getSheet('xal-centro')
-    expect((await manager.prices.saveSheet('xal-centro', sheet.version, sheet.prices)).version).toBe(sheet.version + 1)
-    expect((await rejection(manager.prices.saveSheet('ver-boulevard', 1, sheet.prices))).code).toBe('FORBIDDEN')
+    expect((await manager.prices.saveSheet('xal-centro', sheet.version, sheet.prices, sheet.glassesFeeCents)).version).toBe(sheet.version + 1)
+    expect((await rejection(manager.prices.saveSheet('ver-boulevard', 1, sheet.prices, 0))).code).toBe('FORBIDDEN')
+  })
+
+  it('el cargo por lentes 3D se guarda con la tarifa, con tope y en el historial', async () => {
+    const manager = await signedIn('gerente-b', MANAGER)
+    const sheet = await manager.prices.getSheet('xal-centro')
+    expect((await rejection(manager.prices.saveSheet('xal-centro', sheet.version, sheet.prices, 50_000))).code).toBe('VALIDATION_FAILED')
+    const saved = await manager.prices.saveSheet('xal-centro', sheet.version, sheet.prices, 2000)
+    expect(saved.glassesFeeCents).toBe(2000)
+    expect((await manager.prices.getSheet('xal-centro')).glassesFeeCents).toBe(2000)
+    const history = await manager.prices.history('xal-centro')
+    expect(history[0]!.changes).toContainEqual(expect.objectContaining({ ticketType: 'Lentes 3D', afterCents: 2000 }))
   })
 
   it('una cuenta de complejo solo administra al personal de su complejo', async () => {
