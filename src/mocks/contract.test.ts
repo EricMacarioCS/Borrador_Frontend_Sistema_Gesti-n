@@ -370,12 +370,15 @@ describe('funciones con boletos vendidos', () => {
     return list.find(s => s.hasTicketsSold) ?? (() => { throw new Error('No hay funciones con boletos vendidos') })()
   }
 
-  it('no se mueven, no se desactivan y no se retiran', async () => {
+  it('no se mueven, no se desactivan, no cambian de proyección ni de idioma y no se retiran', async () => {
     const ports = await signedIn('admin-k')
     const sold = await soldScreening(ports)
     const base = { version: sold.version, roomId: sold.roomId, date: sold.date, startTime: sold.startTime, projection: sold.projection.code, language: sold.language.code, active: true }
     expect((await rejection(ports.screenings.update(sold.id, { ...base, date: addDays(sold.date, 1) }))).code).toBe('RESOURCE_IN_USE')
     expect((await rejection(ports.screenings.update(sold.id, { ...base, active: false }))).code).toBe('RESOURCE_IN_USE')
+    // Lo que pagó el comprador tampoco cambia: ni la proyección ni el idioma.
+    expect((await rejection(ports.screenings.update(sold.id, { ...base, language: sold.language.code === 'es' ? 'sub' : 'es' }))).code).toBe('RESOURCE_IN_USE')
+    expect((await rejection(ports.screenings.update(sold.id, { ...base, projection: sold.projection.code === '2d' ? '3d' : '2d' }))).code).toBe('RESOURCE_IN_USE')
     expect((await rejection(ports.screenings.remove([sold.id]))).code).toBe('RESOURCE_IN_USE')
   })
 
@@ -413,5 +416,38 @@ describe('salas', () => {
     const current = await ports.complexes.getSeatTemplate('xal-centro-vip-r2')
     const duplicated = current.rows.map((row, i) => i === 0 ? { ...row, seats: [...row.seats, row.seats[0]!] } : row)
     expect((await rejection(ports.complexes.saveSeatTemplate({ ...current, rows: duplicated }))).code).toBe('VALIDATION_FAILED')
+  })
+})
+
+describe('estadísticas', () => {
+  it('las partes del ingreso suman el total y el periodo anterior tiene el mismo largo', async () => {
+    const admin = await signedIn('admin')
+    const to = today()
+    const stats = await admin.stats.get({ from: addDays(to, -6), to })
+    expect(stats.daily).toHaveLength(7)
+    expect(stats.period).toMatchObject({ previousFrom: addDays(to, -13), previousTo: addDays(to, -7), screeningsThrough: to })
+    const s = stats.sales
+    expect(s.ticketRevenueCents + s.concessionsCents + s.serviceFeesCents + s.otherCents).toBe(s.revenueCents)
+    expect(stats.daily.reduce((sum, d) => sum + d.figures.revenueCents, 0)).toBe(s.revenueCents)
+    expect(stats.screenings.sold).toBeLessThanOrEqual(stats.screenings.seats)
+    // Mismo resultado en cada consulta.
+    expect((await admin.stats.get({ from: addDays(to, -6), to })).sales).toEqual(s)
+  })
+
+  it('un periodo futuro no tiene ventas ni ocupación, y el rango tiene tope', async () => {
+    const admin = await signedIn('admin')
+    const future = await admin.stats.get({ from: addDays(today(), 3), to: addDays(today(), 5) })
+    expect(future.sales.revenueCents).toBe(0)
+    expect(future.period.screeningsThrough).toBeNull()
+    const error = await rejection(admin.stats.get({ from: addDays(today(), -400), to: today() }))
+    expect(error.code).toBe('VALIDATION_FAILED')
+  })
+
+  it('una cuenta de complejo solo ve su complejo', async () => {
+    const manager = await signedIn('gerente', MANAGER)
+    const own = await manager.stats.get({ from: today(), to: today() })
+    const scoped = await manager.stats.get({ from: today(), to: today(), complexId: 'xal-centro' })
+    expect(scoped.sales).toEqual(own.sales)
+    expect((await rejection(manager.stats.get({ from: today(), to: today(), complexId: 'ver-boulevard' }))).status).toBe(403)
   })
 })

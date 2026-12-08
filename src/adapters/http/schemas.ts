@@ -182,6 +182,28 @@ export const AccountIssuedDto = z.object({ employee: EmployeeDto, temporaryPassw
 
 export const ActivityDto = z.object({ id: z.string(), at: Instant, actor: z.string(), area: z.string(), summary: z.string() })
 
+const SalesFiguresDto = z.object({
+  sales: z.number().int(), tickets: z.number().int(), concessionUnits: z.number().int(),
+  revenue: MoneyDto, ticketRevenue: MoneyDto, concessions: MoneyDto, serviceFees: MoneyDto, other: MoneyDto
+})
+const OccupancyDto = z.object({ screenings: z.number().int(), seats: z.number().int(), sold: z.number().int(), revenue: MoneyDto })
+const IsoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
+
+export const StatsDto = z.object({
+  period: z.object({ from: IsoDate, to: IsoDate, previousFrom: IsoDate, previousTo: IsoDate, screeningsThrough: IsoDate.nullable() }),
+  sales: SalesFiguresDto,
+  previous: SalesFiguresDto,
+  daily: z.array(z.object({ date: IsoDate, figures: SalesFiguresDto })),
+  ticketTypes: z.array(z.object({ ticketTypeId: z.string(), name: z.string(), tickets: z.number().int(), revenue: MoneyDto })),
+  products: z.array(z.object({
+    productId: z.string(), name: z.string(), category: z.string(), isCombo: z.boolean(), units: z.number().int(), revenue: MoneyDto
+  })),
+  screenings: OccupancyDto,
+  movies: z.array(z.object({ movieId: z.string(), title: z.string(), figures: OccupancyDto })),
+  slots: z.array(z.object({ weekday: z.number().int().min(1).max(7), hour: z.number().int().min(0).max(23), figures: OccupancyDto })),
+  formats: z.array(z.object({ formatId: z.string(), name: z.string(), figures: OccupancyDto }))
+})
+
 export type MoneyJson = z.input<typeof MoneyDto>
 export type SessionJson = z.input<typeof SessionDto>
 export type ReferenceJson = z.input<typeof ReferenceDto>
@@ -203,3 +225,4 @@ export type BannerJson = z.input<typeof BannerDto>
 export type RoleJson = z.input<typeof RoleDto>
 export type EmployeeJson = z.input<typeof EmployeeDto>
 export type ActivityJson = z.input<typeof ActivityDto>
+export type StatsJson = z.input<typeof StatsDto>

@@ -402,6 +402,8 @@ route('PUT', '/screenings/:id', 'screenings.manage', ctx => {
   if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(next.startTime)) invalid('Hora inválida.', 'startTime')
   const moves = next.roomId !== screening.roomId || next.date !== screening.date || next.startTime !== screening.startTime || !next.active
   if (sold && moves) fail(409, 'RESOURCE_IN_USE', 'La función ya tiene boletos vendidos: no se puede mover ni desactivar.')
+  if (sold && (next.projection !== screening.projection || next.language !== screening.language))
+    fail(409, 'RESOURCE_IN_USE', 'La función ya tiene boletos vendidos o apartados: no se puede cambiar la proyección ni el idioma.')
   if (!room.projections.includes(next.projection)) invalid(`La sala ${room.number} no proyecta en ${projectionLabel(next.projection).name}.`, 'projection')
   const movie = ctx.state.movies.find(m => m.id === screening.movieId)!
   const { date, time } = nowLocal(ctx.now)

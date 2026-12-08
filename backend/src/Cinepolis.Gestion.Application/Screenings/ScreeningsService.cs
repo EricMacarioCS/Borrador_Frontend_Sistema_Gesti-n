@@ -155,6 +155,10 @@ public sealed class ScreeningsService(
             var moves = roomId != screening.RoomId || date != screening.Date || start != screening.StartTime || !active;
             if (moves && (screening.HasTicketsSold || screening.HasReservedSeats))
                 throw Fail.InUse("La función ya tiene boletos vendidos o apartados: no se puede mover ni desactivar.");
+            // Quien ya compró pagó esa proyección (2D, 3D, con o sin lentes) y ese idioma: no se le cambian.
+            var changesWhatWasSold = format.FormatId != screening.FormatId || !string.Equals(language, screening.Language, StringComparison.OrdinalIgnoreCase);
+            if (changesWhatWasSold && (screening.HasTicketsSold || screening.HasReservedSeats))
+                throw Fail.InUse("La función ya tiene boletos vendidos o apartados: no se puede cambiar la proyección ni el idioma.");
             if (!room.FormatIds.Contains(format.FormatId))
                 throw Fail.Validation($"La sala {room.Number} no proyecta en {format.Name}.", "projection");
             if (roomId != screening.RoomId && !room.HasSeatTemplate)

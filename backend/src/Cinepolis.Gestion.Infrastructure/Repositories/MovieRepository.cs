@@ -40,7 +40,7 @@ public sealed class MovieRepository(DbSession db) : Repository(db), IMovieReposi
                              from pelicula_persona pp join persona pe on pe.persona_id = pp.persona_id
                              where pp.pelicula_id = p.pelicula_id), '[]')::text as CastJson,
                    coalesce(u.total, 0) as UpcomingScreenings,
-                   (select max(f.fecha_funcion) from funcion f where f.pelicula_id = p.pelicula_id and f.activa) as LastScreening,
+                   l.last as LastScreening,
                    -- La fecha de alta sale de la bitácora: pelicula no guarda cuándo se registró.
                    (select max(a.fecha_evento)::date from auditoria_cambio a
                     where a.tabla_afectada = 'pelicula' and a.accion = 'INSERT' and a.registro_id = p.pelicula_id::text) as AddedOn
@@ -52,6 +52,13 @@ public sealed class MovieRepository(DbSession db) : Repository(db), IMovieReposi
                   and (@movieId::int is null or pelicula_id = @movieId)
                 group by pelicula_id
             ) u on u.pelicula_id = p.pelicula_id
+            -- Agrupado una sola vez: como subconsulta por película recorría todas las funciones por fecha (~2 s con 390 películas).
+            left join (
+                select pelicula_id, max(fecha_funcion) as last
+                from funcion
+                where activa and (@movieId::int is null or pelicula_id = @movieId)
+                group by pelicula_id
+            ) l on l.pelicula_id = p.pelicula_id
             where @movieId::int is null or p.pelicula_id = @movieId
             order by p.titulo
             """, new { today, now, movieId }, ct))

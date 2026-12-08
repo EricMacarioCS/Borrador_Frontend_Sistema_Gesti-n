@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { blocksFor, clock, freeGaps, visibleRange } from './dayCalendar'
+import { blocksFor, clock, freeGaps, moveProblem, snap, visibleRange } from './dayCalendar'
 import type { Screening } from '@/domain/models'
 
 const label = { code: 'x', name: 'x' }
@@ -56,5 +56,32 @@ describe('calendario del día', () => {
     expect(freeGaps(blocks, { start: 600, end: 1560 })).toEqual([
       { start: 600, end: 660 }, { start: 800, end: 1080 }, { start: 1220, end: 1560 }
     ])
+  })
+})
+
+describe('mover una función arrastrándola', () => {
+  const base = { length: 150, movingId: 'a', earliest: -1, projects: true, roomNumber: 3, projectionName: '3D' }
+  const occupied = [{ id: 'b', start: 18 * 60, cleanEnd: 20 * 60 + 20, title: 'Otra' }, { id: 'a', start: 12 * 60, cleanEnd: 14 * 60 + 30, title: 'Ella misma' }]
+
+  it('redondea a 5 minutos', () => {
+    expect(snap(12 * 60 + 2)).toBe(12 * 60)
+    expect(snap(12 * 60 + 3)).toBe(12 * 60 + 5)
+  })
+
+  it('cabe en un hueco y no choca consigo misma', () => {
+    expect(moveProblem({ ...base, start: 12 * 60 + 30, occupied })).toBeNull()
+    expect(moveProblem({ ...base, start: 15 * 60 + 30, occupied })).toBeNull()
+  })
+
+  it('no puede pisar otra función ni su limpieza', () => {
+    expect(moveProblem({ ...base, start: 16 * 60, occupied })).toMatch(/Choca con Otra/)
+    expect(moveProblem({ ...base, start: 20 * 60 + 10, occupied })).toMatch(/Choca con Otra/)
+    expect(moveProblem({ ...base, start: 20 * 60 + 20, occupied })).toBeNull()
+  })
+
+  it('respeta el formato de la sala, el día y la hora actual', () => {
+    expect(moveProblem({ ...base, start: 13 * 60, occupied, projects: false })).toMatch(/no proyecta en 3D/)
+    expect(moveProblem({ ...base, start: 1440, occupied: [] })).toMatch(/mismo día/)
+    expect(moveProblem({ ...base, start: 13 * 60, occupied: [], earliest: 13 * 60 })).toMatch(/ya pasó/)
   })
 })

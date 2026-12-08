@@ -1,6 +1,6 @@
 import type { LucideIcon } from 'lucide-react'
 import {
-  BadgePercent, Building2, CalendarDays, Clapperboard, LayoutDashboard, PanelsTopLeft, Popcorn, Settings, Tags, Users
+  BadgePercent, Building2, CalendarDays, ChartColumn, Clapperboard, LayoutDashboard, PanelsTopLeft, Popcorn, Settings, Tags, Users
 } from 'lucide-react'
 import type { Permission } from '@/domain/models'
 
@@ -16,6 +16,7 @@ export interface NavItem {
 /** Módulos del sistema. El menú y las rutas salen de esta lista; cada uno exige un permiso. */
 export const NAV_ITEMS: NavItem[] = [
   { name: 'dashboard', path: '/', label: 'Inicio', group: 'General', icon: LayoutDashboard, permission: 'dashboard.view' },
+  { name: 'stats', path: '/estadisticas', label: 'Estadísticas', group: 'General', icon: ChartColumn, permission: 'dashboard.view' },
   { name: 'movies', path: '/peliculas', label: 'Películas', group: 'Cartelera', icon: Clapperboard, permission: 'movies.manage' },
   { name: 'screenings', path: '/funciones', label: 'Funciones y horarios', group: 'Cartelera', icon: CalendarDays, permission: 'screenings.manage' },
   { name: 'products', path: '/dulceria', label: 'Dulcería', group: 'Cartelera', icon: Popcorn, permission: 'products.manage' },

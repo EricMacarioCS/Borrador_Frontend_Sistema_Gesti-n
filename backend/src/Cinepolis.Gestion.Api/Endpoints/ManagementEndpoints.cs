@@ -9,6 +9,7 @@ using Cinepolis.Gestion.Application.Products;
 using Cinepolis.Gestion.Application.Promotions;
 using Cinepolis.Gestion.Application.Reference;
 using Cinepolis.Gestion.Application.Screenings;
+using Cinepolis.Gestion.Application.Stats;
 using Microsoft.AspNetCore.Mvc;
 using P = Cinepolis.Gestion.Domain.Common.Permissions;
 
@@ -39,6 +40,8 @@ public static class ManagementEndpoints
         MapEmployees(api);
 
         api.MapGet("/activity", (int? limit, string? area, ActivityService s, CancellationToken ct) => s.ListAsync(limit, area, ct));
+        api.MapGet("/stats", (string? from, string? to, string? complexId, StatsService s, CancellationToken ct) => s.GetAsync(from, to, complexId, ct))
+            .Need(P.DashboardView); // De momento, quien ve el panel ve las estadísticas (no hay permiso propio en la BD).
     }
 
     private static void MapComplexes(RouteGroupBuilder api)

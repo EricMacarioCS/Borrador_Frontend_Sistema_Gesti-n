@@ -1,17 +1,20 @@
 /** Producto de la cadena con sus reglas de personalización (`producto_dulceria`, `modificador_regla`, `modificador_opcion`). */
-import { useId, type FormEvent } from 'react'
+import { useId, useMemo, useState, type FormEvent } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { Package, Plus, Trash2 } from 'lucide-react'
-import { keys, useCategories } from '@/app/queries'
+import { AlertTriangle, Package, Plug, Plus, Trash2 } from 'lucide-react'
+import { keys, useCategories, useProducts } from '@/app/queries'
 import { useServices } from '@/app/services'
 import { MODIFIER_LABELS, STRUCTURE_LABELS } from '@/domain/labels'
-import type { ModifierKind, Product, ProductInput, ProductStructure } from '@/domain/models'
+import type { ModifierKind, ModifierRule, Product, ProductInput, ProductStructure } from '@/domain/models'
 import BaseDialog from '@/shared/ui/BaseDialog'
 import MoneyInput from '@/shared/ui/MoneyInput'
 import { numberValue, useDraft } from '@/shared/hooks/draft'
 import { toast, toastError } from '@/shared/hooks/feedback'
 import { clone } from '@/shared/lib/clone'
 import { groupKey, groupRules, nextGroupOrder } from './ruleGroups'
+import { componentLibrary, isVistaId, productComponents, ruleLibrary, type LibraryItem } from './componentLibrary'
+import LibraryPicker from './LibraryPicker'
+import { plural } from '@/shared/lib/text'
 import './ProductDialog.css'
 
 type RuleInput = ProductInput['rules'][number]
@@ -27,6 +30,13 @@ const structures = Object.entries(STRUCTURE_LABELS) as [ProductStructure, string
 const newOption = (isDefault: boolean): OptionDraft => ({ id: tempId(), apiId: null, name: '', extraCents: 0, isDefault })
 const newRule = (group: string | null, groupOrder: number, key: string): RuleDraft =>
   ({ id: tempId(), title: '', kind: 'flavor', min: 1, max: 1, options: [newOption(true)], group, groupOrder, groupKey: key })
+/** Copia de una regla que ya existe: registros nuevos, con sus IDs de Vista. */
+const copyRule = (rule: ModifierRule, group: string | null, groupOrder: number, key: string): RuleDraft => ({
+  id: tempId(), title: rule.title, kind: rule.kind, min: rule.min, max: rule.max, group, groupOrder, groupKey: key,
+  options: rule.options.map(o => ({ id: tempId(), apiId: o.apiId, name: o.name, extraCents: o.extraCents, isDefault: o.isDefault }))
+})
+/** Qué se está agregando: un componente del combo o una regla (dentro de un componente, si es combo). */
+type Picker = { type: 'component' } | { type: 'rule'; groupKey: string | null }
 
 function problemsOf(d: Draft): string[] {
   const list: string[] = []
@@ -75,29 +85,69 @@ export default function ProductDialog({ open, product, onClose }: { open: boolea
   const isCombo = draft.structure === 'combo'
   const groups = groupRules(draft.rules, rule => rule.groupKey)
 
-  /** Fuera de los combos, una regla nueva queda en el mismo grupo que la última (así lo traen los productos de Vista). */
-  function addRule() {
+  /* Lo que ya existe en la cadena, para copiarlo en vez de escribirlo. */
+  const allProducts = useProducts().data
+  const components = useMemo(() => componentLibrary(allProducts ?? [], product?.id), [allProducts, product?.id])
+  const ruleItems = useMemo(() => ruleLibrary(allProducts ?? [], product?.id), [allProducts, product?.id])
+  const productItems = useMemo(() => productComponents(allProducts ?? [], product?.id), [allProducts, product?.id])
+  const [picker, setPicker] = useState<Picker | null>(null)
+  const [showVista, setShowVista] = useState(false)
+  function close() {
+    setPicker(null)
+    setShowVista(false)
+    onClose()
+  }
+
+  /**
+   * Fuera de los combos, una regla nueva queda en el mismo grupo que la última (así lo traen los productos de Vista).
+   * Con `item`, se copia esa regla; sin él, va vacía.
+   */
+  function addRule(item?: LibraryItem) {
     setDraft(current => {
       const last = current.rules.at(-1)
+      const [group, order, key] = [last?.group ?? null, last?.groupOrder ?? 0, last?.groupKey ?? tempId()]
       return {
         ...current,
         structure: current.structure === 'simple' ? 'compound' : current.structure,
-        rules: [...current.rules, newRule(last?.group ?? null, last?.groupOrder ?? 0, last?.groupKey ?? tempId())]
+        rules: [...current.rules, ...(item ? item.rules.map(rule => copyRule(rule, group, order, key)) : [newRule(group, order, key)])]
       }
     })
   }
-  function addGroup() {
-    setRules(rules => [...rules, newRule('', nextGroupOrder(rules), tempId())])
+  /** Un componente nuevo, vacío o copiado de otro combo con su nombre. */
+  function addGroup(item?: LibraryItem) {
+    setRules(rules => {
+      const order = nextGroupOrder(rules)
+      const key = tempId()
+      return [...rules, ...(item ? item.rules.map(rule => copyRule(rule, item.title, order, key)) : [newRule('', order, key)])]
+    })
   }
   /** La regla nueva va junto a las de su componente. */
-  function addRuleTo(key: string) {
+  function addRuleTo(key: string, item?: LibraryItem) {
     setRules(rules => {
       const last = rules.findLastIndex(rule => rule.groupKey === key)
       const model = rules[last]
       if (!model) return rules
-      return [...rules.slice(0, last + 1), newRule(model.group, model.groupOrder, key), ...rules.slice(last + 1)]
+      const added = item ? item.rules.map(rule => copyRule(rule, model.group, model.groupOrder, key)) : [newRule(model.group, model.groupOrder, key)]
+      return [...rules.slice(0, last + 1), ...added, ...rules.slice(last + 1)]
     })
   }
+  function pick(item?: LibraryItem) {
+    if (picker?.type === 'component') addGroup(item)
+    else if (picker?.groupKey) addRuleTo(picker.groupKey, item)
+    else addRule(item)
+    setPicker(null)
+  }
+  /** El buscador aparece donde se pidió: al final de la lista o dentro de su componente. */
+  const pickerFor = (type: Picker['type'], key: string | null) =>
+    picker && picker.type === type && (picker.type === 'component' || picker.groupKey === key) ? (
+      <LibraryPicker items={type === 'component' ? components : ruleItems} products={type === 'component' ? productItems : undefined} noun={type === 'component' ? 'componente' : 'regla'}
+        usedIn={type === 'component' ? 'combo' : 'producto'} onPick={item => pick(item)} onBlank={() => pick()} onCancel={() => setPicker(null)} />
+    ) : null
+
+  /* IDs de Vista: los reales son números; los demás los generó el sistema y la integración no los reconoce. */
+  const options = draft.rules.flatMap(rule => rule.options)
+  const optionsWithoutVista = options.filter(o => !isVistaId(o.apiId)).length
+  const productWithoutVista = !isVistaId(draft.apiId)
   const renameGroup = (key: string, group: string) => setRules(rules => rules.map(rule => (rule.groupKey === key ? { ...rule, group } : rule)))
   const removeGroup = (key: string) => setRules(rules => rules.filter(rule => rule.groupKey !== key))
   function addOption(r: number) {
@@ -131,14 +181,17 @@ export default function ProductDialog({ open, product, onClose }: { open: boolea
             aria-label={`Quitar la regla ${rule.title || r + 1}`} onClick={() => setRules(rules => rules.filter(item => item !== rule))}><Trash2 size={16} /></button>
         </div>
         <table className="data options">
-          <thead><tr><th>Opción</th><th>Precio adicional</th><th>Predeterminada</th><th>ID en Vista</th><th className="actions-col"><span className="visually-hidden">Quitar</span></th></tr></thead>
+          <thead><tr><th>Opción</th><th>Precio adicional</th><th>Predeterminada</th>{showVista && <th>ID en Vista</th>}<th className="actions-col"><span className="visually-hidden">Quitar</span></th></tr></thead>
           <tbody>
             {rule.options.map((option, o) => (
               <tr key={option.id}>
                 <td><input value={option.name} onChange={e => updateOption(r, o, { name: e.target.value })} className="input" aria-label={`Nombre de la opción ${o + 1}`} /></td>
                 <td><MoneyInput value={option.extraCents} onChange={extraCents => updateOption(r, o, { extraCents })} label={`Precio adicional de ${option.name || 'la opción'}`} /></td>
                 <td><input checked={option.isDefault} onChange={e => updateOption(r, o, { isDefault: e.target.checked })} type="checkbox" aria-label={`${option.name} es predeterminada`} /></td>
-                <td><input value={option.apiId ?? ''} onChange={e => updateOption(r, o, { apiId: e.target.value })} className="input" aria-label={`ID en Vista de ${option.name}`} /></td>
+                {showVista && (
+                  <td><input value={option.apiId ?? ''} onChange={e => updateOption(r, o, { apiId: e.target.value })} className={`input${isVistaId(option.apiId) ? '' : ' no-vista'}`}
+                    placeholder="Sin ID" inputMode="numeric" aria-label={`ID en Vista de ${option.name}`} title={isVistaId(option.apiId) ? undefined : 'Sin ID real de Vista'} /></td>
+                )}
                 <td className="actions-col">
                   <button type="button" className="icon-btn danger" disabled={rule.options.length === 1} aria-label={`Quitar ${option.name || 'la opción'}`}
                     onClick={() => updateRule(r, { options: rule.options.filter((_, j) => j !== o) })}><Trash2 size={15} /></button>
@@ -171,7 +224,7 @@ export default function ProductDialog({ open, product, onClose }: { open: boolea
       void queryClient.invalidateQueries({ queryKey: ['catalog'] })
       void queryClient.invalidateQueries({ queryKey: keys.activity() })
       toast(product ? `${saved.name} se actualizó en toda la cadena.` : `${saved.name} se creó. Agrégalo al catálogo de cada complejo.`)
-      onClose()
+      close()
     },
     onError: toastError
   })
@@ -183,9 +236,9 @@ export default function ProductDialog({ open, product, onClose }: { open: boolea
   }
 
   return (
-    <BaseDialog open={open} label={product ? `Editar ${product.name}` : 'Nuevo producto'} eyebrow="Productos de la cadena" size="wide" dirty={dirty} onClose={onClose}
+    <BaseDialog open={open} label={product ? `Editar ${product.name}` : 'Nuevo producto'} eyebrow="Productos de la cadena" size="wide" dirty={dirty} onClose={close}
       footer={<>
-        <button type="button" className="btn btn-secondary" onClick={onClose}>Cancelar</button>
+        <button type="button" className="btn btn-secondary" onClick={close}>Cancelar</button>
         <button type="submit" form={`${id}-form`} className="btn btn-primary" disabled={save.isPending}>{save.isPending ? 'Guardando…' : 'Guardar producto'}</button>
       </>}>
       <form id={`${id}-form`} className="form-grid product-form" noValidate onSubmit={submit}>
@@ -206,10 +259,6 @@ export default function ProductDialog({ open, product, onClose }: { open: boolea
             {structures.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </select>
           <p className="field-hint">Simple: sin opciones. Configurable: tamaño o sabor. Combo: paquete armado con componentes.</p>
-        </div>
-        <div className="field">
-          <label htmlFor={`${id}-api`}>ID en Vista</label>
-          <input id={`${id}-api`} value={draft.apiId ?? ''} onChange={e => update({ apiId: e.target.value })} className="input" />
         </div>
         <div className="field full">
           <label htmlFor={`${id}-description`}>Descripción</label>
@@ -235,22 +284,50 @@ export default function ProductDialog({ open, product, onClose }: { open: boolea
                   <button type="button" className="btn btn-ghost btn-small danger-text" onClick={() => removeGroup(group.key)}><Trash2 size={15} /> Quitar componente</button>
                 </div>
                 {group.rules.map(rule => ruleBlock(rule, group.rules.length > 1))}
-                <button type="button" className="btn btn-ghost btn-small" onClick={() => addRuleTo(group.key)}><Plus size={15} /> Agregar regla a este componente</button>
+                {pickerFor('rule', group.key) ?? (
+                  <button type="button" className="btn btn-ghost btn-small" onClick={() => setPicker({ type: 'rule', groupKey: group.key })}><Plus size={15} /> Agregar regla a este componente</button>
+                )}
               </section>
             ))}
-            <div className="full">
-              <button type="button" className="btn btn-secondary" onClick={addGroup}><Plus size={16} /> Agregar componente</button>
-            </div>
+            {pickerFor('component', null) ?? (
+              <div className="full">
+                <button type="button" className="btn btn-secondary" onClick={() => setPicker({ type: 'component' })}><Plus size={16} /> Agregar componente</button>
+              </div>
+            )}
           </>
         ) : (
           <>
             <h3 className="form-section">Reglas de personalización</h3>
             {draft.rules.map(rule => ruleBlock(rule, true))}
-            <div className="full">
-              <button type="button" className="btn btn-secondary" onClick={addRule}><Plus size={16} /> Agregar regla</button>
-            </div>
+            {pickerFor('rule', null) ?? (
+              <div className="full">
+                <button type="button" className="btn btn-secondary" onClick={() => setPicker({ type: 'rule', groupKey: null })}><Plus size={16} /> Agregar regla</button>
+              </div>
+            )}
           </>
         )}
+
+        <details className="vista full" open={showVista} onToggle={e => setShowVista(e.currentTarget.open)}>
+          <summary>
+            <Plug size={16} aria-hidden="true" />Integración con Vista
+            {(productWithoutVista || optionsWithoutVista > 0) && (
+              <span className="vista-missing"><AlertTriangle size={14} aria-hidden="true" />
+                {[productWithoutVista && 'el producto', optionsWithoutVista > 0 && plural(optionsWithoutVista, 'opción', 'opciones')].filter(Boolean).join(' y ')} sin ID de Vista
+              </span>
+            )}
+          </summary>
+          <p className="field-hint">
+            El ID en Vista es el número con el que el punto de venta Vista identifica el producto y cada opción. Los productos que vienen de Vista ya lo traen;
+            al copiar un componente o una regla se copian también los suyos. Si se deja vacío, el sistema guarda uno provisional que Vista no reconoce.
+          </p>
+          <div className="field">
+            <label htmlFor={`${id}-api`}>ID del producto en Vista</label>
+            <input id={`${id}-api`} value={draft.apiId ?? ''} onChange={e => update({ apiId: e.target.value })} className={`input${productWithoutVista ? ' no-vista' : ''}`}
+              inputMode="numeric" placeholder="Ej. 15746" />
+            {productWithoutVista && <p className="field-hint">{draft.apiId ? 'Es provisional: no es un ID de Vista.' : 'Sin ID de Vista.'}</p>}
+          </div>
+          {options.length > 0 && <p className="field-hint">Los IDs de cada opción aparecen como columna en las tablas de opciones mientras esta sección está abierta.</p>}
+        </details>
         {touched && problems.length > 0 && (
           <ul className="notice danger full problems" role="alert">
             {problems.map(problem => <li key={problem}>{problem}</li>)}

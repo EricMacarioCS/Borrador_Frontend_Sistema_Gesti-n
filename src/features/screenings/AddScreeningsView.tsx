@@ -4,24 +4,25 @@
  * calendario, y repetirlo en la semana. Sábado y domingo pueden tener otro plan, y cualquier día
  * puede cambiarse por separado. El servidor revisa cada función al previsualizar y al crear.
  */
-import { useEffect, useEffectEvent, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState, type CSSProperties } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, CalendarPlus, Check, Plus, RotateCcw, Sparkles, Trash2 } from 'lucide-react'
+import { ArrowLeft, CalendarPlus, Check, FilePlus2, Pencil, Plus, RotateCcw, Sparkles, Trash2, X } from 'lucide-react'
 import ScheduleTabs, { ScheduleHead } from './ScheduleTabs'
 import MoviePicker from './MoviePicker'
 import TimeField from './TimeField'
-import RoomDayGrid, { type GridBlock } from './RoomDayGrid'
+import RoomDayGrid, { type GridBlock, type GridDrag } from './RoomDayGrid'
 import { dayLetter, dayName, isWeekend, weekDates, weekLabel, weekStart } from './carteleraWeek'
-import { blocksFor, clock, minutesOf, movieHue } from './dayCalendar'
+import { blocksFor, clock, minutesOf, moveProblem, movieHue } from './dayCalendar'
 import { clashes, freeRoom, roomsFor, suggest, type Busy, type SuggestRoom } from './suggest'
+import { draftBlocksOn, draftBusy, draftCount, draftKey, loadDraft, loadDraftDays, saveDraft, saveDraftDays, type DraftEntry } from './screeningDraft'
 import { keys, useMovies, useRooms, useScreenings } from '@/app/queries'
 import { useServices } from '@/app/services'
 import { useSession } from '@/app/stores/session'
 import type { ScreeningItem } from '@/domain/models'
 import ActionButton from '@/shared/ui/ActionButton'
 import StateView from '@/shared/ui/StateView'
-import { toast, toastError } from '@/shared/hooks/feedback'
+import { confirmAction, toast, toastError } from '@/shared/hooks/feedback'
 import { addDays, formatDate, isIsoDate } from '@/shared/lib/datetime'
 import { newIdempotencyKey } from '@/shared/lib/ids'
 import './ScheduleView.css'
@@ -30,9 +31,18 @@ interface Version { id: string; language: string; roomType: string; projection: 
 interface Slot { id: string; versionId: string; roomId: string; start: number }
 interface DayPlan { versions: Version[]; first: string; last: string; slots: Slot[] }
 type PlanKey = 'weekday' | 'weekend'
+/** Lo que se guarda de la pantalla para reabrir una película del borrador. */
+interface EditorState {
+  date: string
+  days: string[]
+  plans: Record<PlanKey, DayPlan>
+  overrides: Record<string, Slot[]>
+  weekendApart: boolean
+  presalePick: string[] | null
+}
 
 let seq = 0
-const uid = () => `n${++seq}`
+const uid = () => `n${Date.now().toString(36)}-${++seq}`
 const toTime = (m: number) => clock(m).replace(' (+1)', '')
 
 export default function AddScreeningsView() {
@@ -49,7 +59,12 @@ export default function AddScreeningsView() {
   const complexParam = params.get('complejo')
   const dateParam = params.get('fecha') ?? ''
   const [complexId, setComplexId] = useState(store.complexes.some(c => c.id === complexParam) ? complexParam! : store.complexes[0]?.id ?? '')
-  const [date, setDate] = useState(isIsoDate(dateParam) && dateParam >= today ? dateParam : addDays(today, 1))
+  // Si hay borrador, sus días mandan: son los de todas sus películas.
+  const [savedDays] = useState(() => {
+    const key = draftKey(store.session.user?.id ?? 'anonimo', complexId)
+    return loadDraft(key, today).length ? loadDraftDays(key, today) : null
+  })
+  const [date, setDate] = useState(savedDays?.date ?? (isIsoDate(dateParam) && dateParam >= today ? dateParam : addDays(today, 1)))
   const movies = useMovies()
   // La película se escribe y se elige de la lista. Sin escribir nada, vale la que venga en la dirección.
   const [moviePick, setMoviePick] = useState<string | null>(null)
@@ -87,7 +102,7 @@ export default function AddScreeningsView() {
   const total = versions.reduce((sum, v) => sum + v.count, 0)
 
   /* Días: el elegido y, si se repite, otros de su semana de cartelera */
-  const [days, setDays] = useState<string[]>([date])
+  const [days, setDays] = useState<string[]>(savedDays?.days ?? [date])
   const chosenDays = [...new Set([date, ...days])].filter(d => d >= today).sort()
   const week = weekDates(weekStart(date))
   const hasWeekend = chosenDays.some(isWeekend)
@@ -103,6 +118,19 @@ export default function AddScreeningsView() {
   const movieInPresale = movie?.category === 'preventa'
   const [presalePick, setPresalePick] = useState<string[] | null>(null)
   const presaleDays = (presalePick ?? (movieInPresale ? chosenDays : [])).filter(d => chosenDays.includes(d))
+
+  /* Borrador: películas ya acomodadas que aún no se crean. Por usuario y complejo; se guarda en el navegador. */
+  const storageKey = draftKey(store.session.user?.id ?? 'anonimo', complexId)
+  const [draftState, setDraftState] = useState(() => ({ key: storageKey, entries: loadDraft<EditorState>(storageKey, today) }))
+  if (draftState.key !== storageKey) setDraftState({ key: storageKey, entries: loadDraft<EditorState>(storageKey, today) })
+  const entries = draftState.key === storageKey ? draftState.entries : []
+  const updateDraft = (next: DraftEntry<EditorState>[]) => {
+    setDraftState({ key: storageKey, entries: next })
+    saveDraft(storageKey, next)
+  }
+  // La película que se está corrigiendo no cuenta como ocupada: sus funciones están en la pantalla.
+  const [editingEntry, setEditingEntry] = useState<string | null>(null)
+  const pendingOthers = entries.filter(e => e.id !== editingEntry)
 
   /** Cambios al plan: las versiones o la sugerencia descartan los cambios por día de ese plan. */
   const setPlan = (changes: Partial<DayPlan>, keepDays = false) => {
@@ -129,10 +157,50 @@ export default function AddScreeningsView() {
     const previous = addDays(day, -1)
     return chosenDays.includes(previous) ? slotsOf(previous).filter(s => s.start + duration + cleaning > 1440) : []
   }
+  /** Lo ya programado ese día (funciones activas), con su limpieza. */
+  const bookedBusy = (day: string): Busy[] => roomList.flatMap(room => blocksFor(room.id, (booked.data ?? []).filter(s => s.active), day, cleaning)
+    .map(b => ({ roomId: room.id, start: b.start, end: b.cleanEnd })))
+  /**
+   * Los días elegidos aplican a todo el borrador: las funciones de cada película se vuelven a armar con sus
+   * horarios guardados en los días de ahora. Donde su sala esté ocupada (lo programado o las películas anteriores
+   * del borrador), pasa a otra compatible y libre; si no hay, se queda y la revisión la marcará.
+   */
+  const draftClashes = new Map<string, number>()
+  function deriveDraft(list: DraftEntry<EditorState>[]): DraftEntry<EditorState>[] {
+    const done: DraftEntry<EditorState>[] = []
+    const nowMinutes = minutesOf(store.nowTime())
+    for (const entry of list) {
+      const e = entry.editor
+      if (!e?.plans) { done.push(entry); continue }
+      const inPresale = movies.data?.find(m => m.id === entry.movieId)?.category === 'preventa'
+      const own: ScreeningItem[] = []
+      for (const day of chosenDays) {
+        const dayPlan = e.plans[e.weekendApart && isWeekend(day) ? 'weekend' : 'weekday']
+        const busy = [...bookedBusy(day), ...draftBusy([...done, { ...entry, items: own }], day, cleaning)]
+        const placed: Slot[] = []
+        for (const slot of [...(e.overrides[day] ?? dayPlan.slots)].sort((a, b) => a.start - b.start)) {
+          const v = dayPlan.versions.find(x => x.id === slot.versionId)
+          // Hoy, lo que ya pasó no se puede crear: no se incluye.
+          if (!v || (day === today && slot.start <= nowMinutes)) continue
+          const free = freeRoom(roomsFor(plain, v.roomType, v.projection), slot.roomId, slot.start, placed, busy, entry.durationMinutes, cleaning)
+          if (!free) draftClashes.set(entry.id, (draftClashes.get(entry.id) ?? 0) + 1)
+          const roomId = free ?? slot.roomId
+          placed.push({ ...slot, roomId })
+          own.push({ movieId: entry.movieId, complexId, roomId, date: day, startTime: toTime(slot.start), projection: v.projection, language: v.language,
+            isPresale: e.presalePick ? e.presalePick.includes(day) : inPresale })
+        }
+      }
+      done.push({ ...entry, items: own })
+    }
+    return done
+  }
+  const others = deriveDraft(pendingOthers)
+  // Lo que muestra el panel: las películas con sus funciones en los días de ahora.
+  const shownEntries = entries.map(e => others.find(d => d.id === e.id) ?? e)
   const busyOn = (day: string): Busy[] => [
-    ...roomList.flatMap(room => blocksFor(room.id, (booked.data ?? []).filter(s => s.active), day, cleaning)
-      .map(b => ({ roomId: room.id, start: b.start, end: b.cleanEnd }))),
-    ...carriedNew(day).map(s => ({ roomId: s.roomId, start: s.start - 1440, end: s.start + duration + cleaning - 1440 }))
+    ...bookedBusy(day),
+    ...carriedNew(day).map(s => ({ roomId: s.roomId, start: s.start - 1440, end: s.start + duration + cleaning - 1440 })),
+    ...draftBusy(others, day, cleaning)
   ]
 
   /* Bloque sugerido */
@@ -230,7 +298,7 @@ export default function AddScreeningsView() {
       return {
         id: s.id, roomId: s.roomId, start: s.start, end: s.start + duration, cleanEnd: s.start + duration + cleaning, hue: movieHue(movieId),
         title: movie?.title ?? '', detail: `${presaleDays.includes(viewDate) ? 'Preventa · ' : ''}${toTime(s.start)}–${clock(s.start + duration)} · ${versionLabel(v)}`,
-        kind: bad.has(s.id) ? 'conflict' as const : 'proposed' as const,
+        kind: bad.has(s.id) ? 'conflict' as const : 'proposed' as const, movable: true,
         label: `Nueva: ${movie?.title}, ${toTime(s.start)}, ${versionLabel(v)}${bad.has(s.id) ? ', choca con otra función' : ''}`
       }
     }),
@@ -240,8 +308,46 @@ export default function AddScreeningsView() {
       hue: movieHue(movieId), carried: true, title: movie?.title ?? '', kind: 'proposed' as const,
       detail: `Del día anterior · ${toTime(s.start)}–${clock(s.start + duration).replace(' (+1)', '')}`,
       label: `Nueva del día anterior: ${movie?.title}, ${toTime(s.start)}`
+    })),
+    // Las otras películas del borrador: aún no existen, pero ya apartan su sala.
+    ...draftBlocksOn(others, viewDate, cleaning).map(b => ({
+      id: `borrador-${b.entry.id}-${b.index}`, roomId: b.item.roomId, start: b.start, end: b.end, cleanEnd: b.cleanEnd,
+      hue: movieHue(b.entry.movieId), carried: b.carried, title: b.entry.movieTitle, kind: 'draft' as const,
+      detail: `${b.carried ? 'Del día anterior · ' : ''}${b.item.startTime}–${clock(minutesOf(b.item.startTime) + b.entry.durationMinutes).replace(' (+1)', '')} · en el borrador`,
+      label: `${b.entry.movieTitle} del borrador, ${b.item.startTime}`,
+      // Clic: se abre esa película para editarla.
+      action: 'Editar', onClick: () => void openEntry(b.entry)
     }))
   ]
+
+  /* Arrastrar las funciones nuevas: solo cambian la propuesta; nada se guarda hasta «Crear funciones». */
+  const drag: GridDrag = {
+    canHost: (id, roomId) => {
+      const slot = slots.find(s => s.id === id)
+      return !!slot && matchingFor(slot.versionId).some(r => r.id === roomId)
+    },
+    check: (id, roomId, start) => {
+      const slot = slots.find(s => s.id === id)
+      if (!slot) return 'Esta función ya no está en la propuesta.'
+      const v = versionOf(slot.versionId)
+      // Lo que ya se dibuja en esa sala: programadas activas, las demás nuevas y las de la noche anterior.
+      const occupied = gridBlocks.filter(b => b.roomId === roomId && b.kind !== 'inactive')
+        .map(b => ({ id: b.id, start: b.start, cleanEnd: b.cleanEnd, title: b.title }))
+      return moveProblem({
+        start, length: duration + cleaning, occupied, movingId: id,
+        earliest: viewDate === today ? minutesOf(store.nowTime()) : -1,
+        projects: matchingFor(slot.versionId).some(r => r.id === roomId),
+        roomNumber: roomNumber(roomId) ?? 0, projectionName: v ? name(store.reference?.projections, v.projection) : ''
+      })
+    },
+    onDrop: (id, roomId, start, problem) => {
+      if (problem) return toast(problem, 'error')
+      change(() => {
+        setSlots(slots.map(s => s.id === id ? { ...s, roomId, start } : s))
+        setMoved(({ [id]: _, ...rest }) => rest)
+      })
+    }
+  }
 
   /* Revisar y crear: cada día con su plan o con sus cambios */
   const items: ScreeningItem[] = chosenDays.flatMap(day => [...slotsOf(day)].sort((a, b) => a.start - b.start).flatMap(s => {
@@ -249,12 +355,16 @@ export default function AddScreeningsView() {
     return v ? [{ movieId, complexId, roomId: s.roomId, date: day, startTime: toTime(s.start), projection: v.projection, language: v.language,
       isPresale: presaleDays.includes(day) }] : []
   }))
+  // Se revisa y se crea todo junto: las películas del borrador y la que está en pantalla.
+  const allItems = [...others.flatMap(e => e.items), ...items]
+  const movieCount = new Set(allItems.map(i => i.movieId)).size
+  const maxBatch = store.reference?.limits.maxScreeningsPerBatch ?? 1000
   const [reviewing, setReviewing] = useState(false)
   const [excluded, setExcluded] = useState<number[]>([])
   const preview = useQuery({
-    queryKey: ['screening-list-preview', items],
-    queryFn: ({ signal }) => port.previewList(items, signal),
-    enabled: reviewing && items.length > 0,
+    queryKey: ['screening-list-preview', allItems],
+    queryFn: ({ signal }) => port.previewList(allItems, signal),
+    enabled: reviewing && allItems.length > 0,
     staleTime: 0,
     refetchOnWindowFocus: false
   })
@@ -265,10 +375,12 @@ export default function AddScreeningsView() {
   const create = useMutation({
     mutationFn: () => {
       idempotencyKey.current ??= newIdempotencyKey()
-      return port.createList(chosen.map(({ index }) => items[index]!), idempotencyKey.current)
+      return port.createList(chosen.map(({ index }) => allItems[index]!), idempotencyKey.current)
     },
     onSuccess: created => {
       idempotencyKey.current = null
+      // Ya existen: el borrador se vacía (lo desmarcado o con problema no se conserva).
+      updateDraft([])
       void queryClient.invalidateQueries({ queryKey: keys.allScreenings() })
       void queryClient.invalidateQueries({ queryKey: keys.movies() })
       void queryClient.invalidateQueries({ queryKey: keys.activity() })
@@ -280,7 +392,7 @@ export default function AddScreeningsView() {
           toast('Se deshizo la programación.', 'info')
         }).catch(toastError)
       })
-      void navigate(`/funciones/programar?modo=calendario&complejo=${encodeURIComponent(complexId)}&fecha=${chosenDays[0] ?? date}`)
+      void navigate(`/funciones/programar?modo=calendario&complejo=${encodeURIComponent(complexId)}&fecha=${[...new Set(allItems.map(i => i.date))].sort()[0] ?? date}`)
     },
     onError: error => {
       toastError(error)
@@ -316,15 +428,103 @@ export default function AddScreeningsView() {
     lastAuto.current = null
   }
   /** Cambia los días. Si de varios días se vuelve a uno solo, la programación empieza de nuevo. */
+  /** Cambia los días de todo el borrador. Los horarios se conservan: se repiten en los días que queden. */
   const pickDays = (next: string[]) => {
     setDays(next)
-    if (chosenDays.length > 1 && new Set([date, ...next].filter(d => d >= today)).size === 1) {
-      clearAll()
-      setMoved({})
-      setWeekendApart(false)
-      setEditing('weekday')
-    }
+    if (![...new Set([date, ...next])].some(d => d >= today && isWeekend(d))) setEditing('weekday')
   }
+  /** Deja la pantalla lista para la siguiente película; conserva el complejo y los días. */
+  function resetEditor() {
+    setMoviePick('')
+    setPlans({ weekday: blankPlan(), weekend: blankPlan() })
+    setOverrides({})
+    setTarget(null)
+    setMoved({})
+    setWeekendApart(false)
+    setEditing('weekday')
+    setPresalePick(null)
+    setEditingEntry(null)
+    setReviewing(false)
+    setExcluded([])
+    lastAuto.current = null
+  }
+  /** La película en pantalla como entrada del borrador. */
+  const currentEntry = (id: string): DraftEntry<EditorState> | null => movie ? {
+    id, movieId, movieTitle: movie.title, durationMinutes: duration, items,
+    editor: { date, days, plans: { ...plans, [planKey]: { ...plan, versions } }, overrides, weekendApart, presalePick }
+  } : null
+  /** El borrador con la película que se edita tal como está en pantalla. */
+  const withEditing = () => {
+    const current = editingEntry ? currentEntry(editingEntry) : null
+    return current ? shownEntries.map(e => e.id === editingEntry ? current : e) : shownEntries
+  }
+  // Lo que se cambia en una película del borrador se guarda solo: al recargar o cambiar de película no se pierde.
+  const editingSnapshot = editingEntry ? JSON.stringify(currentEntry(editingEntry)) : null
+  const persistEditing = useEffectEvent(() => saveDraft(storageKey, withEditing()))
+  // Los días también se guardan mientras haya borrador, para encontrarlo igual al volver.
+  const daysSnapshot = entries.length ? JSON.stringify({ date, days: chosenDays }) : null
+  useEffect(() => { saveDraftDays(storageKey, daysSnapshot ? JSON.parse(daysSnapshot) as { date: string; days: string[] } : null) }, [storageKey, daysSnapshot])
+  useEffect(() => { if (editingSnapshot) persistEditing() }, [editingSnapshot])
+  /** Cómo estaba la película al abrirla, para «Deshacer cambios». */
+  const openedAs = useRef<DraftEntry<EditorState> | null>(null)
+
+  function addToDraft() {
+    const entry = currentEntry(uid())
+    if (!entry || !items.length) return
+    updateDraft([...shownEntries, entry])
+    toast(`${entry.movieTitle} quedó en el borrador con ${items.length} ${items.length === 1 ? 'función' : 'funciones'}. Elige la siguiente película.`, 'success')
+    resetEditor()
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+  /** Termina de editar: lo de pantalla ya está en el borrador. */
+  function finishEditing() {
+    updateDraft(withEditing())
+    resetEditor()
+  }
+  function undoEditing() {
+    const before = openedAs.current
+    if (before) updateDraft(shownEntries.map(e => e.id === before.id ? before : e))
+    resetEditor()
+    toast('Se deshicieron los cambios de la película.', 'info')
+  }
+  /** Lo que hay en pantalla y aún no está en el borrador. */
+  const unsaved = !!movie && items.length > 0 && !editingEntry
+  async function openEntry(entry: DraftEntry<EditorState>) {
+    if (entry.id === editingEntry) return
+    if (unsaved && !await confirmAction({
+      title: 'Cambiar de película', text: `Los horarios de ${movie?.title} no están en el borrador y se perderán.`, confirmLabel: 'Descartar', danger: true
+    })) return
+    // La que se estaba editando ya queda guardada tal como está.
+    if (editingEntry) updateDraft(withEditing())
+    openedAs.current = entry
+    const e = entry.editor
+    resetEditor()
+    setMoviePick(entry.movieId)
+    // Los días no cambian: son los de todo el borrador.
+    if (e) {
+      setPlans(e.plans)
+      setOverrides(e.overrides)
+      setWeekendApart(e.weekendApart)
+      setPresalePick(e.presalePick)
+    }
+    setEditingEntry(entry.id)
+  }
+  function removeEntry(entry: DraftEntry<EditorState>) {
+    const before = entries
+    updateDraft(entries.filter(e => e.id !== entry.id))
+    if (editingEntry === entry.id) resetEditor()
+    toast(`Se quitó ${entry.movieTitle} del borrador.`, 'info', { label: 'Deshacer', run: () => updateDraft(before) })
+  }
+  async function clearDraft() {
+    if (!await confirmAction({ title: 'Vaciar el borrador', text: `Se quitarán ${entries.length} ${entries.length === 1 ? 'película' : 'películas'} con ${draftCount(entries)} funciones sin crear.`, confirmLabel: 'Vaciar', danger: true })) return
+    updateDraft([])
+    if (editingEntry) setEditingEntry(null)
+  }
+  const daysText = (entry: DraftEntry) => {
+    const dates = [...new Set(entry.items.map(i => i.date))].sort()
+    return dates.length === 1 ? `${dayName(dates[0]!)} ${formatDate(dates[0]!, 'short')}` : `${dates.length} días, ${formatDate(dates[0]!, 'short')} – ${formatDate(dates.at(-1)!, 'short')}`
+  }
+
   /*
    * Sugerencia automática: en cuanto hay película y alguna versión con funciones
    * (y ya se sabe qué está ocupado), se proponen los horarios sin pulsar nada. Solo cuando no hay
@@ -341,7 +541,7 @@ export default function AddScreeningsView() {
   }, [autoKey])
   const anyClash = chosenDays.some(day => dayClashes(day) > 0)
   // Se puede revisar aunque algo choque: el servidor lo marca y no lo crea; lo demás sí.
-  const ready = !!movie && items.length > 0
+  const ready = allItems.length > 0 && allItems.length <= maxBatch
 
   return (
     <section className="schedule-view add-view">
@@ -349,6 +549,39 @@ export default function AddScreeningsView() {
       <ScheduleTabs current="agregar" />
 
       <div className="panel panel-pad main">
+        {entries.length > 0 && (
+          <section className="draft-panel" aria-label="Borrador">
+            <div className="draft-head">
+              <span className="draft-icon" aria-hidden="true"><FilePlus2 size={18} /></span>
+              <p>
+                <strong>Borrador: {draftCount(shownEntries)} {draftCount(shownEntries) === 1 ? 'función' : 'funciones'} de {entries.length} {entries.length === 1 ? 'película' : 'películas'}</strong>
+                <span>Todavía no aparecen en la página. Da clic en una película para cambiarla; se guarda sola. Los días aplican a todas.</span>
+              </p>
+              <button type="button" className="btn btn-ghost btn-small" onClick={() => void clearDraft()}>Vaciar</button>
+            </div>
+            <ul className="draft-list">
+              {shownEntries.map(e => (
+                <li key={e.id} className={e.id === editingEntry ? 'editing' : undefined} style={{ '--hue': movieHue(e.movieId) } as CSSProperties}>
+                  <button type="button" className="draft-open" aria-current={e.id === editingEntry || undefined}
+                    aria-label={`${e.id === editingEntry ? 'Editando' : 'Editar'} ${e.movieTitle}`} onClick={() => void openEntry(e)}>
+                  <i className="draft-swatch" aria-hidden="true" />
+                  <span className="draft-what"><strong>{e.movieTitle}</strong><small>{e.items.length} {e.items.length === 1 ? 'función' : 'funciones'}{e.items.length ? ` · ${daysText(e)}` : ''}</small></span>
+                  {!!draftClashes.get(e.id) && (
+                    <span className="pill warning" title="En esos días no queda ninguna sala compatible libre a esa hora. Ábrela para cambiar la hora o quitarlas; si no, la revisión las marcará y no se crearán.">
+                      {draftClashes.get(e.id)} sin sala libre
+                    </span>
+                  )}
+                  {e.id === editingEntry
+                    ? <span className="pill info">Editando</span>
+                    : <span className="draft-edit" aria-hidden="true"><Pencil size={14} /> Editar</span>}
+                  </button>
+                  <button type="button" className="icon-btn" aria-label={`Quitar ${e.movieTitle} del borrador`} onClick={() => removeEntry(e)}><X size={16} /></button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
         {/* 1. Qué, dónde y cuándo */}
         <div className="form-grid three">
           <label className="field">
@@ -359,9 +592,16 @@ export default function AddScreeningsView() {
           </label>
           <MoviePicker movies={movies.data ?? []} value={movieId} categoryName={categoryName}
             onChange={next => {
-              if (next !== movieId) change(clearAll)
+              const inDraft = entries.find(e => e.movieId === next && e.id !== editingEntry)
+              if (inDraft) return void openEntry(inDraft)
+              if (next !== movieId) {
+                // Otra película: la que se editaba queda guardada como está.
+                if (editingEntry) updateDraft(withEditing())
+                change(clearAll)
+                setPresalePick(null)
+                setEditingEntry(null)
+              }
               setMoviePick(next)
-              if (next !== movieId) setPresalePick(null)
             }} />
           <label className="field">
             <span className="field-label">Día *</span>
@@ -388,7 +628,7 @@ export default function AddScreeningsView() {
             <div className="presets">
               <button type="button" className="btn btn-secondary btn-small" onClick={() => change(() => pickDays(week))}>Toda la semana</button>
               <button type="button" className="btn btn-ghost btn-small" onClick={() => change(() => pickDays([date]))}>Solo {dayName(date)}</button>
-              <label className="check">
+              {movie && <label className="check">
                 <input type="checkbox" checked={weekendApart} disabled={!hasWeekend} onChange={e => change(() => {
                   setWeekendApart(e.target.checked)
                   if (e.target.checked) setPlans(all => ({ ...all, weekend: { ...all.weekday, versions: versions.map(v => ({ ...v })) } }))
@@ -397,10 +637,20 @@ export default function AddScreeningsView() {
                   setEditing(e.target.checked ? 'weekend' : 'weekday')
                 })} />
                 Sábado y domingo con otra programación
-              </label>
+              </label>}
             </div>
           </fieldset>
 
+          {/* Lo demás es de una película: sin película elegida no hay nada que configurar. */}
+          {!movie ? (
+            <p className="notice">
+              {entries.length
+                ? 'Elige otra película para agregarla, o da clic en una del borrador para cambiar sus horarios, versiones o su programación de fin de semana.'
+                : 'Elige la película para ver sus versiones y proponer horarios.'}
+            </p>
+          ) : (
+          // Una caja por película: al cambiar de película entra con una transición en lugar de reemplazarse de golpe.
+          <div className="movie-editor" key={editingEntry ?? movieId}>
           {/* Preventa */}
           <fieldset className="cartelera presale">
             <legend className="field-label">Preventa</legend>
@@ -544,16 +794,20 @@ export default function AddScreeningsView() {
               </div>
             </fieldset>
           )}
+          </div>
+          )}
 
-          <section className="day-preview" aria-label="Calendario del día">
+          <section className={`day-preview${slots.length ? ' focused' : ''}`} aria-label="Calendario del día">
             <div className="day-preview-head">
               <h3 className="field-label">Así queda {dayName(viewDate)} {formatDate(viewDate, 'short')}</h3>
+              {!slots.length && others.length > 0 && <p className="field-hint">Da clic en una función del borrador para editar su película.</p>}
+              {slots.length > 0 && <p className="field-hint">Arrastra las funciones nuevas para cambiarles la hora o la sala. Las ya programadas no se mueven{others.length ? '; a las del borrador dales clic para editar su película' : ''}.</p>}
             </div>
-            {roomList.length > 0 && <RoomDayGrid rooms={roomList} blocks={gridBlocks} busy={booked.isFetching} />}
+            {roomList.length > 0 && <RoomDayGrid rooms={roomList} blocks={gridBlocks} busy={booked.isFetching} drag={drag} />}
           </section>
 
           {/* 5. Revisar y crear */}
-          {reviewing && items.length > 0 && (
+          {reviewing && allItems.length > 0 && (
             <StateView loading={preview.isPending} error={preview.error} skeleton="rows" onRetry={() => void preview.refetch()}>
               <div className="preview-summary" aria-live="polite">
                 <span className="pill success">{chosen.length} por crear</span>
@@ -562,7 +816,7 @@ export default function AddScreeningsView() {
               </div>
               <div className="table-wrap preview">
                 <table className="data">
-                  <thead><tr><th>Crear</th><th>Día y horario</th><th>Sala</th><th>Versión</th><th>Resultado</th></tr></thead>
+                  <thead><tr><th>Crear</th>{movieCount > 1 && <th>Película</th>}<th>Día y horario</th><th>Sala</th><th>Versión</th><th>Resultado</th></tr></thead>
                   <tbody>
                     {rows.map((row, index) => {
                       const off = excluded.includes(index)
@@ -570,9 +824,10 @@ export default function AddScreeningsView() {
                         <tr key={index} className={off || row.problem ? 'row-off' : undefined}>
                           <td><input type="checkbox" checked={!row.problem && !off} disabled={!!row.problem} aria-label={`Crear ${row.date} ${row.startTime}`}
                             onChange={() => setExcluded(off ? excluded.filter(i => i !== index) : [...excluded, index])} /></td>
+                          {movieCount > 1 && <td>{row.movieTitle}</td>}
                           <td><span className="stack"><span>{dayName(row.date)} {formatDate(row.date, 'short')}</span><small>{row.startTime}–{row.endTime}{row.endsNextDay ? ' (+1 día)' : ''}</small></span></td>
-                          <td>Sala {row.roomNumber ?? roomNumber(items[index]!.roomId)}</td>
-                          <td>{row.language.name} · {row.roomType.name} {row.projection.name}{items[index]?.isPresale && <> <span className="pill info">Preventa</span></>}</td>
+                          <td>Sala {row.roomNumber ?? roomNumber(allItems[index]!.roomId)}</td>
+                          <td>{row.language.name} · {row.roomType.name} {row.projection.name}{allItems[index]?.isPresale && <> <span className="pill info">Preventa</span></>}</td>
                           <td>{row.problem ? <span className="problem">{row.problem}</span> : <span className={`pill ${off ? 'muted' : 'success'}`}>{off ? 'No se creará' : 'Lista'}</span>}</td>
                         </tr>
                       )
@@ -585,10 +840,24 @@ export default function AddScreeningsView() {
 
           <div className="footer">
             {!reviewing ? (
-              <span className="next">
-                <ActionButton label={`Revisar ${items.length} ${items.length === 1 ? 'función' : 'funciones'}${chosenDays.length > 1 ? ` en ${chosenDays.length} días` : ''}`}
-                  icon={<Check size={17} />} disabled={!ready} onClick={() => setReviewing(true)} />
-              </span>
+              <>
+                {editingEntry ? (
+                  <>
+                    <button type="button" className="btn btn-ghost" onClick={undoEditing}><RotateCcw size={15} /> Deshacer cambios</button>
+                    <button type="button" className="btn btn-secondary" onClick={finishEditing}><Check size={16} /> Listo, elegir otra película</button>
+                  </>
+                ) : movie && items.length > 0 && (
+                  <button type="button" className="btn btn-secondary" onClick={addToDraft}>
+                    <FilePlus2 size={16} /> Agregar al borrador y elegir otra película
+                  </button>
+                )}
+                <span className="next">
+                  <ActionButton label={movieCount > 1
+                    ? `Revisar ${allItems.length} funciones de ${movieCount} películas`
+                    : `Revisar ${allItems.length} ${allItems.length === 1 ? 'función' : 'funciones'}${chosenDays.length > 1 && !others.length ? ` en ${chosenDays.length} días` : ''}`}
+                    icon={<Check size={17} />} disabled={!ready} onClick={() => setReviewing(true)} />
+                </span>
+              </>
             ) : (
               <>
                 <button type="button" className="btn btn-secondary" onClick={() => change(() => undefined)}><ArrowLeft size={16} /> Seguir editando</button>
@@ -598,6 +867,7 @@ export default function AddScreeningsView() {
                 </span>
               </>
             )}
+            {allItems.length > maxBatch && <span className="problem">Son {allItems.length} funciones y el límite por vez es {maxBatch}. Crea una parte y después el resto.</span>}
             {!reviewing && anyClash && <span className="problem">Hay funciones que chocan: al revisar se marcarán y no se crearán. Puedes reacomodar las salas en Horarios.</span>}
           </div>
         </StateView>

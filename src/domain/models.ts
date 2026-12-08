@@ -493,3 +493,48 @@ export interface Activity {
   area: string
   summary: string
 }
+
+/* Estadísticas */
+
+/** Ventas pagadas de un día o un periodo. `revenueCents` ya descuenta reembolsos y es la suma de las cuatro partes. */
+export interface SalesFigures {
+  sales: number
+  tickets: number
+  concessionUnits: number
+  revenueCents: Cents
+  ticketRevenueCents: Cents
+  concessionsCents: Cents
+  serviceFeesCents: Cents
+  /** Lo cobrado que no es boleto, dulcería ni cargo en línea (por ejemplo, lentes 3D). */
+  otherCents: Cents
+}
+
+/** Asientos de un grupo de funciones y cuántos se vendieron. */
+export interface Occupancy {
+  screenings: number
+  seats: number
+  sold: number
+  revenueCents: Cents
+}
+
+export interface Stats {
+  period: {
+    from: string
+    to: string
+    /** Periodo anterior del mismo largo, para comparar. */
+    previousFrom: string
+    previousTo: string
+    /** Último día con ocupación medida (hoy si el rango llega al futuro); `null` si todo el rango es futuro. */
+    screeningsThrough: string | null
+  }
+  sales: SalesFigures
+  previous: SalesFigures
+  daily: { date: string; figures: SalesFigures }[]
+  ticketTypes: { id: Id; name: string; tickets: number; revenueCents: Cents }[]
+  products: { id: Id; name: string; category: string; isCombo: boolean; units: number; revenueCents: Cents }[]
+  screenings: Occupancy
+  movies: { id: Id; title: string; figures: Occupancy }[]
+  /** `weekday`: 1 = lunes … 7 = domingo. `hour`: hora de inicio de la función. */
+  slots: { weekday: number; hour: number; figures: Occupancy }[]
+  formats: { id: Id; name: string; figures: Occupancy }[]
+}

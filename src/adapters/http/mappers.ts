@@ -177,3 +177,27 @@ export const fromEmployee = ({ salaryCents, ...input }: M.EmployeeInput & { vers
 }
 
 export const toActivity = (dto: Out<typeof S.ActivityDto>): M.Activity => ({ ...dto, at: parseInstant(dto.at) })
+
+type SalesFiguresJson = Out<typeof S.StatsDto>['sales']
+type OccupancyJson = Out<typeof S.StatsDto>['screenings']
+
+const toSalesFigures = (dto: SalesFiguresJson): M.SalesFigures => ({
+  sales: dto.sales, tickets: dto.tickets, concessionUnits: dto.concessionUnits,
+  revenueCents: cents(dto.revenue), ticketRevenueCents: cents(dto.ticketRevenue), concessionsCents: cents(dto.concessions),
+  serviceFeesCents: cents(dto.serviceFees), otherCents: cents(dto.other)
+})
+
+const toOccupancy = (dto: OccupancyJson): M.Occupancy => ({ screenings: dto.screenings, seats: dto.seats, sold: dto.sold, revenueCents: cents(dto.revenue) })
+
+export const toStats = (dto: Out<typeof S.StatsDto>): M.Stats => ({
+  period: dto.period,
+  sales: toSalesFigures(dto.sales),
+  previous: toSalesFigures(dto.previous),
+  daily: dto.daily.map(d => ({ date: d.date, figures: toSalesFigures(d.figures) })),
+  ticketTypes: dto.ticketTypes.map(t => ({ id: t.ticketTypeId, name: t.name, tickets: t.tickets, revenueCents: cents(t.revenue) })),
+  products: dto.products.map(p => ({ id: p.productId, name: p.name, category: p.category, isCombo: p.isCombo, units: p.units, revenueCents: cents(p.revenue) })),
+  screenings: toOccupancy(dto.screenings),
+  movies: dto.movies.map(m => ({ id: m.movieId, title: m.title, figures: toOccupancy(m.figures) })),
+  slots: dto.slots.map(s => ({ weekday: s.weekday, hour: s.hour, figures: toOccupancy(s.figures) })),
+  formats: dto.formats.map(f => ({ id: f.formatId, name: f.name, figures: toOccupancy(f.figures) }))
+})

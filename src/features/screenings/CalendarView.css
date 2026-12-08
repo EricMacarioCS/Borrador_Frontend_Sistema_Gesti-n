@@ -99,6 +99,17 @@
   border: 1.5px dashed hsl(var(--hue) 55% 45%); border-left: 3px solid hsl(var(--hue) 55% 45%);
   background: hsl(var(--hue) 70% 97%);
 }
+/* En el borrador: otra película ya acomodada que aún no se crea. Rayada: aparta la sala, pero no existe. */
+.calendar-view .block.draft {
+  border: 1.5px dashed hsl(var(--hue) 40% 55%); border-left: 3px solid hsl(var(--hue) 40% 55%);
+  background: repeating-linear-gradient(135deg, hsl(var(--hue) 60% 97%) 0 7px, hsl(var(--hue) 55% 93%) 7px 14px);
+}
+/* La película que se está acomodando: borde sólido y anillo de su color, por encima de las demás. */
+.calendar-view .block.proposed.movable {
+  z-index: 2; border: 2px solid hsl(var(--hue) 60% 42%); border-left-width: 5px; background: var(--surface);
+  box-shadow: 0 0 0 3px hsl(var(--hue) 70% 50% / .22), 0 4px 10px hsl(var(--hue) 50% 30% / .14);
+}
+.calendar-view .block.conflict.movable { z-index: 2; border-width: 2px; border-left-width: 5px; box-shadow: 0 0 0 3px rgba(180, 35, 24, .2); }
 .calendar-view .block.conflict { border: 1.5px solid var(--danger); border-left-width: 3px; background: var(--danger-soft); color: var(--danger); }
 .calendar-view .block.selected { z-index: 3; border-color: var(--danger); outline: 2px solid var(--danger); outline-offset: 1px; background: var(--danger-soft); color: var(--danger); }
 
@@ -143,3 +154,31 @@
 .cancel-form .cancel-summary .refund dd { color: var(--danger); }
 .cancel-form .cancel-summary ul { margin: 0; padding-left: 18px; display: grid; gap: 4px; font-size: 14px; }
 @media (max-width: 560px) { .cancel-form .cancel-summary dl { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* Mover funciones arrastrándolas */
+.calendar-view .block.movable { padding-right: 22px; cursor: grab; touch-action: none; user-select: none; }
+.calendar-view .block.movable:active { cursor: grabbing; }
+.calendar-view .block-grip { position: absolute; top: 50%; right: 4px; transform: translateY(-50%); opacity: 0; color: hsl(var(--hue) 45% 35%); transition: opacity .15s; }
+.calendar-view .block.movable:hover .block-grip, .calendar-view .block.movable:focus-visible .block-grip { opacity: .7; }
+.calendar-view .block-lock { display: inline-block; margin-right: 4px; vertical-align: -1px; opacity: .7; }
+.calendar-view .board .block.dragging { border-style: dashed; opacity: .35 !important; filter: grayscale(.5) !important; transform: none !important; box-shadow: none !important; }
+.calendar-view .board.is-dragging { user-select: none; }
+.calendar-view .board.is-dragging .block:not(.ghost) { pointer-events: none; }
+.calendar-view .board.is-dragging .block.dragging { pointer-events: auto; }
+.calendar-view .board.is-dragging .row:hover .track, .calendar-view .board.is-dragging .row:hover .room-head { background: var(--surface); }
+.calendar-view .row.drop-target .track, .calendar-view .board.is-dragging .row.drop-target:hover .track { background: var(--brand-soft); }
+.calendar-view .row.drop-target .room-head, .calendar-view .board.is-dragging .row.drop-target:hover .room-head { background: var(--brand-soft); box-shadow: inset 3px 0 0 var(--brand); }
+.calendar-view .row.cannot-host .track { background: repeating-linear-gradient(135deg, var(--surface) 0 8px, var(--surface-soft) 8px 16px); }
+.calendar-view .row.cannot-host .room-head > * { opacity: .5; }
+.calendar-view .block.ghost { z-index: 3; pointer-events: none; box-shadow: 0 12px 26px hsl(var(--hue) 50% 25% / .28); }
+.calendar-view .block.ghost.ok { border: 2px solid var(--success); border-left-width: 4px; }
+.calendar-view .block.ghost.bad { border: 2px solid var(--danger); border-left-width: 4px; background: var(--danger-soft); color: var(--danger); }
+.calendar-view .ghost-cleaning { z-index: 3; background: rgba(100, 116, 139, .5); }
+.calendar-view .drag-tip {
+  position: absolute; bottom: calc(100% - 6px); z-index: 3; max-width: 360px; padding: 3px 9px; overflow: hidden; border-radius: 999px;
+  background: var(--success); color: #fff; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap;
+  box-shadow: 0 4px 12px rgba(17, 24, 39, .18); pointer-events: none;
+}
+.calendar-view .drag-tip.bad { background: var(--danger); }
+@media (prefers-reduced-motion: reduce) { .calendar-view .block-grip { transition: none; } }
+

@@ -15,3 +15,33 @@
 .product-form .combo-part .rule { background: var(--surface-soft); }
 .product-form .danger-text { color: var(--danger); }
 .product-form .danger-text:hover { background: var(--danger-soft); }
+
+/* Copiar un componente o una regla que ya existe */
+.product-form .library { display: grid; gap: 8px; padding: 14px; border: 1px dashed var(--blue); border-radius: var(--radius-l); background: var(--surface); }
+.product-form .library-head { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; }
+.product-form .library-head .grow { flex: 1 1 280px; }
+.product-form .library-search { position: relative; }
+.product-form .library-search svg { position: absolute; left: 11px; bottom: 12px; color: var(--muted); pointer-events: none; }
+.product-form .library-search input { padding-left: 34px; }
+.product-form .library-title { margin: 4px 0 0; font-size: 0.82rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+.product-form .library-list { display: grid; gap: 6px; max-height: 300px; overflow-y: auto; margin: 0; padding: 0; list-style: none; }
+.product-form .library-item {
+  display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 12px; text-align: left; cursor: pointer;
+  border: 1px solid var(--line); border-radius: var(--radius-s); background: var(--surface-soft); color: inherit; font: inherit;
+  transition: border-color 0.15s, background 0.15s;
+}
+.product-form .library-item:hover, .product-form .library-item:focus-visible { border-color: var(--blue); background: var(--surface); }
+.product-form .library-main { display: grid; gap: 2px; flex: 1; min-width: 0; }
+.product-form .library-main small { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.product-form .library-main .library-where { font-style: italic; }
+.product-form .library-copy { flex: none; display: inline-flex; align-items: center; gap: 5px; color: var(--blue); font-weight: 600; font-size: 0.88rem; }
+
+/* Integración con Vista: plegada, porque casi siempre ya viene llena */
+.product-form .vista { padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius-l); background: var(--surface-soft); }
+.product-form .vista[open] { display: grid; gap: 10px; }
+.product-form .vista summary { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; cursor: pointer; font-weight: 600; }
+.product-form .vista summary svg { color: var(--muted); }
+.product-form .vista-missing { display: inline-flex; align-items: center; gap: 5px; margin-left: auto; color: var(--warning, #b45309); font-size: 0.85rem; font-weight: 500; }
+.product-form .vista-missing svg { color: inherit; }
+.product-form .vista .field { max-width: 320px; }
+.product-form input.no-vista { border-style: dashed; }

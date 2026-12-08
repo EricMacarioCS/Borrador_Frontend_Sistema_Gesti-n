@@ -9,6 +9,7 @@ using Cinepolis.Gestion.Application.Products;
 using Cinepolis.Gestion.Application.Promotions;
 using Cinepolis.Gestion.Application.Reference;
 using Cinepolis.Gestion.Application.Screenings;
+using Cinepolis.Gestion.Application.Stats;
 using Cinepolis.Gestion.Domain.Scheduling;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -37,6 +38,7 @@ public static class DependencyInjection
         services.AddScoped<ContentService>();
         services.AddScoped<EmployeesService>();
         services.AddScoped<ActivityService>();
+        services.AddScoped<StatsService>();
         return services;
     }
 }

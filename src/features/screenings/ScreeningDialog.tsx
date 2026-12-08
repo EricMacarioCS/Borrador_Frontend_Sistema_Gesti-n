@@ -51,7 +51,7 @@ export default function ScreeningDialog({ screening, onClose }: { screening: Scr
       </>}>
       {screening && (
         <form id={`${id}-form`} className="form-grid" noValidate onSubmit={submit}>
-          {sold && <p className="notice warning full">Tiene boletos vendidos: solo puedes cambiar el idioma o la proyección.</p>}
+          {sold && <p className="notice warning full">Tiene boletos vendidos: ya no se puede cambiar, porque los compradores pagaron este horario, sala, proyección e idioma. Si no se puede proyectar, cancélala y se registra el reembolso.</p>}
           <div className="field">
             <label htmlFor={`${id}-date`}>Fecha</label>
             <input id={`${id}-date`} value={draft.date} onChange={e => update({ date: e.target.value })} className="input" type="date" min={store.today()} disabled={sold} />
@@ -62,13 +62,13 @@ export default function ScreeningDialog({ screening, onClose }: { screening: Scr
           </div>
           <div className="field">
             <label htmlFor={`${id}-projection`}>Proyección</label>
-            <select id={`${id}-projection`} value={draft.projection} onChange={e => update({ projection: e.target.value })} className="select">
+            <select id={`${id}-projection`} value={draft.projection} onChange={e => update({ projection: e.target.value })} className="select" disabled={sold}>
               {store.reference?.projections.map(p => <option key={p.code} value={p.code}>{p.name}</option>)}
             </select>
           </div>
           <div className="field">
             <label htmlFor={`${id}-language`}>Idioma</label>
-            <select id={`${id}-language`} value={draft.language} onChange={e => update({ language: e.target.value })} className="select">
+            <select id={`${id}-language`} value={draft.language} onChange={e => update({ language: e.target.value })} className="select" disabled={sold}>
               {store.reference?.languages.map(l => <option key={l.code} value={l.code}>{l.name}</option>)}
             </select>
           </div>

@@ -87,3 +87,37 @@ export function movieHue(movieId: string): number {
   for (const char of movieId) hash = (hash * 31 + char.charCodeAt(0)) >>> 0
   return Math.round((hash * 137.508) % 360)
 }
+
+/** Paso al arrastrar una función: la hora cae en múltiplos de 5 minutos. */
+export const DRAG_STEP = 5
+
+export const snap = (minutes: number, step = DRAG_STEP) => Math.round(minutes / step) * step
+
+/** Lo que ocupa una función en una sala: de su inicio al fin de la limpieza. */
+export interface Occupied { id: string; start: number; cleanEnd: number; title: string }
+
+/**
+ * Revisa si una función cabe en una sala a cierta hora, como lo hará el servidor: sin cruzarse con otra
+ * función ni con su limpieza, el mismo día y sin empezar en el pasado. `null`: cabe. Si no, el motivo.
+ */
+export function moveProblem(options: {
+  start: number
+  /** Minutos de la película más la limpieza. */
+  length: number
+  occupied: Occupied[]
+  movingId: string
+  /** Minuto a partir del cual se puede empezar (ahora, si es hoy). */
+  earliest: number
+  /** La sala proyecta el formato de la función. */
+  projects: boolean
+  roomNumber: number
+  projectionName: string
+}): string | null {
+  const { start, length, occupied, movingId, earliest, projects, roomNumber, projectionName } = options
+  if (!projects) return `La sala ${roomNumber} no proyecta en ${projectionName}.`
+  if (start < 0 || start >= 1440) return 'La función debe empezar el mismo día.'
+  if (start <= earliest) return 'Ese horario ya pasó.'
+  const end = start + length
+  const hit = occupied.find(o => o.id !== movingId && start < o.cleanEnd && o.start < end)
+  return hit ? `Choca con ${hit.title} (${clock(Math.max(0, hit.start))}–${clock(hit.cleanEnd)} con limpieza).` : null
+}

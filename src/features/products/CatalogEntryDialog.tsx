@@ -1,7 +1,7 @@
 /** Precio, disponibilidad y opciones de un producto en un complejo (`detalle_catalogo`, `disponibilidad_modificador`). */
 import { useId, type FormEvent } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { PackageMinus, Save } from 'lucide-react'
+import { ArrowLeftRight, PackageMinus, Save } from 'lucide-react'
 import { keys } from '@/app/queries'
 import { useServices } from '@/app/services'
 import { useSession } from '@/app/stores/session'
@@ -14,6 +14,7 @@ import { toast, toastError } from '@/shared/hooks/feedback'
 import { formatMoney } from '@/shared/lib/money'
 import { STRUCTURE_LABELS } from '@/domain/labels'
 import { ProductArt } from './ProductCards'
+import ProductFinder from './ProductFinder'
 import { ruleLabel } from './ruleGroups'
 import './CatalogEntryDialog.css'
 
@@ -37,7 +38,7 @@ export default function CatalogEntryDialog({ open, complexId, entry, candidates,
       return { optionId: option.id, active: current?.active ?? true, extraCents: current?.extraCents ?? option.extraCents }
     })
   })
-  const { draft, setDraft, dirty } = useDraft<Draft>(open, () => load(entry?.product.id ?? candidates[0]?.id ?? ''))
+  const { draft, setDraft, dirty } = useDraft<Draft>(open, () => load(entry?.product.id ?? ''))
 
   const product = productFor(draft.productId)
   const setting = (optionId: string) => draft.settings.find(s => s.optionId === optionId)
@@ -64,6 +65,12 @@ export default function CatalogEntryDialog({ open, complexId, entry, candidates,
     onError: toastError
   })
 
+  /** Al elegir el producto, lo siguiente es su precio. */
+  function pick(chosen: Product) {
+    setDraft(load(chosen.id))
+    requestAnimationFrame(() => document.getElementById(`${id}-price`)?.focus())
+  }
+
   function submit(event: FormEvent) {
     event.preventDefault()
     if (valid) save.mutate()
@@ -79,15 +86,7 @@ export default function CatalogEntryDialog({ open, complexId, entry, candidates,
         <ActionButton type="submit" form={`${id}-form`} label="Guardar" pendingLabel="Guardando" doneLabel="Guardado" icon={<Save size={17} />} status={actionStatus(save)} disabled={!valid} />
       </>}>
       <form id={`${id}-form`} className="form-grid catalog-form" noValidate onSubmit={submit}>
-        {!entry && (
-          <div className="field full">
-            <label htmlFor={`${id}-product`}>Producto de la cadena</label>
-            <select id={`${id}-product`} value={draft.productId} onChange={e => setDraft(load(e.target.value))} className="select">
-              {candidates.map(candidate => <option key={candidate.id} value={candidate.id}>{candidate.name} · {candidate.category.name}</option>)}
-            </select>
-            {!candidates.length && <p className="field-hint">Todos los productos de la cadena ya están en este menú.</p>}
-          </div>
-        )}
+        {!entry && !product && <ProductFinder products={candidates} onPick={pick} />}
         {product && (
           <div className="full dul-summary">
             <ProductArt product={product} className="small" />
@@ -96,8 +95,10 @@ export default function CatalogEntryDialog({ open, complexId, entry, candidates,
               <h3>{product.name}</h3>
               {product.description && <p>{product.description}</p>}
             </div>
+            {!entry && <button type="button" className="btn btn-ghost btn-small dul-change" onClick={() => setDraft(load(''))}><ArrowLeftRight size={15} /> Cambiar producto</button>}
           </div>
         )}
+        {product && (<>
         <div className="field">
           <label htmlFor={`${id}-price`}>Precio en este complejo *</label>
           <MoneyInput id={`${id}-price`} value={draft.price} onChange={price => setDraft(current => ({ ...current, price }))} label="Precio en este complejo" invalid={draft.price !== null && draft.price <= 0} />
@@ -152,6 +153,7 @@ export default function CatalogEntryDialog({ open, complexId, entry, candidates,
             {ruleProblemLabel && <p className="notice danger full" role="alert">{ruleProblemLabel}: deja suficientes opciones a la venta para que el cliente pueda elegir.</p>}
           </>
         )}
+        </>)}
       </form>
     </BaseDialog>
   )

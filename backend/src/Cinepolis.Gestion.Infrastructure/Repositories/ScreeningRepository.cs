@@ -58,12 +58,19 @@ public sealed class ScreeningRepository(DbSession db) : Repository(db), IScreeni
         public int DurationMinutes { get; set; }
     }
 
+    /// <summary>
+    /// Término de la función: inicio + duración de la película, como lo muestra la página web. No se usa
+    /// <c>funcion.hora_termino</c> porque la carga inicial guardó casi todas a 2 horas fijas. La base no se toca.
+    /// </summary>
+    private const string RealEnd =
+        "case when p.duracion_min > 0 then (f.hora_inicio + make_interval(mins => p.duracion_min))::time else f.hora_termino end";
+
     /// <summary>Solo se informa si hay boletos (sí o no): la gestión no muestra cantidades ni importes.</summary>
     private static readonly string Select = $"""
         select f.funcion_id as Id, f.{Version} as Version, f.pelicula_id as MovieId, p.titulo as MovieTitle,
                p.duracion_min as MovieDuration, s.complejo_id as ComplexId, s.sala_id as RoomId, s.numero_sala as RoomNumber,
                s.tipo_sala as RoomType, f.formato_id as FormatId, f.idioma as Language, f.fecha_funcion as Date,
-               f.hora_inicio as StartTime, f.hora_termino as EndTime, f.es_preventa as IsPresale, f.activa as Active,
+               f.hora_inicio as StartTime, {RealEnd} as EndTime, f.es_preventa as IsPresale, f.activa as Active,
                (exists(select 1 from asiento a where a.funcion_id = f.funcion_id and a.estado = 'vendido')
                 or exists(select 1 from detalle_venta_boleto v join asiento a on a.asiento_id = v.asiento_id where a.funcion_id = f.funcion_id)) as HasTicketsSold,
                exists(select 1 from asiento a where a.funcion_id = f.funcion_id and a.estado = 'reservado') as HasReservedSeats,
@@ -107,9 +114,9 @@ public sealed class ScreeningRepository(DbSession db) : Repository(db), IScreeni
         ExecuteAsync("select 1 from sala where sala_id = any(@roomIds) order by sala_id for update", new { roomIds = roomIds.ToArray() }, ct);
 
     public async Task<IReadOnlyList<BookedScreening>> ActiveInRoomsAsync(IReadOnlyList<int> roomIds, DateOnly from, DateOnly to, CancellationToken ct) =>
-        (await QueryAsync<BookedRow>("""
+        (await QueryAsync<BookedRow>($"""
             select f.funcion_id as Id, f.pelicula_id as MovieId, p.titulo as Title, f.sala_id as RoomId, f.fecha_funcion as Date,
-                   f.hora_inicio as StartTime, f.hora_termino as EndTime, f.formato_id as FormatId, f.idioma as Language
+                   f.hora_inicio as StartTime, {RealEnd} as EndTime, f.formato_id as FormatId, f.idioma as Language
             from funcion f
             join pelicula p on p.pelicula_id = f.pelicula_id
             where f.activa and f.sala_id = any(@roomIds) and f.fecha_funcion between @from and @to

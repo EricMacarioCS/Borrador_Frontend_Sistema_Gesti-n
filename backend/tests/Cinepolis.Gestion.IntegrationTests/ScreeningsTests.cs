@@ -189,6 +189,41 @@ public sealed class ScreeningsTests(ApiFixture api)
     }
 
     [Fact]
+    public async Task Con_boletos_vendidos_no_se_cambia_la_proyeccion_ni_el_idioma()
+    {
+        using var admin = await api.SignedInAsync(ApiFixture.Admin);
+        var movieId = (await TestData.CreateMovieAsync(admin)).Text("id");
+        var screening = (await admin.PostAsync("screening-batches", TestData.Schedule(movieId, "1", TestData.Date(38), "10:00"), Guid.NewGuid().ToString()))
+            .Expect(HttpStatusCode.Created).Items[0];
+        var id = int.Parse(screening.GetProperty("id").GetString()!);
+        var sale = await api.ScalarAsync<int>(
+            "insert into venta (importe_total, cargo_servicio, forma_pago, tipo_venta, complejo_id) values (80, 0, 'Tarjeta', 'Online', 1) returning venta_id");
+        await api.ExecuteAsync(
+            "with seat as (select asiento_id from asiento where funcion_id = @id and estado = 'disponible' order by asiento_id limit 1), " +
+            "sold as (update asiento set estado = 'vendido' where asiento_id in (select asiento_id from seat)) " +
+            "insert into detalle_venta_boleto (tipo_boleto_id, precio_unitario, venta_id, asiento_id) select 1, 80, @sale, asiento_id from seat",
+            new { id, sale });
+
+        object Edit(string projection, string language) => new
+        {
+            version = screening.GetProperty("version").GetInt64(),
+            roomId = screening.GetProperty("room").GetProperty("id").GetString(),
+            date = screening.GetProperty("date").GetString(),
+            startTime = screening.GetProperty("startTime").GetString(),
+            projection,
+            language,
+            active = true
+        };
+
+        (await admin.PutAsync($"screenings/{id}", Edit("2d", "sub"))).ExpectProblem(HttpStatusCode.Conflict, "RESOURCE_IN_USE");
+        (await admin.PutAsync($"screenings/{id}", Edit("3d", "es"))).ExpectProblem(HttpStatusCode.Conflict, "RESOURCE_IN_USE");
+        Assert.Equal("es", Codes(await admin.GetAsync($"screenings?from={TestData.Date(38)}&to={TestData.Date(38)}"), id));
+    }
+
+    private static string Codes(ApiResponse response, int id) =>
+        response.Expect(HttpStatusCode.OK).Items.Single(s => s.GetProperty("id").GetString() == id.ToString()).GetProperty("language").GetProperty("code").GetString()!;
+
+    [Fact]
     public async Task Retirar_funciones_las_borra_con_sus_asientos()
     {
         using var admin = await api.SignedInAsync(ApiFixture.Admin);

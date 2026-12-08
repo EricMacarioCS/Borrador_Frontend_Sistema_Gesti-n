@@ -254,6 +254,13 @@ export function createHttpAdapters(options: HttpAdapterOptions): Omit<Services, 
 
     activity: {
       list: (limit, signal, area) => list('/activity', S.ActivityDto, M.toActivity, 'activity', { signal, query: area ? { limit, area } : { limit } })
+    },
+
+    stats: {
+      async get(query, signal) {
+        const params = query.complexId ? { from: query.from, to: query.to, complexId: query.complexId } : { from: query.from, to: query.to }
+        return M.toStats(M.parse(S.StatsDto, await http.get('/stats', { signal, query: params }), 'stats'))
+      }
     }
   }
 }

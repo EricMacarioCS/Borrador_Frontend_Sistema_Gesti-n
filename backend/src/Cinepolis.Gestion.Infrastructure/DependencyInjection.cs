@@ -10,6 +10,7 @@ using Cinepolis.Gestion.Application.Products;
 using Cinepolis.Gestion.Application.Promotions;
 using Cinepolis.Gestion.Application.Reference;
 using Cinepolis.Gestion.Application.Screenings;
+using Cinepolis.Gestion.Application.Stats;
 using Cinepolis.Gestion.Infrastructure.Database;
 using Cinepolis.Gestion.Infrastructure.Repositories;
 using Cinepolis.Gestion.Infrastructure.Security;
@@ -65,6 +66,7 @@ public static class DependencyInjection
         services.AddScoped<IPromotionRepository, PromotionRepository>();
         services.AddScoped<IContentRepository, ContentRepository>();
         services.AddScoped<IEmployeeRepository, EmployeeRepository>();
+        services.AddScoped<IStatsRepository, StatsRepository>();
         return services;
     }
 }

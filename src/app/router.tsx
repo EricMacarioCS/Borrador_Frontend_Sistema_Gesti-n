@@ -19,6 +19,7 @@ const lazy = (load: Loader) => async () => ({ Component: (await load()).default 
 
 const VIEWS: Record<string, Loader> = {
   dashboard: () => import('@/features/dashboard/DashboardView'),
+  stats: () => import('@/features/stats/StatsView'),
   movies: () => import('@/features/movies/MoviesView'),
   screenings: () => import('@/features/screenings/ScreeningsView'),
   products: () => import('@/features/products/ProductsView'),

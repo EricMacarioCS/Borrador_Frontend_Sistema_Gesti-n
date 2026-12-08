@@ -6,7 +6,7 @@ import type {
   AccountIssued, Activity, Banner, BannerInput, CatalogEntry, CatalogEntryInput, ClubLevel, Employee, EmployeeInput,
   Id, Movie, MovieInput, PriceChange, PriceSheet, Product, ProductCategory, ProductInput,
   Promotion, PromotionInput, ReferenceData, Role, Room, Complex, Screening, ScreeningItem, ScreeningUpdate, CancellationSummary,
-  ScheduleRequest, SchedulePlan, SeatTemplate, Session, TicketPrice, TicketPriceHistoryEntry, TicketType
+  ScheduleRequest, SchedulePlan, SeatTemplate, Session, Stats, TicketPrice, TicketPriceHistoryEntry, TicketType
 } from './models'
 
 export interface AuthPort {
@@ -119,6 +119,18 @@ export interface ActivityPort {
   list(limit: number, signal?: AbortSignal, area?: string): Promise<Activity[]>
 }
 
+export interface StatsQuery {
+  from: string
+  to: string
+  /** Sin complejo: todos los que la cuenta puede ver. */
+  complexId?: Id
+}
+
+export interface StatsPort {
+  /** Ventas pagadas por fecha de venta y ocupación de las funciones del rango (hasta hoy). */
+  get(query: StatsQuery, signal?: AbortSignal): Promise<Stats>
+}
+
 export interface Services {
   mode: 'mock' | 'http'
   auth: AuthPort
@@ -132,4 +144,5 @@ export interface Services {
   content: ContentPort
   employees: EmployeesPort
   activity: ActivityPort
+  stats: StatsPort
 }

@@ -3,7 +3,7 @@
  * de los puertos directamente; las escrituras invalidan las claves de aquí.
  */
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import type { ScreeningQuery } from '@/domain/ports'
+import type { ScreeningQuery, StatsQuery } from '@/domain/ports'
 import { useServices } from './services'
 
 export const keys = {
@@ -25,7 +25,8 @@ export const keys = {
   banners: () => ['content', 'banners'] as const,
   employees: () => ['employees'] as const,
   roles: () => ['roles'] as const,
-  activity: () => ['activity'] as const
+  activity: () => ['activity'] as const,
+  stats: (query: StatsQuery) => ['stats', query] as const
 }
 
 export function useMovies(enabled = true) {
@@ -144,4 +145,15 @@ export function useRoles() {
 export function useActivity(limit = 8, area = '') {
   const { activity } = useServices()
   return useQuery({ queryKey: [...keys.activity(), limit, area], queryFn: ({ signal }) => activity.list(limit, signal, area || undefined), staleTime: 0 })
+}
+
+/** Estadísticas del rango. Se conserva la respuesta anterior mientras llega la nueva para que las gráficas no parpadeen. */
+export function useStats(query: StatsQuery) {
+  const { stats } = useServices()
+  return useQuery({
+    queryKey: keys.stats(query),
+    queryFn: ({ signal }) => stats.get(query, signal),
+    placeholderData: keepPreviousData,
+    staleTime: 60_000
+  })
 }

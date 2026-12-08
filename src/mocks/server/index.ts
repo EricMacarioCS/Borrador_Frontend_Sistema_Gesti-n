@@ -8,6 +8,7 @@ import { dispatch, type MockRequest, type MockResponse } from './core'
 import './routes-catalog'
 import './routes-commerce'
 import './routes-admin'
+import './routes-stats'
 
 export type { MockRequest, MockResponse }
 
