@@ -58,6 +58,38 @@ table { border-collapse: collapse; }
 .chip[aria-pressed='true'], .chip[aria-checked='true'] { border-color: var(--brand-fill); background: var(--brand-fill); color: #fff; font-weight: 600; box-shadow: 0 4px 12px rgba(43, 58, 159, .28); }
 .chip[aria-pressed='true'] span, .chip[aria-checked='true'] span { opacity: .85; }
 .chip-danger[aria-checked='true'], .chip-danger[aria-pressed='true'] { border-color: var(--danger); background: var(--danger); box-shadow: 0 4px 12px rgba(185, 28, 28, .25); }
+
+/* Cada opción de un grupo lleva su tono pastel de la marca, para distinguirlas de un vistazo.
+   La elegida se rellena con su tono fuerte. */
+.chips > .chip { --chip-bg: var(--pastel-blue); --chip-ink: var(--pastel-blue-ink); background: var(--chip-bg); border-color: transparent; color: var(--chip-ink); }
+.chips > .chip:nth-child(5n + 2) { --chip-bg: var(--pastel-mint); --chip-ink: var(--pastel-mint-ink); }
+.chips > .chip:nth-child(5n + 3) { --chip-bg: var(--pastel-peach); --chip-ink: var(--pastel-peach-ink); }
+.chips > .chip:nth-child(5n + 4) { --chip-bg: var(--pastel-lilac); --chip-ink: var(--pastel-lilac-ink); }
+.chips > .chip:nth-child(5n + 5) { --chip-bg: var(--pastel-butter); --chip-ink: var(--pastel-butter-ink); }
+.chips > .chip:hover:not(:disabled) { border-color: var(--chip-ink); }
+.chips > .chip[aria-pressed='true'], .chips > .chip[aria-checked='true'] {
+  border-color: var(--chip-ink); background: var(--chip-ink); color: var(--chip-on, #fff);
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--chip-ink) 30%, transparent);
+}
+:root[data-theme='dark'] .chips > .chip { --chip-on: #10142b; }
+.chips > .chip-danger[aria-checked='true'], .chips > .chip-danger[aria-pressed='true'] { border-color: var(--danger); background: var(--danger); color: #fff; }
+
+/* Buscadores: la lupa se levanta al entrar al campo y «busca» mientras hay texto escrito.
+   Usa translate/rotate/scale sueltos para no pisar el transform con que cada buscador centra su lupa. */
+svg.lucide-search { transition: translate .3s cubic-bezier(.34, 1.56, .64, 1), rotate .3s cubic-bezier(.34, 1.56, .64, 1), scale .3s, color .2s; transform-origin: 45% 45%; }
+:focus-within > svg.lucide-search { color: var(--brand); translate: 0 -2px; rotate: -12deg; scale: 1.12; }
+:focus-within:has(> input:not(:placeholder-shown)) > svg.lucide-search { animation: lupa-buscando 1.4s ease-in-out infinite; }
+@keyframes lupa-buscando {
+  0%, 100% { translate: 0 -2px; rotate: -12deg; }
+  25% { translate: 2px -4px; rotate: 0deg; }
+  50% { translate: 0 -5px; rotate: 12deg; }
+  75% { translate: -2px -4px; rotate: 0deg; }
+}
+@media (prefers-reduced-motion: reduce) {
+  svg.lucide-search { transition: color .2s; }
+  :focus-within > svg.lucide-search { translate: none; rotate: none; scale: none; animation: none; }
+}
+
 .chip-removable, span.chip { cursor: default; padding-right: 6px; }
 span.chip:hover { border-color: var(--line-strong); }
 .chip > button { width: 22px; height: 22px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 50%; background: none; color: inherit; }

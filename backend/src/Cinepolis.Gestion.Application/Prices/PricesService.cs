@@ -16,11 +16,17 @@ public sealed record PriceSheetDto(string ComplexId, long Version, IReadOnlyList
 public sealed record PriceInput(string? RoomType, string? Projection, string? TicketTypeId, MoneyInput? Price, MoneyInput? OnlineFee);
 /// <param name="GlassesFee">Omitido: se conserva el cargo por lentes 3D que ya tenga el complejo.</param>
 public sealed record PriceSheetInput(long? Version, IReadOnlyList<PriceInput>? Prices, MoneyInput? GlassesFee = null);
+/// <summary>Cargo por lentes 3D para todos los complejos que administra quien lo aplica.</summary>
+public sealed record GlassesFeeInput(MoneyInput? GlassesFee);
+/// <param name="Updated">Complejos cuyo cargo cambió.</param>
+/// <param name="Unchanged">Complejos que ya tenían ese cargo.</param>
+public sealed record GlassesFeeResultDto(MoneyDto GlassesFee, int Updated, int Unchanged);
 
 public sealed record TicketTypeRecord(int Id, long Version, string Name, string? Description, bool IsPromotional, decimal? FixedPrice);
 public sealed record TicketTypeWrite(string Name, string Description, bool IsPromotional, decimal? FixedPrice);
 public sealed record PriceRow(string RoomType, int FormatId, int TicketTypeId, decimal Price, decimal OnlineFee);
 public sealed record PriceSheetRecord(long Version, IReadOnlyList<PriceRow> Rows, decimal GlassesFee);
+public sealed record ComplexGlassesFee(int ComplexId, string Name, decimal GlassesFee);
 
 /// <summary>Un precio que cambió al guardar la tarifa. <c>null</c> en antes o después: no había o se quitó.</summary>
 public sealed record TicketPriceChangeDto(string RoomType, string Projection, string TicketType, MoneyDto? Before, MoneyDto? After);
@@ -45,6 +51,8 @@ public interface IPriceRepository
     Task ReplaceSheetAsync(int complexId, IReadOnlyList<PriceRow> rows, CancellationToken ct);
     /// <summary>Guarda <c>complejo.cargo_lentes_3d</c>.</summary>
     Task SetGlassesFeeAsync(int complexId, decimal fee, CancellationToken ct);
+    /// <summary>Bloquea y lee el cargo por lentes 3D de los complejos indicados (<c>null</c>: todos), en orden de id.</summary>
+    Task<IReadOnlyList<ComplexGlassesFee>> LockGlassesFeesAsync(IReadOnlyList<int>? complexIds, CancellationToken ct);
 }
 
 /// <summary>Tipos de boleto y precios explícitos por complejo (regla 4 del contrato).</summary>
@@ -130,14 +138,7 @@ public sealed class PricesService(
                 throw Fail.Validation($"Un cargo en línea pasa del tope de {Money.ToPesos(MaxOnlineFeeCents):N0} pesos.", "prices");
             rows.Add(new PriceRow(roomType, format.FormatId, typeId, Money.ToPesos(priceCents), Money.ToPesos(feeCents)));
         }
-        decimal? glassesFee = null;
-        if (input.GlassesFee is not null)
-        {
-            var glassesCents = MoneyInput.Read(input.GlassesFee, "El cargo por lentes 3D", "glassesFee");
-            if (glassesCents > MaxGlassesFeeCents)
-                throw Fail.Validation($"El cargo por lentes 3D pasa del tope de {Money.ToPesos(MaxGlassesFeeCents):N0} pesos.", "glassesFee");
-            glassesFee = Money.ToPesos(glassesCents);
-        }
+        decimal? glassesFee = input.GlassesFee is null ? null : ReadGlassesFee(input.GlassesFee);
         var formatNames = (await projections.AllAsync(ct)).ToDictionary(f => f.FormatId, f => f.Name);
         var typeNames = ticketTypes.ToDictionary(t => t.Key, t => t.Value.Name);
 
@@ -162,6 +163,39 @@ public sealed class PricesService(
             return await prices.SheetAsync(id, token);
         }, ct);
         return await ToDtoAsync(id, sheet, ct);
+    }
+
+    /// <summary>
+    /// Pone el mismo cargo por lentes 3D en todos los complejos que administra quien lo aplica
+    /// (toda la cadena para el administrador). Cada complejo que cambia queda en su historial y en la bitácora.
+    /// </summary>
+    public async Task<GlassesFeeResultDto> ApplyGlassesFeeAsync(GlassesFeeInput input, CancellationToken ct)
+    {
+        if (input.GlassesFee is null) throw Fail.Validation("Escribe el cargo por lentes 3D (0 si no se cobra).", "glassesFee");
+        var fee = ReadGlassesFee(input.GlassesFee);
+        var (updated, unchanged) = await unitOfWork.InTransactionAsync(async token =>
+        {
+            var complexes = await prices.LockGlassesFeesAsync(user.ComplexIds, token);
+            var changed = 0;
+            foreach (var complex in complexes.Where(c => c.GlassesFee != fee))
+            {
+                await prices.SetGlassesFeeAsync(complex.ComplexId, fee, token);
+                var summary = $"Aplicó el cargo por lentes 3D a todos los complejos. Lentes 3D: de ${complex.GlassesFee:N2} a ${fee:N2}.";
+                var change = new TicketPriceChangeJson("Todas", "3D", GlassesLabel, complex.GlassesFee, fee);
+                await audit.RecordAsync("Tarifas", summary, "precio_boleto", complex.ComplexId.ToString(), AuditAction.Update, token, details: new { cambios = new[] { change } });
+                changed++;
+            }
+            return (changed, complexes.Count - changed);
+        }, ct);
+        return new GlassesFeeResultDto(MoneyDto.FromPesos(fee), updated, unchanged);
+    }
+
+    private static decimal ReadGlassesFee(MoneyInput input)
+    {
+        var cents = MoneyInput.Read(input, "El cargo por lentes 3D", "glassesFee");
+        if (cents > MaxGlassesFeeCents)
+            throw Fail.Validation($"El cargo por lentes 3D pasa del tope de {Money.ToPesos(MaxGlassesFeeCents):N0} pesos.", "glassesFee");
+        return Money.ToPesos(cents);
     }
 
     /// <summary>Historial de la tarifa de un complejo: cada guardado con quién, cuándo y qué precios cambiaron.</summary>

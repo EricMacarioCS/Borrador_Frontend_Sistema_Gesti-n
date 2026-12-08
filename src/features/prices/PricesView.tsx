@@ -62,6 +62,32 @@ export default function PricesView() {
   const blockedReason = glassesProblem ?? (tooHigh.size > 0
     ? `${plural(tooHigh.size, 'precio pasa', 'precios pasan')} del tope (boleto ${formatMoney(MAX_TICKET_PRICE_CENTS)}, cargo en línea ${formatMoney(MAX_ONLINE_FEE_CENTS)}). ¿Un cero de más?`
     : missingFee ? 'Falta el cargo en línea en alguna fila con precios.' : undefined)
+  /* Lentes 3D en todos los complejos: con otros precios sin guardar se perderían al recargar, así que se pide guardarlos antes. */
+  const pricesDirty = diff.changes.some(change => change.key !== 'glasses')
+  const applyAll = useMutation({
+    mutationFn: (cents: number) => port.applyGlassesFeeToAll(cents),
+    onSuccess: result => {
+      const fee = result.glassesFeeCents === 0 ? 'sin cargo' : formatMoney(result.glassesFeeCents)
+      toast(result.updated === 0
+        ? `Todos tus complejos ya tenían lentes 3D ${fee}.`
+        : `Lentes 3D ${fee} en ${plural(result.updated, 'complejo', 'complejos')}${result.unchanged ? ` (${result.unchanged} ya lo tenían)` : ''}.`)
+      void queryClient.invalidateQueries({ queryKey: ['price-sheet'] })
+      void queryClient.invalidateQueries({ queryKey: ['ticket-price-history'] })
+      void queryClient.invalidateQueries({ queryKey: keys.activity() })
+    },
+    onError: toastError
+  })
+  async function confirmApplyAll() {
+    if (glasses === null) return
+    const fee = glasses === 0 ? 'sin cargo' : formatMoney(glasses)
+    if (!await confirmAction({
+      title: 'Aplicar a todos los complejos',
+      text: `Los lentes 3D quedan en ${fee} en ${store.chainAdmin ? 'toda la cadena' : `tus ${store.complexes.length} complejos`}, incluido ${complexName}. Los precios de los boletos no cambian. Cada complejo que cambie queda en su historial.`,
+      confirmLabel: 'Aplicar a todos'
+    })) return
+    applyAll.mutate(glasses)
+  }
+
   const empty = rows.filter(row => row.inUse).reduce((n, row) => n + Object.values(row.prices).filter(v => v === null).length, 0)
 
   /** Filas agrupadas por tipo de sala, como secciones. */
@@ -242,7 +268,10 @@ export default function PricesView() {
           <StateView loading={sheet.isPending || rooms.isPending || ticketTypes.isPending} error={sheet.error ?? rooms.error ?? ticketTypes.error}
             empty={!rows.length} emptyTitle="Este complejo no tiene salas" emptyText="Da de alta sus salas en Complejos y salas para poder ponerles precio."
             skeleton="rows" onRetry={() => { void sheet.refetch(); void rooms.refetch(); void ticketTypes.refetch() }}>
-            <GlassesFee value={glasses} saved={savedGlasses} onChange={setGlasses} rows={rows} rateTypes={rateTypes} problem={glassesProblem} />
+            <GlassesFee value={glasses} saved={savedGlasses} onChange={setGlasses} rows={rows} rateTypes={rateTypes} problem={glassesProblem}
+              onApplyAll={canManage && store.complexes.length > 1 ? () => void confirmApplyAll() : undefined}
+              applyAllBlocked={pricesDirty ? 'Guarda o deshaz primero los cambios de precios de este complejo.' : undefined}
+              applyingAll={applyAll.isPending} scopeCount={store.complexes.length} />
             {empty > 0 && <p className="notice warning small tar-spaced">{plural(empty, 'precio vacío', 'precios vacíos')}: esas combinaciones no se podrán vender en este complejo.</p>}
             <div className="tar-sections">
               {sections.map(section => (

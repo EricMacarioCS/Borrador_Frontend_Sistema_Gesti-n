@@ -182,6 +182,23 @@ describe('alcance por complejo', () => {
     expect(history[0]!.changes).toContainEqual(expect.objectContaining({ ticketType: 'Lentes 3D', afterCents: 2000 }))
   })
 
+  it('aplicar los lentes 3D a todos solo toca los complejos de la cuenta y queda en cada historial', async () => {
+    const manager = await signedIn('gerente-lentes', MANAGER)
+    expect((await rejection(manager.prices.applyGlassesFeeToAll(50_000))).code).toBe('VALIDATION_FAILED')
+    const mine = await manager.prices.applyGlassesFeeToAll(400)
+    expect(mine).toMatchObject({ glassesFeeCents: 400, updated: 1 })
+    expect((await manager.prices.getSheet('xal-centro')).glassesFeeCents).toBe(400)
+
+    const admin = await signedIn('admin-lentes', ADMIN)
+    expect((await admin.prices.getSheet('ver-boulevard')).glassesFeeCents).toBe(0)
+    const all = await admin.prices.applyGlassesFeeToAll(400)
+    expect(all.updated).toBeGreaterThan(1)
+    // Otra vez el mismo monto: nada cambia ni se registra de nuevo.
+    expect(await admin.prices.applyGlassesFeeToAll(400)).toMatchObject({ updated: 0, unchanged: all.updated + all.unchanged })
+    expect((await admin.prices.getSheet('ver-boulevard')).glassesFeeCents).toBe(400)
+    expect((await admin.prices.history('ver-boulevard'))[0]!.changes).toContainEqual(expect.objectContaining({ ticketType: 'Lentes 3D', afterCents: 400 }))
+  })
+
   it('una cuenta de complejo solo administra al personal de su complejo', async () => {
     const manager = await signedIn('gerente-d', MANAGER)
     const staff = await manager.employees.list()

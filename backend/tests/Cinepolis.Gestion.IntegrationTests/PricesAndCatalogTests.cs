@@ -70,6 +70,43 @@ public sealed class PricesAndCatalogTests(ApiFixture api)
     }
 
     [Fact]
+    public async Task Aplicar_el_cargo_por_lentes_3D_a_todos_respeta_los_complejos_de_cada_cuenta()
+    {
+        var before1 = await api.ScalarAsync<decimal>("select cargo_lentes_3d from complejo where complejo_id = 1");
+        var before2 = await api.ScalarAsync<decimal>("select cargo_lentes_3d from complejo where complejo_id = 2");
+        try
+        {
+            await api.ExecuteAsync("update complejo set cargo_lentes_3d = 0");
+
+            // El gerente solo administra el complejo 1: el 2 no cambia.
+            using (var manager = await api.SignedInAsync(ApiFixture.Manager))
+            {
+                (await manager.PutAsync("glasses-fee", new { glassesFee = TestData.Money(50_000) })).ExpectProblem((HttpStatusCode)422, "VALIDATION_FAILED");
+                var mine = (await manager.PutAsync("glasses-fee", new { glassesFee = TestData.Money(400) })).Expect(HttpStatusCode.OK);
+                Assert.Equal(1, mine.Body.GetProperty("updated").GetInt32());
+                Assert.Equal(4m, await api.ScalarAsync<decimal>("select cargo_lentes_3d from complejo where complejo_id = 1"));
+                Assert.Equal(0m, await api.ScalarAsync<decimal>("select cargo_lentes_3d from complejo where complejo_id = 2"));
+            }
+
+            // El administrador alcanza toda la cadena; el complejo que ya tenía $4 no se vuelve a registrar.
+            using var admin = await api.SignedInAsync(ApiFixture.Admin);
+            var all = (await admin.PutAsync("glasses-fee", new { glassesFee = TestData.Money(400) })).Expect(HttpStatusCode.OK);
+            Assert.Equal(1, all.Body.GetProperty("updated").GetInt32());
+            Assert.Equal(1, all.Body.GetProperty("unchanged").GetInt32());
+            Assert.Equal(0, await api.ScalarAsync<long>("select count(*) from complejo where cargo_lentes_3d <> 4"));
+
+            var history = (await admin.GetAsync("complexes/2/ticket-price-history")).Expect(HttpStatusCode.OK).Items;
+            Assert.Contains(history, h => h.GetProperty("changes").EnumerateArray()
+                .Any(c => c.GetProperty("ticketType").GetString() == "Lentes 3D" && c.GetProperty("after").GetProperty("amount").GetInt64() == 400));
+        }
+        finally
+        {
+            await api.ExecuteAsync("update complejo set cargo_lentes_3d = @fee where complejo_id = 1", new { fee = before1 });
+            await api.ExecuteAsync("update complejo set cargo_lentes_3d = @fee where complejo_id = 2", new { fee = before2 });
+        }
+    }
+
+    [Fact]
     public async Task Cambiar_el_precio_en_el_catalogo_queda_en_el_historial()
     {
         using var manager = await api.SignedInAsync(ApiFixture.Manager);

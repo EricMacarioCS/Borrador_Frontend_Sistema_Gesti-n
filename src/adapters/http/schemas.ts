@@ -120,6 +120,8 @@ export const TicketTypeDto = z.object({
   fixedPrice: MoneyDto.nullable()
 })
 
+export const GlassesFeeResultDto = z.object({ glassesFee: MoneyDto, updated: z.number().int(), unchanged: z.number().int() })
+
 export const PriceSheetDto = z.object({
   complexId: z.string(), version: Version,
   prices: z.array(z.object({

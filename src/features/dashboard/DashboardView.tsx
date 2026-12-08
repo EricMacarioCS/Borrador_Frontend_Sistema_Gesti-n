@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { useQueries } from '@tanstack/react-query'
-import { Armchair, CalendarDays, CalendarPlus, CircleCheck, Clapperboard, History, MapPin, PackageX, Popcorn, Sparkles, Ticket, TriangleAlert } from 'lucide-react'
+import { Armchair, CalendarDays, CalendarPlus, CircleCheck, Clapperboard, History, Sparkles, Ticket, TriangleAlert } from 'lucide-react'
 import DashboardHero from './DashboardHero'
+import SoldOutPanel from './SoldOutPanel'
 import ProgressRing from '@/shared/ui/ProgressRing'
 import { keys, useMovies, useScreenings } from '@/app/queries'
 import { useServices } from '@/app/services'
@@ -98,7 +99,7 @@ export default function DashboardView() {
       </div>
 
       <div className="grid">
-        <article className="panel">
+        <article className="panel dash-releases">
           <div className="panel-head"><h2><Sparkles size={18} aria-hidden="true" />Estrenos</h2></div>
           <StateView loading={movies.isPending || week.isPending} error={movies.error ?? week.error} empty={!releases.length} skeleton="rows"
             emptyTitle="Sin estrenos" onRetry={() => { void movies.refetch(); void week.refetch() }}>
@@ -120,22 +121,7 @@ export default function DashboardView() {
           </StateView>
         </article>
 
-        {showProducts && (
-          <article className="panel">
-            <div className="panel-head"><h2><PackageX size={18} aria-hidden="true" />Agotados</h2></div>
-            <StateView loading={catalogsLoading} empty={!unavailable.length} skeleton="rows" emptyTitle="Todo disponible">
-              <ul className="list" role="list">
-                {unavailable.map(item => (
-                  <li key={item.key}>
-                    <Popcorn size={18} className="off" aria-hidden="true" />
-                    <strong>{item.name}</strong>
-                    <span className="meta"><MapPin size={15} aria-hidden="true" />{item.complex}</span>
-                  </li>
-                ))}
-              </ul>
-            </StateView>
-          </article>
-        )}
+        {showProducts && <SoldOutPanel items={unavailable} loading={catalogsLoading} />}
 
         <article className="panel dash-activity">
           <div className="panel-head"><h2><History size={18} aria-hidden="true" />Últimos cambios</h2></div>

@@ -8,7 +8,8 @@ Precios de boletos por complejo y tipos de boleto de la cadena. Las promociones 
 | --- | --- | --- | --- |
 | Gerente de complejo | Consultar tarifas del complejo | Tarifas → *Precios por complejo* | `GET /complexes/{id}/ticket-prices` |
 | Gerente de complejo | Editar matriz de precios | Misma pantalla: se edita la celda y se guarda con *Revisar y guardar* | `PUT /complexes/{id}/ticket-prices` |
-| Gerente de complejo | Fijar el cargo por lentes 3D | Misma pantalla: tarjeta *Lentes 3D* (un clic en Sin cargo, $15, $20, $25 u otro monto) y *Revisar y guardar* | `PUT /complexes/{id}/ticket-prices` (`glassesFee`) |
+| Gerente de complejo | Fijar el cargo por lentes 3D | Misma pantalla: tarjeta *Lentes 3D* (un clic en Sin cargo, $4 u otro monto) y *Revisar y guardar* | `PUT /complexes/{id}/ticket-prices` (`glassesFee`) |
+| Administrador o gerente con varios complejos | Poner el mismo cargo en todos sus complejos | Tarjeta *Lentes 3D* → *Aplicar $X a los N complejos* y confirmar | `PUT /glasses-fee` |
 | Gerente de complejo | «extend» Llenar la tabla con la calculadora | Botón *Llenar con la calculadora* | Ninguno: solo llena la tabla en el navegador |
 | Gerente de complejo | Consultar el historial de la tarifa | Tarifas → *Historial* | `GET /complexes/{id}/ticket-price-history` |
 | Administrador general | Crear y editar tipos de boleto | Tarifas → *Tipos de boleto* | `POST /ticket-types`, `PUT /ticket-types/{id}` |
@@ -146,6 +147,10 @@ Si va a reemplazar precios que ya tienen valor, pregunta antes. Solo llena las f
 ### Lentes 3D
 
 Cada complejo tiene un **cargo por lentes 3D** (`complejo.cargo_lentes_3d`). Se edita en la tarjeta *Lentes 3D*, arriba de la tabla, y se guarda junto con la tarifa: entra en la misma confirmación, en la bitácora y en el *Historial* como el concepto «Lentes 3D». La tarjeta muestra cómo saldría un boleto en el ticket.
+
+El botón *Aplicar a todos los complejos* pone el monto escrito en todos los complejos de la cuenta (toda la cadena para el administrador), sin tocar los precios de boletos. Cada complejo que cambia queda en la bitácora y en su *Historial*; los que ya tenían ese monto no se registran. Si hay precios sin guardar en el complejo abierto, primero se guardan o se deshacen, para no perderlos al recargar.
+
+Referencia: Cinépolis no publica el monto aparte; en sus términos de compra la renta de lentes es obligatoria en cada boleto 3D. La cadena usa **$4** como monto de referencia (botón rápido).
 
 - Es por boleto: 4 boletos 3D = 4 cargos.
 - Solo aplica cuando la función es 3D (`funcion.formato_id` → `formato_sala.nombre_formato = '3D'`). En 2D nunca se cobra.

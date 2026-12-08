@@ -3,7 +3,7 @@ import { PROJECTIONS, PROMOTION_KINDS, ROOM_TYPES } from '../fixtures'
 import type { CatalogRec, PriceRec, ProductRec, PromotionRec, RuleRec, TicketPriceHistoryRec } from '../store'
 import {
   body, cents, checkVersion, fail, integer, invalid, isoDate, list, logActivity, money, nextId, noContent, nullableText, ok,
-  requireChain, requireScope, route, strings, text, type Context
+  inScope, requireChain, requireScope, route, strings, text, type Context
 } from './core'
 import { catalogJson, productJson } from './views'
 import { ladderProblem } from '@/domain/club'
@@ -140,6 +140,30 @@ route('PUT', '/complexes/:id/ticket-prices', 'prices.manage', ctx => {
   history[complexId] = [{ id: nextId(ctx.state, 'tph'), at: new Date(ctx.now).toISOString(), actor: ctx.user.name, summary, changes }, ...(history[complexId] ?? [])].slice(0, 50)
   logActivity(ctx, 'Tarifas', `Actualizó ${prices.length} precios de ${ctx.state.complexes.find(c => c.id === complexId)?.name}.`)
   return ok(sheetJson(complexId, ctx.state.priceSheets[complexId]))
+})
+
+/** El mismo cargo por lentes 3D en todos los complejos de la cuenta; cada uno que cambia queda en su historial. */
+route('PUT', '/glasses-fee', 'prices.manage', ctx => {
+  const input = body(ctx)
+  if (input.glassesFee === undefined || input.glassesFee === null) invalid('Escribe el cargo por lentes 3D (0 si no se cobra).', 'glassesFee')
+  const glassesFeeCents = cents(input.glassesFee, 'El cargo por lentes 3D', 'glassesFee')
+  if (glassesFeeCents > MAX_GLASSES_FEE_CENTS) invalid('El cargo por lentes 3D pasa del tope de 100 pesos.', 'glassesFee')
+  const pesos = (value: number) => `$${(value / 100).toFixed(2)}`
+  let updated = 0
+  let unchanged = 0
+  for (const [complexId, sheet] of Object.entries(ctx.state.priceSheets)) {
+    if (!inScope(ctx, complexId)) continue
+    const before = sheet.glassesFeeCents ?? 0
+    if (before === glassesFeeCents) { unchanged++; continue }
+    ctx.state.priceSheets[complexId] = { ...sheet, version: sheet.version + 1, glassesFeeCents }
+    const summary = `Aplicó el cargo por lentes 3D a todos los complejos. Lentes 3D: de ${pesos(before)} a ${pesos(glassesFeeCents)}.`
+    const history = ctx.state.ticketPriceHistory ??= {}
+    history[complexId] = [{ id: nextId(ctx.state, 'tph'), at: new Date(ctx.now).toISOString(), actor: ctx.user.name, summary,
+      changes: [{ roomType: 'Todas', projection: '3D', ticketType: 'Lentes 3D', beforeCents: before, afterCents: glassesFeeCents }] }, ...(history[complexId] ?? [])].slice(0, 50)
+    logActivity(ctx, 'Tarifas', `Cambió los lentes 3D de ${ctx.state.complexes.find(c => c.id === complexId)?.name} a ${pesos(glassesFeeCents)}.`)
+    updated++
+  }
+  return ok({ glassesFee: money(glassesFeeCents), updated, unchanged })
 })
 
 /* Dulcería: productos de la cadena */

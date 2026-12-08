@@ -64,3 +64,9 @@ Inspirado en tableros de referencia de Vane: tarjetas suaves y redondas, colores
 | Modo noche | `app/theme` | Interruptor de día y noche en la barra superior. Solo se guarda la preferencia (`cp-theme`) en el navegador. Cambia las variables de color; la pantalla de acceso se queda clara. |
 
 Para agregar un color nuevo, defínelo en `:root` y en `:root[data-theme='dark']` de `tokens.css`; no uses colores sueltos en los componentes.
+
+### Color en opciones, buscadores y complejos (diciembre 2026)
+
+- **Opciones de un clic** (`.chips > .chip`): cada opción del grupo toma un tono pastel de la marca (azul, menta, durazno, lila, mantequilla, en ese orden). La elegida se rellena con su tono fuerte. `chip-danger` sigue en rojo.
+- **Buscadores**: la lupa (`svg.lucide-search`) se levanta e inclina al entrar al campo y se mueve en círculo mientras hay texto escrito, como si buscara. Usa `translate`/`rotate`/`scale` sueltos para no mover el centrado de cada buscador. Con «reducir movimiento» solo cambia de color.
+- **Complejos y salas**: cifras en tarjetas pastel; ciudades y tarjetas sobrias (salas, asientos y apertura en mosaicos grises). Los VIP se distinguen en dorado: franja, ícono de corona, etiqueta y borde.

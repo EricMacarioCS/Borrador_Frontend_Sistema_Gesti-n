@@ -162,7 +162,11 @@ export function createHttpAdapters(options: HttpAdapterOptions): Omit<Services, 
         }
         return M.toPriceSheet(M.parse(S.PriceSheetDto, await http.put(path('/complexes/{id}/ticket-prices', complexId), { body }), 'ticket-prices'))
       },
-      history: (complexId, signal) => list(path('/complexes/{id}/ticket-price-history', complexId), S.TicketPriceHistoryDto, M.toTicketPriceHistory, 'ticket-price-history', { signal })
+      history: (complexId, signal) => list(path('/complexes/{id}/ticket-price-history', complexId), S.TicketPriceHistoryDto, M.toTicketPriceHistory, 'ticket-price-history', { signal }),
+      async applyGlassesFeeToAll(glassesFeeCents) {
+        const result = M.parse(S.GlassesFeeResultDto, await http.put('/glasses-fee', { body: { glassesFee: M.money(glassesFeeCents) } }), 'glasses-fee')
+        return { glassesFeeCents: result.glassesFee.amount, updated: result.updated, unchanged: result.unchanged }
+      }
     },
 
     products: {

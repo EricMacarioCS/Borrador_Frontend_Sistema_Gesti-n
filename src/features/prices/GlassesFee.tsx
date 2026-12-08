@@ -2,15 +2,15 @@
  * Cargo por lentes 3D del complejo (`complejo.cargo_lentes_3d`). Se guarda junto con la tarifa.
  * La venta lo suma a cada boleto de una función 3D y lo muestra como concepto aparte en el ticket.
  */
-import { Check, Glasses } from 'lucide-react'
+import { Check, CopyCheck, Glasses } from 'lucide-react'
 import type { TicketType } from '@/domain/models'
 import MoneyInput from '@/shared/ui/MoneyInput'
 import { formatMoney } from '@/shared/lib/money'
 import { GLASSES_LABEL, type MatrixRow } from './priceMatrix'
 import './GlassesFee.css'
 
-/** Montos de un clic. */
-const QUICK = [0, 1500, 2000, 2500]
+/** Montos de un clic: $4 es el cargo de referencia de la cadena. */
+const QUICK = [0, 400]
 
 interface Props {
   value: number | null
@@ -19,9 +19,16 @@ interface Props {
   rows: MatrixRow[]
   rateTypes: TicketType[]
   problem?: string
+  /** Aplica el monto escrito a todos los complejos de la cuenta. Sin él no se muestra el botón. */
+  onApplyAll?: () => void
+  /** Por qué no se puede aplicar a todos ahora. */
+  applyAllBlocked?: string
+  applyingAll?: boolean
+  /** Cuántos complejos alcanza «Aplicar a todos». */
+  scopeCount?: number
 }
 
-export default function GlassesFee({ value, saved, onChange, rows, rateTypes, problem }: Props) {
+export default function GlassesFee({ value, saved, onChange, rows, rateTypes, problem, onApplyAll, applyAllBlocked, applyingAll, scopeCount }: Props) {
   const rows3d = rows.filter(row => row.inUse && row.projection.code === '3d')
   // Ejemplo de ticket con la primera sala 3D y el primer boleto con precio.
   const sample = rows3d.flatMap(row => rateTypes.filter(type => row.prices[type.id] != null).map(type => ({ row, type }))).at(0)
@@ -49,6 +56,16 @@ export default function GlassesFee({ value, saved, onChange, rows, rateTypes, pr
           </div>
         </div>
         {value !== saved && value !== null && <small className="tar-before">antes {saved === 0 ? 'sin cargo' : formatMoney(saved)}</small>}
+        {onApplyAll && (
+          <div className="glasses-all">
+            <button type="button" className="btn btn-secondary" disabled={!!applyAllBlocked || !!problem || value === null || applyingAll} onClick={onApplyAll}
+              aria-describedby={applyAllBlocked ? 'lentes-todos-nota' : undefined}>
+              <CopyCheck size={16} aria-hidden="true" />
+              {value === null ? 'Aplicar a todos los complejos' : `Aplicar ${value === 0 ? 'sin cargo' : formatMoney(value)} a ${scopeCount ? `los ${scopeCount} complejos` : 'todos los complejos'}`}
+            </button>
+            {applyAllBlocked && <small id="lentes-todos-nota" className="muted">{applyAllBlocked}</small>}
+          </div>
+        )}
       </div>
 
       {sample && ticket !== null && (
