@@ -1,2 +1,25 @@
-.rooms-dialog .spaced { margin-bottom: 12px; }
-.rooms-dialog .projections { display: flex; gap: 14px; }
+.rooms-dialog .rooms-head { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 12px; }
+.rooms-dialog .rooms-head .notice { flex: 1; margin: 0; }
+.rooms-dialog .rooms-head .btn { flex: none; }
+.rooms-dialog .projections, .new-room .projections { display: flex; gap: 14px; flex-wrap: wrap; }
+
+.new-room { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.new-room .form-section { margin: 0; }
+.new-room-fields { display: grid; grid-template-columns: 110px minmax(0, 1.4fr) minmax(0, 1fr) auto; gap: 14px 16px; align-items: start; }
+.new-room fieldset.field { border: 0; padding: 0; margin: 0; min-width: 0; }
+.new-room fieldset.field legend { margin-bottom: 6px; padding: 0; }
+.new-room fieldset.field .projections { min-height: 40px; align-items: center; }
+.new-room-plan-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 14px; border-top: 1px solid var(--line); }
+.new-room-plan-head .form-section { padding: 0; border: 0; }
+.new-room-problem { margin: 0 auto 0 0; align-self: center; }
+
+/* Angosto: número y nombre en una fila; tipo y proyecciones en otra, cada uno con su ancho. */
+@media (max-width: 900px) {
+  .new-room-fields { grid-template-columns: 96px minmax(0, 1fr); }
+  .new-room-fields > :nth-child(3) { grid-column: 1 / -1; }
+  .new-room-fields > :nth-child(4) { grid-column: 1 / -1; }
+  .new-room-plan-head { flex-wrap: wrap; }
+}
+@media (max-width: 640px) {
+  .rooms-dialog .rooms-head { flex-direction: column; align-items: stretch; }
+}

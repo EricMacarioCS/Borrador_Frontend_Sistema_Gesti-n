@@ -132,16 +132,6 @@ export const COMPLEX_SEEDS: ComplexSeed[] = [
     rooms: [['traditional', true], ['traditional', false], ['traditional', false], ['junior', false]] }
 ]
 
-/** Plano por tipo de sala: filas, asientos por fila y columnas de pasillo (las que faltan en la BD). */
-export const SEAT_SHAPES: Record<string, { rows: number; columns: number; aisles: number[]; premiumRows: number }> = {
-  'traditional': { rows: 11, columns: 16, aisles: [4, 13], premiumRows: 0 },
-  'junior': { rows: 8, columns: 12, aisles: [6], premiumRows: 0 },
-  'macro-xe': { rows: 13, columns: 20, aisles: [5, 16], premiumRows: 3 },
-  'imax': { rows: 14, columns: 22, aisles: [6, 17], premiumRows: 4 },
-  '4dx': { rows: 8, columns: 12, aisles: [4, 9], premiumRows: 0 },
-  'vip': { rows: 6, columns: 10, aisles: [3, 8], premiumRows: 6 }
-}
-
 /* Películas. Los desfases solo sirven para generar funciones de ejemplo; la base no guarda fechas de cartelera. */
 
 export interface MovieSeed {

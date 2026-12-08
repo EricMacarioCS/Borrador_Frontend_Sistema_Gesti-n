@@ -4,9 +4,9 @@
  */
 import type {
   AccountIssued, Activity, Banner, BannerInput, CatalogEntry, CatalogEntryInput, ClubLevel, Employee, EmployeeInput,
-  Id, Movie, MovieInput, PriceChange, PriceSheet, Product, ProductCategory, ProductInput,
+  Id, Movie, MovieInput, NewRoom, PriceChange, PriceSheet, Product, ProductCategory, ProductInput,
   Promotion, PromotionInput, ReferenceData, Role, Room, Complex, Screening, ScreeningItem, ScreeningUpdate, CancellationSummary,
-  ScheduleRequest, SchedulePlan, SeatTemplate, Session, Stats, TicketPrice, TicketPriceHistoryEntry, TicketType
+  ScheduleRequest, SchedulePlan, SeatTemplate, Session, Stats, StatusSummary, TicketPrice, TicketPriceHistoryEntry, TicketType
 } from './models'
 
 export interface AuthPort {
@@ -41,6 +41,11 @@ export interface ScreeningsPort {
   preview(request: ScheduleRequest, signal?: AbortSignal): Promise<SchedulePlan>
   /** Crea las funciones del plan, salvo las desmarcadas. El servidor vuelve a validar todo. */
   createBatch(request: ScheduleRequest, excludedKeys: string[], idempotencyKey: string): Promise<Screening[]>
+  /**
+   * Activa o desactiva las funciones del complejo entre `from` y `to` que no han empezado. Con `apply: false`
+   * solo dice qué pasaría. Desactivar no borra: dejan de venderse y se pueden volver a activar.
+   */
+  setStatus(input: { complexId: Id; from: string; to: string; active: boolean; apply: boolean }): Promise<StatusSummary>
   /** Revisa una lista exacta, en orden: cada función cuenta las anteriores como ocupadas. */
   previewList(items: ScreeningItem[], signal?: AbortSignal): Promise<SchedulePlan>
   /** Crea las funciones válidas de la lista. El servidor vuelve a revisar todo. */
@@ -57,6 +62,8 @@ export interface ComplexesPort {
   update(complex: Complex): Promise<Complex>
   listRooms(complexId: Id, signal?: AbortSignal): Promise<Room[]>
   updateRoom(room: Room): Promise<Room>
+  /** Agrega una sala al complejo, con su plano de asientos. */
+  createRoom(room: NewRoom): Promise<Room>
   getSeatTemplate(roomId: Id, signal?: AbortSignal): Promise<SeatTemplate>
   saveSeatTemplate(template: SeatTemplate): Promise<SeatTemplate>
 }

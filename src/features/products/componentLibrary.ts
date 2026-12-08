@@ -4,7 +4,7 @@
  * variante más usada, de preferencia una con IDs reales. No hay tabla de plantillas: todo sale de los productos que ya están en la base.
  */
 import type { ModifierRule, Product } from '@/domain/models'
-import { normalizeText } from '@/shared/lib/text'
+import { normalizeText, rankBy } from '@/shared/lib/text'
 import { groupRules } from './ruleGroups'
 
 export interface LibraryItem {
@@ -92,10 +92,12 @@ export function ruleLibrary(products: Product[], exceptProductId?: string): Libr
     .flatMap(p => p.rules.map(rule => ({ title: rule.title.trim(), rules: [rule], product: p.name, productId: p.id, signature: ruleSignature(rule) }))))
 }
 
-/** Lo que coincide con la búsqueda (todas las palabras), los más usados primero. */
+/**
+ * Lo que coincide con la búsqueda (todas las palabras, sin importar acentos ni ®): primero lo que se llama así
+ * y después lo que solo lo trae en una opción. Entre iguales, los más usados primero.
+ */
 export function searchLibrary(items: LibraryItem[], query: string, limit = 8): LibraryItem[] {
-  const words = normalizeText(query).split(/\s+/).filter(Boolean)
-  return items.filter(item => words.every(word => item.search.includes(word))).slice(0, limit)
+  return rankBy(items, query, item => item.title, item => item.search).slice(0, limit)
 }
 
 /** «Coca-Cola®, Sprite®, Fanta® y 4 más». */

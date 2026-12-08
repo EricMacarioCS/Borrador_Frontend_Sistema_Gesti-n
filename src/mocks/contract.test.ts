@@ -333,6 +333,25 @@ describe('programación por lote', () => {
     }))
     expect(error.code).toBe('SCHEDULE_CONFLICT')
   })
+
+  it('desactivar el día no borra; la vista previa no cambia nada y las de boletos vendidos se quedan', async () => {
+    const ports = await signedIn('admin-q')
+    const day = addDays(today(), 2)
+    const input = { complexId: 'xal-centro', from: day, to: day }
+    const activeOf = async () => (await ports.screenings.list({ from: day, to: day, complexId: 'xal-centro' })).filter(s => s.active)
+    const before = await activeOf()
+    const sold = before.filter(s => s.hasTicketsSold).length
+
+    const preview = await ports.screenings.setStatus({ ...input, active: false, apply: false })
+    expect(preview).toMatchObject({ applied: false, changed: before.length - sold })
+    expect(await activeOf()).toHaveLength(before.length)
+
+    await ports.screenings.setStatus({ ...input, active: false, apply: true })
+    expect(await activeOf()).toHaveLength(sold)
+    const back = await ports.screenings.setStatus({ ...input, active: true, apply: true })
+    expect(back.changed).toBe(before.length - sold)
+    expect(await activeOf()).toHaveLength(before.length)
+  })
 })
 
 describe('dulcería', () => {
@@ -433,6 +452,17 @@ describe('salas', () => {
     const current = await ports.complexes.getSeatTemplate('xal-centro-vip-r2')
     const duplicated = current.rows.map((row, i) => i === 0 ? { ...row, seats: [...row.seats, row.seats[0]!] } : row)
     expect((await rejection(ports.complexes.saveSeatTemplate({ ...current, rows: duplicated }))).code).toBe('VALIDATION_FAILED')
+  })
+  it('una sala nueva nace con su plano y no repite número', async () => {
+    const ports = await signedIn('admin-m')
+    const rows = [{ label: 'A', seats: [{ column: 1, kind: 'standard' as const }, { column: 3, kind: 'accessible' as const }] }]
+    const room = await ports.complexes.createRoom({ complexId: 'xal-centro-vip', number: 40, name: '', type: 'vip', projections: ['2d'], rows })
+    expect(room).toMatchObject({ number: 40, name: 'Sala 40', capacity: 2, hasSeatTemplate: true })
+    expect((await ports.complexes.getSeatTemplate(room.id)).rows).toEqual(rows)
+    expect((await ports.complexes.listRooms('xal-centro-vip')).some(r => r.id === room.id)).toBe(true)
+
+    expect((await rejection(ports.complexes.createRoom({ complexId: 'xal-centro-vip', number: 40, name: '', type: 'vip', projections: ['2d'], rows }))).code).toBe('DUPLICATE')
+    expect((await rejection(ports.complexes.createRoom({ complexId: 'xal-centro-vip', number: 41, name: '', type: 'vip', projections: [], rows }))).code).toBe('VALIDATION_FAILED')
   })
 })
 

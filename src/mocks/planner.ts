@@ -34,6 +34,8 @@ export interface PlanInput {
   movies: PlanMovie[]
   rooms: PlanRoom[]
   existing: PlanScreening[]
+  /** Inicios de funciones inactivas: como uq_funcion_logica, no admiten otra función a la misma hora en la misma sala. */
+  takenStarts?: { roomId: string; date: string; startTime: string }[]
   now: { date: string; time: string }
   cleaningMinutes: number
   maxBatch: number
@@ -101,7 +103,10 @@ export function planScreenings(input: PlanInput): { rows: PlannedRow[]; tooMany:
 
     const start = toMinutes(c.date, c.time)
     const finish = start + c.movie.durationMinutes + cleaningMinutes
-    const clash = (room: PlanRoom) => busy.get(room.id)?.find(b => start < b.end && b.start < finish)
+    const taken = (room: PlanRoom) => input.takenStarts?.some(t => t.roomId === room.id && t.date === c.date && t.startTime === c.time)
+    const clash = (room: PlanRoom) => taken(room)
+      ? { start, end: start, title: `una función retirada o cancelada que empezaba a las ${c.time}` }
+      : busy.get(room.id)?.find(b => start < b.end && b.start < finish)
     const free = c.matching.filter(room => !clash(room))
     const room = c.fixed ?? free[0]
     if (!room) {

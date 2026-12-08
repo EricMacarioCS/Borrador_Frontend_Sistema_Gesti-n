@@ -3,7 +3,7 @@ import { useId, useState } from 'react'
 import { Search } from 'lucide-react'
 import type { Product } from '@/domain/models'
 import { STRUCTURE_LABELS } from '@/domain/labels'
-import { normalizeText, plural } from '@/shared/lib/text'
+import { plural, rankBy } from '@/shared/lib/text'
 import { ProductArt } from './ProductCards'
 import { optionSummary } from './componentLibrary'
 
@@ -11,14 +11,11 @@ import { optionSummary } from './componentLibrary'
 const SHOWN = 60
 
 export function findProducts(products: Product[], query: string, category: string | null): Product[] {
-  const words = normalizeText(query).split(/\s+/).filter(Boolean)
-  return products
+  const sorted = products
     .filter(p => !category || p.category.id === category)
-    .filter(p => {
-      const text = normalizeText(`${p.name} ${p.category.name} ${p.apiId ?? ''}`)
-      return words.every(word => text.includes(word))
-    })
     .sort((a, b) => a.name.localeCompare(b.name, 'es'))
+  // Primero los que se llaman como lo buscado; luego los que solo coinciden por categoría o ID de Vista.
+  return rankBy(sorted, query, p => p.name, p => `${p.category.name} ${p.apiId ?? ''}`)
 }
 
 interface Props { products: Product[]; onPick: (product: Product) => void }

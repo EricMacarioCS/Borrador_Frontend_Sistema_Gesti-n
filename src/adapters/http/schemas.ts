@@ -89,6 +89,11 @@ export const CancellationSummaryDto = z.object({
   fullSales: z.number().int(), partialSales: z.number().int(), refund: MoneyDto
 })
 
+export const StatusSummaryDto = z.object({
+  active: z.boolean(), applied: z.boolean(), changed: z.number().int(),
+  skipped: z.array(z.object({ reason: z.string(), count: z.number().int() }))
+})
+
 export const SchedulePlanDto = z.object({
   tooMany: z.boolean(),
   rows: z.array(z.object({

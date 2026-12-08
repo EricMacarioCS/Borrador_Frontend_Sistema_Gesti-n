@@ -14,11 +14,11 @@ public sealed class MovieShowingTests
         Assert.True(MoviesService.IsInShowing(Movie(upcoming: 3, last: new(2025, 1, 1)), Today));
 
     [Fact]
-    public void Con_una_funcion_en_los_ultimos_dos_meses_sigue_en_cartelera() =>
+    public void Con_una_funcion_en_los_ultimos_10_dias_sigue_en_cartelera() =>
         Assert.True(MoviesService.IsInShowing(Movie(last: Today.AddDays(-MoviesService.ShowingWindowDays)), Today));
 
     [Fact]
-    public void Sin_funciones_en_dos_meses_queda_fuera_de_cartelera() =>
+    public void Sin_funciones_en_mas_de_10_dias_queda_fuera_de_cartelera() =>
         Assert.False(MoviesService.IsInShowing(Movie(last: Today.AddDays(-MoviesService.ShowingWindowDays - 1)), Today));
 
     [Fact]

@@ -1,0 +1,66 @@
+/* Editor del plano de asientos: barra de herramientas arriba y el mapa a todo lo ancho. */
+.seat-plan { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.seat-plan { --seat-standard: #c9d8ee; --seat-premium: #7c5cff; --seat-accessible: #0e9f6e; --seat-companion: #f59e0b; }
+
+.sp-toolbar { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 14px 24px; }
+
+/* Pinceles: radios nativos (flechas del teclado) con forma de chip; cada uno dice cuántas butacas hay de su tipo. */
+.sp-brushes { margin: 0; padding: 0; border: 0; min-width: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.sp-legend { float: left; width: 100%; margin-bottom: 8px; color: var(--muted); font: 500 12px var(--font-body); }
+.sp-brush {
+  position: relative; min-height: 36px; padding: 0 12px; display: inline-flex; align-items: center; gap: 8px;
+  border: 1px solid var(--line-strong); border-radius: 999px; background: var(--surface); color: var(--ink);
+  font: 500 14px var(--font-body); cursor: pointer; transition: border-color .2s, background .2s, box-shadow .2s;
+}
+.sp-brush input { position: absolute; opacity: 0; pointer-events: none; }
+.sp-brush:hover { border-color: var(--brand); }
+.sp-brush:has(input:checked) { border-color: var(--brand-fill); background: var(--brand-fill); color: #fff; font-weight: 600; box-shadow: 0 4px 12px rgba(43, 58, 159, .28); }
+.sp-brush:has(input:focus-visible) { outline: 2px solid var(--brand); outline-offset: 2px; }
+.sp-brush i { width: 14px; height: 14px; border-radius: 3px 3px 5px 5px; flex: none; }
+.sp-brush:has(input:checked) i { box-shadow: 0 0 0 2px rgba(255, 255, 255, .85); }
+.sp-count { min-width: 22px; padding: 1px 6px; border-radius: 999px; background: var(--surface-muted); color: var(--ink-soft); font: 600 12px var(--font-body); text-align: center; }
+.sp-brush:has(input:checked) .sp-count { background: rgba(255, 255, 255, .2); color: #fff; }
+
+.sp-size { display: flex; align-items: center; gap: 18px; }
+.sp-stepper { display: flex; align-items: center; gap: 2px; }
+.sp-stepper-label { margin-right: 6px; color: var(--muted); font: 500 12px var(--font-body); }
+.sp-stepper strong { min-width: 28px; text-align: center; font-variant-numeric: tabular-nums; }
+.sp-capacity { display: grid; justify-items: end; padding-left: 18px; border-left: 1px solid var(--line); line-height: 1.05; }
+.sp-capacity strong { font: 700 26px var(--font-title); font-variant-numeric: tabular-nums; }
+.sp-capacity span { color: var(--muted); font-size: 12px; }
+
+/* Mapa */
+.sp-map { --seat: 20px; overflow: auto; padding: 18px 16px 22px; border-radius: var(--radius-l); background: var(--navy-950); }
+.sp-screen {
+  margin: 0 auto 22px; width: min(70%, 640px); padding: 4px; border-radius: 0 0 50% 50% / 0 0 100% 100%;
+  background: linear-gradient(180deg, #e8f1ff, #9cb9e6); color: var(--navy-950); font: 700 11px var(--font-title); letter-spacing: .3em; text-align: center;
+}
+.sp-row { width: max-content; margin: 0 auto 4px; display: flex; align-items: center; gap: 4px; }
+.sp-label { width: 22px; color: #9fb3d1; font: 700 11px var(--font-title); text-align: center; }
+.sp-seat {
+  /* En pantallas angostas la butaca se encoge hasta 12 px; más allá, el mapa se desplaza por dentro. */
+  --fit: max(12px, min(var(--seat), calc((100vw - 150px) / var(--cols) - 4px)));
+  width: var(--fit); height: var(--fit); padding: 0; border: 1px solid transparent; border-radius: 4px 4px 6px 6px; cursor: pointer; transition: transform .1s; }
+.sp-seat:hover { outline: 2px solid var(--accent); outline-offset: 1px; }
+.sp-seat:active { transform: scale(.9); }
+.sp-seat:focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
+
+.seat-plan .k-standard i, .sp-seat.k-standard { background: var(--seat-standard); }
+.seat-plan .k-premium i, .sp-seat.k-premium { background: var(--seat-premium); }
+.seat-plan .k-accessible i, .sp-seat.k-accessible { background: var(--seat-accessible); }
+.seat-plan .k-companion i, .sp-seat.k-companion { background: var(--seat-companion); }
+.seat-plan .k-aisle i { background: transparent; border: 1px dashed var(--line-strong); }
+.sp-seat.k-aisle { background: transparent; border: 1px dashed rgba(159, 179, 209, .45); }
+.sp-brush:has(input:checked).k-aisle i { border-color: rgba(255, 255, 255, .85); box-shadow: none; }
+
+/* En oscuro el mapa necesita separarse del fondo de la ventana. */
+:root[data-theme='dark'] .sp-map { background: #0b0f1c; box-shadow: inset 0 0 0 1px var(--line); }
+
+@media (max-width: 720px) {
+  .sp-size { width: 100%; flex-wrap: wrap; gap: 8px 14px; }
+  .sp-capacity { width: 100%; display: flex; align-items: baseline; justify-items: start; gap: 6px; padding: 8px 0 0; border-left: 0; border-top: 1px solid var(--line); }
+  .sp-brush { min-height: 32px; padding: 0 10px; font-size: 13px; }
+  .sp-map { padding: 14px 8px 16px; }
+  .sp-label { width: 16px; }
+}
+@media (prefers-reduced-motion: reduce) { .sp-seat, .sp-brush { transition: none; } }

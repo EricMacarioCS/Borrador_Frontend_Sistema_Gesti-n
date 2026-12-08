@@ -126,6 +126,17 @@ export interface SeatTemplateRow {
   seats: { column: number; kind: SeatKind }[]
 }
 
+/** Sala nueva: nace con su plano, porque la BD exige capacidad mayor que cero. */
+export interface NewRoom {
+  complexId: Id
+  number: number
+  /** Vacío: «Sala N». */
+  name: string
+  type: string
+  projections: string[]
+  rows: SeatTemplateRow[]
+}
+
 export interface SeatTemplate extends Versioned {
   roomId: Id
   rows: SeatTemplateRow[]
@@ -157,7 +168,7 @@ export interface Movie extends Versioned {
   /** Funciones vigentes: impiden retirarla o cambiar su duración. */
   upcomingScreenings: number
   /**
-   * En cartelera: tiene funciones por venir, tuvo alguna en los últimos 30 días o se registró hace menos de 30 días.
+   * En cartelera: tiene funciones por venir, tuvo alguna en los últimos 10 días o se registró hace menos de 10 días.
    * Las demás se ocultan del catálogo hasta que se pidan con el filtro. Lo calcula el servidor; no es un dato guardado.
    */
   inShowing: boolean
@@ -193,6 +204,15 @@ export interface Screening extends Versioned {
   hasTicketsSold: boolean
   /** Se canceló con boletos vendidos (corte de luz, falla…): sus boletos se cancelaron y se registró el reembolso. */
   isCancelled?: boolean
+}
+
+/** Activar o desactivar las funciones de un complejo en un rango: cuántas cambian y por qué se saltan las demás. */
+export interface StatusSummary {
+  active: boolean
+  /** `false`: vista previa, no se cambió nada. */
+  applied: boolean
+  changed: number
+  skipped: { reason: string; count: number }[]
 }
 
 /** Lo que afecta cancelar funciones. El reembolso es académico: solo se registra. */

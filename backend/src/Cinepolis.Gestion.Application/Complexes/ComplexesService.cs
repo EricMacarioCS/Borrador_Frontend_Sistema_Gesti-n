@@ -16,6 +16,8 @@ public sealed record ComplexInput(
 /// <param name="HasSeatTemplate">Tiene plano en <c>asiento_plantilla</c>. Sin plano no se puede programar: las funciones quedarían sin asientos.</param>
 public sealed record RoomDto(string Id, long Version, string ComplexId, int Number, string Name, LabeledDto Type, IReadOnlyList<LabeledDto> Projections, int Capacity, bool HasSeatTemplate);
 public sealed record RoomInput(long? Version, string? Name, string? Type, IReadOnlyList<string>? Projections);
+/// <summary>Sala nueva. Lleva su plano: la BD exige capacidad mayor que cero y sin plano no se podría programar.</summary>
+public sealed record NewRoomInput(int? Number, string? Name, string? Type, IReadOnlyList<string>? Projections, IReadOnlyList<SeatRowInput>? Rows);
 
 public sealed record SeatDto(int Column, string Kind);
 public sealed record SeatRowDto(string Label, IReadOnlyList<SeatDto> Seats);
@@ -42,6 +44,9 @@ public interface IComplexRepository
     Task<long?> LockRoomAsync(int roomId, CancellationToken ct);
     Task<IReadOnlyList<FutureScreening>> FutureScreeningsAsync(int roomId, DateOnly today, TimeOnly now, CancellationToken ct);
     Task UpdateRoomAsync(int roomId, string name, string type, IReadOnlyList<int> formatIds, CancellationToken ct);
+    Task<bool> RoomNumberTakenAsync(int complexId, int number, CancellationToken ct);
+    /// <summary>Inserta la sala con sus proyecciones y devuelve su id. El plano se guarda aparte.</summary>
+    Task<int> CreateRoomAsync(int complexId, int number, string name, string type, int capacity, IReadOnlyList<int> formatIds, CancellationToken ct);
     Task<SeatTemplateRecord> SeatTemplateAsync(int roomId, CancellationToken ct);
     Task ReplaceSeatTemplateAsync(int roomId, IReadOnlyList<TemplateSeat> seats, CancellationToken ct);
 }
@@ -103,11 +108,7 @@ public sealed partial class ComplexesService(
         var id = Input.RouteId(routeId);
         var version = Input.Version(input.Version);
         var name = Input.Text(input.Name, "el nombre", "name", 50);
-        if (!Codes.RoomTypes.IsKnownCode(input.Type)) throw Fail.Validation("Tipo de sala desconocido.", "type");
-        var codes = Input.List(input.Projections, "projections");
-        if (codes.Count == 0) throw Fail.Validation("Una sala debe admitir al menos una proyección.", "projections");
-        var formats = new List<ProjectionFormat>();
-        foreach (var code in codes.Distinct()) formats.Add(await projections.ByCodeAsync(code, "projections", ct));
+        var formats = await ReadRoomShapeAsync(input.Type, input.Projections, ct);
 
         var room = await unitOfWork.InTransactionAsync(async token =>
         {
@@ -130,6 +131,31 @@ public sealed partial class ComplexesService(
             await complexes.UpdateRoomAsync(id, name, typeDb, formats.Select(f => f.FormatId).ToList(), token);
             await audit.RecordAsync("Complejos", $"Actualizó la sala {room.Number}.", "sala", id.ToString(), AuditAction.Update, token);
             return (await complexes.RoomAsync(id, token))!;
+        }, ct);
+        return await ToDtoAsync(room, ct);
+    }
+
+    public async Task<RoomDto> CreateRoomAsync(string complexId, NewRoomInput input, CancellationToken ct)
+    {
+        var id = Input.RouteId(complexId);
+        user.RequireScope(id);
+        var number = Input.Integer(input.Number, "El número de sala", "number", 1, 999);
+        var name = Input.OptionalText(input.Name, "el nombre", "name", 50);
+        if (name.Length == 0) name = $"Sala {number}";
+        var formats = await ReadRoomShapeAsync(input.Type, input.Projections, ct);
+        var rows = ReadRows(Input.List(input.Rows, "rows"));
+        var typeDb = Codes.RoomTypes.ToDb(input.Type, "type", null);
+        var seats = ToSeats(rows, Codes.RoomTypes.ToCode(typeDb, "traditional"), new Dictionary<(string, int), TemplateSeat>());
+
+        var room = await unitOfWork.InTransactionAsync(async token =>
+        {
+            // El bloqueo del complejo ordena dos altas simultáneas con el mismo número.
+            _ = await complexes.LockComplexAsync(id, token) ?? throw Fail.NotFound();
+            if (await complexes.RoomNumberTakenAsync(id, number, token)) throw Fail.Duplicate($"El complejo ya tiene una sala {number}.");
+            var roomId = await complexes.CreateRoomAsync(id, number, name, typeDb, seats.Count, formats.Select(f => f.FormatId).ToList(), token);
+            await complexes.ReplaceSeatTemplateAsync(roomId, seats, token);
+            await audit.RecordAsync("Complejos", $"Agregó la sala {number} ({seats.Count} asientos).", "sala", roomId.ToString(), AuditAction.Insert, token);
+            return (await complexes.RoomAsync(roomId, token))!;
         }, ct);
         return await ToDtoAsync(room, ct);
     }
@@ -158,13 +184,7 @@ public sealed partial class ComplexesService(
 
             // Se conservan el ID de Vista y el área de cada asiento que sigue en el mismo lugar.
             var previous = current.Seats.ToDictionary(s => (s.Row, s.Column));
-            var roomType = Codes.RoomTypes.ToCode(room.Type, "traditional");
-            var seats = rows.SelectMany(row => row.Seats.Select(seat =>
-            {
-                previous.TryGetValue((row.Label, seat.Column), out var old);
-                var kindDb = seat.Kind == "premium" ? Codes.PremiumSeatFor(roomType) : Codes.SeatKinds.ToDb(seat.Kind, "rows", old?.Kind);
-                return new TemplateSeat(row.Label, seat.Column, kindDb, old?.ApiId, old?.AreaCategoryCode);
-            })).ToList();
+            var seats = ToSeats(rows, Codes.RoomTypes.ToCode(room.Type, "traditional"), previous);
 
             // Igual que trg_generar_asientos: el plano solo afecta a las funciones que se creen después.
             await complexes.ReplaceSeatTemplateAsync(id, seats, token);
@@ -172,6 +192,25 @@ public sealed partial class ComplexesService(
             return ToDto(room, await complexes.SeatTemplateAsync(id, token));
         }, ct);
     }
+
+    /// <summary>Valida el tipo y las proyecciones que admite la sala.</summary>
+    private async Task<List<ProjectionFormat>> ReadRoomShapeAsync(string? type, IReadOnlyList<string>? projectionCodes, CancellationToken ct)
+    {
+        if (!Codes.RoomTypes.IsKnownCode(type)) throw Fail.Validation("Tipo de sala desconocido.", "type");
+        var codes = Input.List(projectionCodes, "projections");
+        if (codes.Count == 0) throw Fail.Validation("Una sala debe admitir al menos una proyección.", "projections");
+        var formats = new List<ProjectionFormat>();
+        foreach (var code in codes.Distinct()) formats.Add(await projections.ByCodeAsync(code, "projections", ct));
+        return formats;
+    }
+
+    private static List<TemplateSeat> ToSeats(List<SeatRowDto> rows, string roomType, IReadOnlyDictionary<(string, int), TemplateSeat> previous) =>
+        rows.SelectMany(row => row.Seats.Select(seat =>
+        {
+            previous.TryGetValue((row.Label, seat.Column), out var old);
+            var kindDb = seat.Kind == "premium" ? Codes.PremiumSeatFor(roomType) : Codes.SeatKinds.ToDb(seat.Kind, "rows", old?.Kind);
+            return new TemplateSeat(row.Label, seat.Column, kindDb, old?.ApiId, old?.AreaCategoryCode);
+        })).ToList();
 
     private static List<SeatRowDto> ReadRows(IReadOnlyList<SeatRowInput> input)
     {

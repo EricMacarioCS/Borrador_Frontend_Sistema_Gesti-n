@@ -66,6 +66,20 @@ describe('biblioteca de componentes', () => {
     expect(searchLibrary(items, '')).toHaveLength(2)
   })
 
+  it('lo que se llama como la búsqueda va primero, aunque muchos combos lo traigan como opción; ® no importa', () => {
+    // Siete grupos de bebida con «ICEE Grande» como opción, más usados que el componente «ICEE®».
+    const drinks = Array.from({ length: 7 }, (_, i) =>
+      ({ key: `b${i}`, title: `Elige tu bebida ${i}`, rules: [], uses: 20 - i, examples: [], search: 'elige tu bebida coca-cola icee grande' }))
+    const icee = { key: 'icee', title: 'ICEE®', rules: [], uses: 2, examples: [], search: 'icee® sabor cereza' }
+    const found = searchLibrary([...drinks, icee], 'icee', 5)
+    expect(found[0]!.title).toBe('ICEE®')
+    expect(found).toHaveLength(5)
+    expect(searchLibrary([...drinks, icee], 'ICEE®', 5)[0]!.title).toBe('ICEE®')
+    const mms = { ...icee, key: 'mms', title: "M&M's® Jumbo", search: "m&m's® jumbo" }
+    expect(searchLibrary([mms], 'mms').map(i => i.key)).toEqual(['mms'])
+    expect(searchLibrary([mms], "m&m's").map(i => i.key)).toEqual(['mms'])
+  })
+
   it('resume las opciones y reconoce los IDs de Vista reales', () => {
     expect(optionSummary(products[0]!.rules[0]!)).toBe('Coca-Cola, Sprite, Fanta y 1 más')
     expect(isVistaId('22372')).toBe(true)

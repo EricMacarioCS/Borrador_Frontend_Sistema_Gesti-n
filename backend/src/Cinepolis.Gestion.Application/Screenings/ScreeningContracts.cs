@@ -1,4 +1,5 @@
 using Cinepolis.Gestion.Application.Common;
+using Cinepolis.Gestion.Domain.Scheduling;
 
 namespace Cinepolis.Gestion.Application.Screenings;
 
@@ -34,6 +35,11 @@ public sealed record ScreeningUpdateInput(
 
 public sealed record RemovalInput(IReadOnlyList<string>? Ids);
 
+/// <summary>Activar o desactivar las funciones de un complejo en un rango de días. Sin <c>Apply</c> solo dice qué pasaría.</summary>
+public sealed record StatusInput(string? ComplexId, string? From, string? To, bool? Active, bool? Apply);
+public sealed record StatusSkipDto(string Reason, int Count);
+public sealed record StatusSummaryDto(bool Active, bool Applied, int Changed, IReadOnlyList<StatusSkipDto> Skipped);
+
 public sealed record ScreeningRecord(
     int Id, long Version, int MovieId, string MovieTitle, int MovieDuration, int ComplexId, int RoomId, int RoomNumber, string RoomType,
     int FormatId, string Language, DateOnly Date, TimeOnly StartTime, TimeOnly EndTime, bool IsPresale, bool Active,
@@ -58,12 +64,19 @@ public interface IScreeningRepository
     /// <summary>Bloquea las salas para que dos lotes simultáneos no se traslapen.</summary>
     Task LockRoomsAsync(IReadOnlyList<int> roomIds, CancellationToken ct);
     Task<IReadOnlyList<BookedScreening>> ActiveInRoomsAsync(IReadOnlyList<int> roomIds, DateOnly from, DateOnly to, CancellationToken ct);
+    /// <summary>Inicios de las funciones inactivas: por <c>uq_funcion_logica</c> no admiten otra función a la misma hora en la misma sala.</summary>
+    Task<IReadOnlyList<PlanTakenStart>> InactiveStartsAsync(IReadOnlyList<int> roomIds, DateOnly from, DateOnly to, CancellationToken ct);
     Task<IReadOnlyList<MovieForPlanning>> MoviesAsync(IReadOnlyList<int> movieIds, CancellationToken ct);
     Task<IReadOnlyList<int>> InsertManyAsync(IReadOnlyList<NewScreening> screenings, CancellationToken ct);
     Task UpdateAsync(int screeningId, NewScreening values, bool active, CancellationToken ct);
     /// <summary>Vuelve a copiar el plano de la sala, como hace <c>trg_generar_asientos</c> al crear la función.</summary>
     Task RegenerateSeatsAsync(int screeningId, int roomId, CancellationToken ct);
     Task DeleteManyAsync(IReadOnlyList<int> screeningIds, CancellationToken ct);
+    /// <summary>Bloquea varias funciones en una sola consulta.</summary>
+    Task LockManyAsync(IReadOnlyList<int> screeningIds, CancellationToken ct);
+    Task SetActiveAsync(IReadOnlyList<int> screeningIds, bool active, CancellationToken ct);
+    /// <summary>Funciones con asientos en un carrito activo que todavía no vence: alguien está comprando.</summary>
+    Task<IReadOnlyList<int>> InLiveCartIdsAsync(IReadOnlyList<int> screeningIds, DateTime now, CancellationToken ct);
     /// <summary>Hay algún asiento de estas funciones en un carrito activo que todavía no vence.</summary>
     Task<bool> InLiveCartAsync(IReadOnlyList<int> screeningIds, DateTime now, CancellationToken ct);
     /// <summary>

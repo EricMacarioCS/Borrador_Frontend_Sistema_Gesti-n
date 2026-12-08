@@ -1,9 +1,12 @@
 import { useState } from 'react'
-import { ArrowDownRight, ArrowUpRight, Armchair, ChartColumn, Clapperboard, Popcorn, Receipt, Ticket, Wallet } from 'lucide-react'
+import {
+  ArrowDownRight, ArrowUpRight, ChartColumn, Clapperboard, Grid3x3, MonitorPlay, Package, PieChart, Popcorn, Receipt, Ticket, TicketPercent, Wallet
+} from 'lucide-react'
 import { useStats } from '@/app/queries'
 import { useSession } from '@/app/stores/session'
 import type { SalesFigures, Stats } from '@/domain/models'
 import StateView from '@/shared/ui/StateView'
+import ProgressRing from '@/shared/ui/ProgressRing'
 import { formatDate } from '@/shared/lib/datetime'
 import { formatMoney } from '@/shared/lib/money'
 import { DailyRevenueChart, Meter, OccupancyHeatmap, SeriesLegend, bucketLabel, shortDate } from './StatsCharts'
@@ -96,11 +99,11 @@ function StatsBody({ stats, refreshing }: { stats: Stats; refreshing: boolean })
     <div className={refreshing ? 'st-body st-refreshing' : 'st-body'} aria-busy={refreshing}>
       <h2 className="st-section">Ventas <small>por fecha de venta · {periodText(period.from, period.to)}</small></h2>
       <div className="st-kpis">
-        <Kpi Icon={Wallet} label="Ingresos" value={formatMoney(sales.revenueCents)} now={sales.revenueCents} before={previous.revenueCents} comparing={comparing} />
-        <Kpi Icon={Ticket} label="Boletos vendidos" value={formatCount(sales.tickets)} now={sales.tickets} before={previous.tickets} comparing={comparing} />
-        <Kpi Icon={Receipt} label="Venta promedio" value={formatMoney(averageSale(sales))} now={averageSale(sales)} before={averageSale(previous)} comparing={comparing}
+        <Kpi tone="blue" Icon={Wallet} label="Ingresos" value={formatMoney(sales.revenueCents)} now={sales.revenueCents} before={previous.revenueCents} comparing={comparing} />
+        <Kpi tone="peach" Icon={Ticket} label="Boletos vendidos" value={formatCount(sales.tickets)} now={sales.tickets} before={previous.tickets} comparing={comparing} />
+        <Kpi tone="lilac" Icon={Receipt} label="Venta promedio" value={formatMoney(averageSale(sales))} now={averageSale(sales)} before={averageSale(previous)} comparing={comparing}
           hint={`${formatCount(sales.sales)} ventas`} />
-        <Kpi Icon={Popcorn} label="Dulcería por boleto" value={formatMoney(concessionsPerTicket(sales))} now={concessionsPerTicket(sales)}
+        <Kpi tone="mint" Icon={Popcorn} label="Dulcería por boleto" value={formatMoney(concessionsPerTicket(sales))} now={concessionsPerTicket(sales)}
           before={concessionsPerTicket(previous)} comparing={comparing} hint={`${formatCount(sales.concessionUnits)} productos`} />
       </div>
 
@@ -109,9 +112,9 @@ function StatsBody({ stats, refreshing }: { stats: Stats; refreshing: boolean })
           <RevenuePanel stats={stats} />
         </article>
         <article className="panel">
-          <div className="panel-head"><h2>De dónde viene el ingreso</h2></div>
+          <div className="panel-head"><h2><PieChart size={18} aria-hidden="true" />De dónde viene el ingreso</h2></div>
           <Breakdown figures={sales} />
-          <div className="panel-head st-subhead"><h2>Tipos de boleto</h2></div>
+          <div className="panel-head st-subhead"><h2><Ticket size={18} aria-hidden="true" />Tipos de boleto</h2></div>
           <TicketTypes stats={stats} />
         </article>
       </div>
@@ -131,24 +134,27 @@ function StatsBody({ stats, refreshing }: { stats: Stats; refreshing: boolean })
 
 const periodText = (from: string, to: string) => (from === to ? formatDate(from) : `${shortDate(from)} – ${shortDate(to)}`)
 
-function Kpi({ Icon, label, value, now, before, comparing, hint }: {
-  Icon: typeof Wallet; label: string; value: string; now: number; before: number; comparing: string; hint?: string
+type Tone = 'blue' | 'peach' | 'lilac' | 'mint' | 'butter'
+
+/** Cifra en tarjeta pastel, como las del Inicio. Con `now` y `before`, dice cuánto cambió contra el periodo anterior. */
+function Kpi({ tone, Icon, label, value, now, before, comparing, hint }: {
+  tone: Tone; Icon: typeof Wallet; label: string; value: string; now?: number; before?: number; comparing?: string; hint?: string
 }) {
-  const delta = change(now, before)
+  const delta = now === undefined || before === undefined ? undefined : change(now, before)
   return (
-    <article className="panel st-kpi">
-      <span className="st-kpi-label"><Icon size={16} aria-hidden="true" />{label}</span>
+    <article className={`st-kpi st-tone-${tone}`}>
+      <span className="st-kpi-icon"><Icon size={22} strokeWidth={1.9} aria-hidden="true" /></span>
+      <span className="st-kpi-label">{label}</span>
       <strong>{value}</strong>
       <span className="st-kpi-foot">
-        {delta === null
-          ? <span className="st-delta flat">Sin ventas el periodo anterior</span>
-          : (
-            <span className={`st-delta ${delta > 0 ? 'up' : delta < 0 ? 'down' : 'flat'}`} title={`Contra ${comparing}`}>
-              {delta > 0 ? <ArrowUpRight size={14} aria-hidden="true" /> : delta < 0 ? <ArrowDownRight size={14} aria-hidden="true" /> : null}
-              {delta > 0 ? '+' : ''}{formatPercent(delta)} <span className="muted">vs. {comparing}</span>
-            </span>
-          )}
-        {hint && <span className="muted">{hint}</span>}
+        {delta === null && <span className="st-delta flat">Sin ventas el periodo anterior</span>}
+        {delta !== null && delta !== undefined && (
+          <span className={`st-delta ${delta > 0 ? 'up' : delta < 0 ? 'down' : 'flat'}`} title={`Contra ${comparing}`}>
+            {delta > 0 ? <ArrowUpRight size={14} aria-hidden="true" /> : delta < 0 ? <ArrowDownRight size={14} aria-hidden="true" /> : null}
+            <span className="st-delta-num">{delta > 0 ? '+' : ''}{formatPercent(delta)}</span> <span className="st-soft">vs. {comparing}</span>
+          </span>
+        )}
+        {hint && <span className="st-soft">{hint}</span>}
       </span>
     </article>
   )
@@ -161,7 +167,7 @@ function RevenuePanel({ stats }: { stats: Stats }) {
   return (
     <>
       <div className="panel-head">
-        <h2>Ingresos por {unit === 'day' ? 'día' : 'semana'}</h2>
+        <h2><ChartColumn size={18} aria-hidden="true" />Ingresos por {unit === 'day' ? 'día' : 'semana'}</h2>
         <div className="st-head-actions">
           {!asTable && !empty && <SeriesLegend />}
           {!empty && (
@@ -250,18 +256,18 @@ function Screenings({ stats }: { stats: Stats }) {
   return (
     <>
       <div className="st-kpis st-kpis-3">
-        <article className="panel st-kpi"><span className="st-kpi-label"><Clapperboard size={16} aria-hidden="true" />Funciones</span><strong>{formatCount(s.screenings)}</strong>
-          <span className="st-kpi-foot muted">{formatCount(stats.movies.length)} películas</span></article>
-        <article className="panel st-kpi"><span className="st-kpi-label"><Armchair size={16} aria-hidden="true" />Ocupación promedio</span><strong>{formatPercent(occupancy(s))}</strong>
-          <span className="st-kpi-foot muted">{formatCount(s.sold)} de {formatCount(s.seats)} asientos</span></article>
-        <article className="panel st-kpi"><span className="st-kpi-label"><Ticket size={16} aria-hidden="true" />Taquilla de estas funciones</span><strong>{formatMoney(s.revenueCents)}</strong>
-          <span className="st-kpi-foot muted">Boletos, sin cargos ni dulcería</span></article>
+        <Kpi tone="butter" Icon={Clapperboard} label="Funciones" value={formatCount(s.screenings)} hint={`${formatCount(stats.movies.length)} películas`} />
+        <article className="panel st-ring-card">
+          <ProgressRing value={s.sold} total={s.seats} tone="blue" label="Ocupación promedio" text={s.seats ? formatPercent(occupancy(s)).replace(' ', '') : undefined}
+            detail={`${formatCount(s.sold)} de ${formatCount(s.seats)} asientos`} />
+        </article>
+        <Kpi tone="peach" Icon={TicketPercent} label="Taquilla de estas funciones" value={formatMoney(s.revenueCents)} hint="Boletos, sin cargos ni dulcería" />
       </div>
 
       <div className="st-grid">
         <article className="panel st-span-2">
           <div className="panel-head">
-            <h2>Películas</h2>
+            <h2><Clapperboard size={18} aria-hidden="true" />Películas</h2>
             <p>Ordenadas por boletos vendidos</p>
           </div>
           {stats.movies.length === 0
@@ -301,14 +307,14 @@ function Screenings({ stats }: { stats: Stats }) {
       <div className="st-grid st-grid-wide">
         <article className="panel">
           <div className="panel-head">
-            <h2>Ocupación por día y hora</h2>
-            <p>Más oscuro = más lleno, comparado con el horario más lleno del periodo</p>
+            <h2><Grid3x3 size={18} aria-hidden="true" />Ocupación por día y hora</h2>
+            <p>Más intenso = más lleno, comparado con el horario más lleno del periodo</p>
           </div>
           {stats.slots.length === 0 ? <p className="st-empty">No hubo funciones en este periodo.</p> : <OccupancyHeatmap slots={stats.slots} />}
         </article>
 
         <article className="panel">
-          <div className="panel-head"><h2>Por formato</h2></div>
+          <div className="panel-head"><h2><MonitorPlay size={18} aria-hidden="true" />Por formato</h2></div>
           {stats.formats.length === 0
             ? <p className="st-empty">No hubo funciones en este periodo.</p>
             : (
@@ -344,7 +350,7 @@ function Concessions({ stats }: { stats: Stats }) {
   return (
     <div className="st-grid st-grid-wide">
       <article className="panel">
-        <div className="panel-head"><h2>Productos más vendidos</h2><p>Por unidades</p></div>
+        <div className="panel-head"><h2><Popcorn size={18} aria-hidden="true" />Productos más vendidos</h2><p>Por unidades</p></div>
         <div className="table-wrap">
           <table className="data st-products">
             <thead><tr><th>Producto</th><th>Unidades</th><th className="num">Ingresos</th></tr></thead>
@@ -368,7 +374,7 @@ function Concessions({ stats }: { stats: Stats }) {
         </div>
       </article>
       <article className="panel">
-        <div className="panel-head"><h2>Combos y productos sueltos</h2></div>
+        <div className="panel-head"><h2><Package size={18} aria-hidden="true" />Combos y productos sueltos</h2></div>
         <ul className="st-rows" role="list">
           {[{ key: 'combos', label: 'Combos', ...mix.combos }, { key: 'singles', label: 'Sueltos', ...mix.singles }].map(row => (
             <li key={row.key} className="st-mix-row">

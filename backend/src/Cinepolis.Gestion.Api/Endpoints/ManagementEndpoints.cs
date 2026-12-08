@@ -49,6 +49,8 @@ public static class ManagementEndpoints
         api.MapPut("/complexes/{id}", (string id, ComplexInput input, ComplexesService s, CancellationToken ct) => s.UpdateComplexAsync(id, input, ct))
             .Need(P.ComplexesManage);
         api.MapGet("/complexes/{id}/rooms", (string id, ComplexesService s, CancellationToken ct) => s.ListRoomsAsync(id, ct));
+        api.MapPost("/complexes/{id}/rooms", async (string id, NewRoomInput input, ComplexesService s, CancellationToken ct) =>
+            TypedResults.Created((string?)null, await s.CreateRoomAsync(id, input, ct))).Need(P.ComplexesManage);
         api.MapPut("/rooms/{id}", (string id, RoomInput input, ComplexesService s, CancellationToken ct) => s.UpdateRoomAsync(id, input, ct))
             .Need(P.ComplexesManage);
         api.MapGet("/rooms/{id}/seat-template", (string id, ComplexesService s, CancellationToken ct) => s.GetSeatTemplateAsync(id, ct));
@@ -89,6 +91,8 @@ public static class ManagementEndpoints
             .Need(P.ScreeningsManage);
         api.MapPost("/screenings/cancellations", (CancellationInput input, [FromHeader(Name = "Idempotency-Key")] string? key, CancellationsService s, CancellationToken ct) =>
             s.CancelAsync(input, key, ct)).Need(P.ScreeningsManage);
+        api.MapPost("/screenings/status", (StatusInput input, ScreeningsService s, CancellationToken ct) => s.SetStatusAsync(input, ct))
+            .Need(P.ScreeningsManage);
         api.MapPost("/screenings/removals", async (RemovalInput input, ScreeningsService s, CancellationToken ct) =>
         {
             await s.RemoveAsync(input, ct);

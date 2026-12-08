@@ -5,11 +5,12 @@
 import { useState, type CSSProperties } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useSearchParams } from 'react-router'
-import { Ban, CalendarDays, CalendarPlus, ChevronLeft, ChevronRight, Trash2, X } from 'lucide-react'
+import { Ban, CalendarDays, CalendarPlus, ChevronLeft, ChevronRight, Power, Trash2, X } from 'lucide-react'
 import CancelDialog from './CancelDialog'
 import ScheduleTabs, { ScheduleHead } from './ScheduleTabs'
 import ActionButton from '@/shared/ui/ActionButton'
 import ScreeningDialog from './ScreeningDialog'
+import StatusDialog from './StatusDialog'
 import TimeField from './TimeField'
 import RoomDayGrid, { type GridBlock } from './RoomDayGrid'
 import { dayLetter, dayName, weekDates, weekLabel, weekStart } from './carteleraWeek'
@@ -39,6 +40,7 @@ export default function CalendarView() {
   const [mode, setMode] = useState<Mode>(null)
   const [selected, setSelected] = useState<string[]>([])
   const [cancelling, setCancelling] = useState<Screening[]>([])
+  const [statusOpen, setStatusOpen] = useState(false)
   const [rangeFrom, setRangeFrom] = useState('15:00')
   const [rangeTo, setRangeTo] = useState('19:00')
   /** Película resaltada: las demás se atenúan para ver dónde cae en cada sala. */
@@ -181,6 +183,7 @@ export default function CalendarView() {
           <div className="mode-actions">
             {dayScreenings.some(removable) && <button type="button" className="btn btn-secondary" onClick={() => setMode('delete')}><Trash2 size={16} /> Eliminar</button>}
             {dayScreenings.some(cancellable) && <button type="button" className="btn btn-secondary" onClick={() => setMode('cancel')}><Ban size={16} /> Cancelar</button>}
+            {week.at(-1)! >= today && <button type="button" className="btn btn-secondary" onClick={() => setStatusOpen(true)}><Power size={16} /> Activar / desactivar</button>}
           </div>
         )}
       </div>
@@ -257,6 +260,9 @@ export default function CalendarView() {
       </StateView>
 
       <ScreeningDialog screening={editing} onClose={() => setEditing(null)} />
+      <StatusDialog complexId={complexId} date={date} open={statusOpen} onClose={() => setStatusOpen(false)}
+        // Propone desactivar solo si queda alguna que se pueda desactivar (activa, por venir y sin boletos).
+        initialActive={!dayScreenings.some(s => s.active && !started(s) && !s.hasTicketsSold)} />
       <CancelDialog screenings={cancelling} dayLabel={dayLabel} onClose={() => setCancelling([])} onDone={() => { setCancelling([]); exitMode() }} />
     </section>
   )

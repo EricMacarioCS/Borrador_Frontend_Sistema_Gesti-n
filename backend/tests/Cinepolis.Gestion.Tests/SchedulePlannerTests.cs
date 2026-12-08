@@ -22,6 +22,28 @@ public sealed class SchedulePlannerTests
             code => code, code => code);
 
     [Fact]
+    public void Una_funcion_inactiva_no_ocupa_la_sala_pero_su_hora_de_inicio_si()
+    {
+        // uq_funcion_logica (sala, fecha, hora) cuenta también las inactivas.
+        var taken = new PlanTakenStart(99, Room2D.Id, Tomorrow, new TimeOnly(18, 0));
+        var row = Planner.Plan(Context() with { TakenStarts = [taken] }).Rows.Single();
+        Assert.Null(row.Problem);
+        Assert.Equal(Room3D.Id, row.Room!.Id);
+
+        var later = Planner.Plan(Context(times: ["18:05"]) with { TakenStarts = [taken] }).Rows.Single();
+        Assert.Equal(Room2D.Id, later.Room!.Id);
+    }
+
+    [Fact]
+    public void Elegir_a_mano_la_hora_de_una_funcion_inactiva_da_problema()
+    {
+        var taken = new PlanTakenStart(99, Room2D.Id, Tomorrow, new TimeOnly(18, 0));
+        var row = Planner.Plan(Context(roomIds: [Room2D.Id]) with { TakenStarts = [taken] }).Rows.Single();
+        Assert.Contains("retirada o cancelada", row.Problem);
+        Assert.Contains("Libres: 2", row.Problem);
+    }
+
+    [Fact]
     public void Una_sala_sin_plano_de_asientos_no_se_asigna_sola()
     {
         var noSeats = Room2D with { HasSeats = false };

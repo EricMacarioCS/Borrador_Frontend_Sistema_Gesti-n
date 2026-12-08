@@ -90,6 +90,19 @@ public sealed class ComplexRepository(DbSession db) : Repository(db), IComplexRe
             """, new { roomId, ids }, ct);
     }
 
+    public Task<bool> RoomNumberTakenAsync(int complexId, int number, CancellationToken ct) =>
+        ScalarAsync<bool>("select exists(select 1 from sala where complejo_id = @complexId and numero_sala = @number)", new { complexId, number }, ct);
+
+    public async Task<int> CreateRoomAsync(int complexId, int number, string name, string type, int capacity, IReadOnlyList<int> formatIds, CancellationToken ct)
+    {
+        var roomId = await ScalarAsync<int>("""
+            insert into sala (numero_sala, nombre_sala, capacidad_asientos, tipo_sala, complejo_id)
+            values (@number, @name, @capacity, @type, @complexId) returning sala_id
+            """, new { complexId, number, name, type, capacity }, ct);
+        await ExecuteAsync("insert into sala_formato_sala (sala_id, formato_id) select @roomId, unnest(@ids)", new { roomId, ids = formatIds.ToArray() }, ct);
+        return roomId;
+    }
+
     public async Task<SeatTemplateRecord> SeatTemplateAsync(int roomId, CancellationToken ct)
     {
         var version = await ScalarAsync<long>($"select {SetVersion("plantilla_id")} from asiento_plantilla where sala_id = @roomId", new { roomId }, ct);

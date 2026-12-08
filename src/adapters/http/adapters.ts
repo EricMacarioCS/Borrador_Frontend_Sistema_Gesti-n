@@ -120,6 +120,9 @@ export function createHttpAdapters(options: HttpAdapterOptions): Omit<Services, 
       async update(id, input) {
         return M.toScreening(M.parse(S.ScreeningDto, await http.put(path('/screenings/{id}', id), { body: input }), 'screening'))
       },
+      async setStatus(input) {
+        return M.parse(S.StatusSummaryDto, await http.post('/screenings/status', { body: input }), 'screening-status')
+      },
       async remove(ids) {
         await http.post('/screenings/removals', { body: { ids } })
       },
@@ -142,6 +145,9 @@ export function createHttpAdapters(options: HttpAdapterOptions): Omit<Services, 
       async updateRoom(room) {
         const body = { version: room.version, name: room.name, type: room.type.code, projections: room.projections.map(p => p.code) }
         return M.toRoom(M.parse(S.RoomDto, await http.put(path('/rooms/{id}', room.id), { body }), 'room'))
+      },
+      async createRoom({ complexId, ...body }) {
+        return M.toRoom(M.parse(S.RoomDto, await http.post(path('/complexes/{id}/rooms', complexId), { body }), 'room'))
       },
       async getSeatTemplate(roomId, signal) {
         return M.toSeatTemplate(M.parse(S.SeatTemplateDto, await http.get(path('/rooms/{id}/seat-template', roomId), { signal }), 'seat-template'))
