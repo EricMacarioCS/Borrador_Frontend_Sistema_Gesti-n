@@ -2,10 +2,11 @@
  * Crear o editar un banner en un formulario corto con vista previa en vivo. Lo común ya viene lleno
  * (empieza hoy, dura un mes, publicado, toda la cadena) y el enlace y la vigencia se eligen con un clic.
  */
-import { useId, type FormEvent } from 'react'
+import { useId, useState, type FormEvent } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Check, Save } from 'lucide-react'
 import BannerPreview from './BannerPreview'
+import { pageInsteadOfImage } from './bannerImage'
 import { keys } from '@/app/queries'
 import { useServices } from '@/app/services'
 import { useSession } from '@/app/stores/session'
@@ -15,7 +16,7 @@ import BaseDialog from '@/shared/ui/BaseDialog'
 import MultiSelect from '@/shared/ui/MultiSelect'
 import ActionButton, { actionStatus, DONE_PAUSE_MS } from '@/shared/ui/ActionButton'
 import { useDraft } from '@/shared/hooks/draft'
-import { toast, toastError } from '@/shared/hooks/feedback'
+import { confirmAction, toast, toastError } from '@/shared/hooks/feedback'
 import { addDays } from '@/shared/lib/datetime'
 
 /** Secciones del sitio web a las que suele llevar un banner. */
@@ -48,6 +49,12 @@ export default function BannerDialog({ open, banner, onClose }: { open: boolean;
         : d.endsOn && d.endsOn < d.startsOn ? 'El banner termina antes de empezar.'
           : !d.appliesToAll && !d.complexIds.length ? 'Elige al menos un complejo.' : null
 
+  /* La página web oculta los banners cuya imagen no carga: se avisa aquí, antes de guardar. */
+  const [imageCheck, setImageCheck] = useState<{ src: string; loaded: boolean } | null>(null)
+  const imageSrc = d.imageUrl.trim()
+  const imageFailed = imageCheck?.src === imageSrc && !imageCheck.loaded
+  const pageWarning = imageSrc ? pageInsteadOfImage(imageSrc) : null
+
   const save = useMutation({
     mutationFn: () => {
       const input: BannerInput = {
@@ -65,10 +72,16 @@ export default function BannerDialog({ open, banner, onClose }: { open: boolean;
     onError: toastError
   })
 
-  function submit(event: FormEvent) {
+  async function submit(event: FormEvent) {
     event.preventDefault()
     setTouched(true)
-    if (!problem) save.mutate()
+    if (problem) return
+    if ((imageFailed || pageWarning) && !await confirmAction({
+      title: 'La imagen no carga',
+      text: 'En la página web este banner no se va a mostrar hasta que tenga una imagen que cargue. Puedes guardarlo así y cambiar la imagen después.',
+      confirmLabel: 'Guardar de todos modos'
+    })) return
+    save.mutate()
   }
 
   const activeDuration = DURATIONS.find(x => (x.days === null ? d.endsOn === null : d.endsOn === addDays(d.startsOn, x.days)))
@@ -80,8 +93,8 @@ export default function BannerDialog({ open, banner, onClose }: { open: boolean;
         <button type="button" className="btn btn-secondary" onClick={onClose}>Cancelar</button>
         <ActionButton type="submit" form={`${id}-form`} label="Guardar" pendingLabel="Guardando" doneLabel="Guardado" icon={<Save size={17} />} status={actionStatus(save)} />
       </>}>
-      <form id={`${id}-form`} className="form-grid ban-form" noValidate onSubmit={submit}>
-        <div className="full"><BannerPreview title={d.title} imageUrl={d.imageUrl} large /></div>
+      <form id={`${id}-form`} className="form-grid ban-form" noValidate onSubmit={e => void submit(e)}>
+        <div className="full"><BannerPreview title={d.title} imageUrl={d.imageUrl} large onLoadChange={(src, loaded) => setImageCheck({ src, loaded })} /></div>
 
         <div className="field full">
           <label htmlFor={`${id}-title`}>Título</label>
@@ -90,7 +103,12 @@ export default function BannerDialog({ open, banner, onClose }: { open: boolean;
         <div className="field full">
           <label htmlFor={`${id}-image`}>Imagen</label>
           <input id={`${id}-image`} value={d.imageUrl} onChange={e => update({ imageUrl: e.target.value })} className="input" maxLength={500} placeholder="https://… o /banners/archivo.jpg" />
-          <p className="field-hint">Horizontal, de preferencia 1200 × 500 px.</p>
+          <p className="field-hint">Horizontal, de preferencia 1200 × 500 px. Usa la dirección de la imagen (termina en .jpg, .png o .webp), no la de la página.</p>
+          {(pageWarning ?? imageFailed) && (
+            <p className="notice warning small" role="status">
+              {pageWarning ?? 'La imagen no carga. Revisa que sea la dirección de la imagen: abre la foto, clic derecho → «Copiar dirección de imagen».'} Si no carga, el banner no se verá en la página web.
+            </p>
+          )}
         </div>
 
         <fieldset className="full ban-fieldset">

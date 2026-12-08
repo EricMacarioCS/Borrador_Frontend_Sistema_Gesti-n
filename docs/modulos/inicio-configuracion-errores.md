@@ -15,6 +15,7 @@ La primera pantalla al entrar, la configuración de la propia cuenta, la bitáco
 
 - El inicio saluda por nombre y muestra la fecha; se quitaron los accesos rápidos repetidos del menú.
 - "Últimos cambios" en el inicio lleva directo a la bitácora completa.
+- "Agotados" muestra los primeros 5 con su total y "Ver todos" (la lista completa se desplaza dentro del panel). El botón de minimizar deja solo el encabezado y se recuerda en el navegador. "Últimos cambios" tiene su propia columna, así que no se mueve aunque la lista crezca.
 - La bitácora se filtra con un clic por área (Cartelera, Funciones, Tarifas, Promociones, Banners, Personal…). El área elegida queda resaltada.
 - Las horas se leen como "hace 5 min", "ayer 18:20".
 - Errores 403, 404 y fallos al cargar usan el mismo diseño: código grande, título y una sola acción.

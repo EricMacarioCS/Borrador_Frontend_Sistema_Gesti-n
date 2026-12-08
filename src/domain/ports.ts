@@ -68,6 +68,16 @@ export interface PricesPort {
   saveSheet(complexId: Id, version: number, prices: TicketPrice[], glassesFeeCents: number): Promise<PriceSheet>
   /** Últimos guardados de la tarifa del complejo, del más reciente al más viejo. */
   history(complexId: Id, signal?: AbortSignal): Promise<TicketPriceHistoryEntry[]>
+  /** Pone el mismo cargo por lentes 3D en todos los complejos que administra la cuenta. */
+  applyGlassesFeeToAll(glassesFeeCents: number): Promise<GlassesFeeResult>
+}
+
+export interface GlassesFeeResult {
+  glassesFeeCents: number
+  /** Complejos cuyo cargo cambió. */
+  updated: number
+  /** Complejos que ya tenían ese cargo. */
+  unchanged: number
 }
 
 export interface ProductsPort {

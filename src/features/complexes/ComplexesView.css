@@ -1,11 +1,48 @@
-.complexes-view .spaced { margin-bottom: 20px; }
-.complexes-view .city { margin-top: 18px; }
-.complexes-view .city h2 { margin-bottom: 10px; display: flex; align-items: center; gap: 6px; color: var(--blue); font: 700 15px var(--font-title); text-transform: uppercase; letter-spacing: .06em; }
-.complexes-view .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px; }
-.complexes-view .card { padding: 16px 18px; display: grid; gap: 10px; align-content: start; }
-.complexes-view .top { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
-.complexes-view .top h3 { font: 700 17px var(--font-title); }
-.complexes-view .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding: 10px 0; border-block: 1px solid var(--line); }
-.complexes-view .stats dt { color: var(--muted); font-size: 12px; }
-.complexes-view .stats dd { margin: 0; font: 700 16px var(--font-title); }
+/* Cifras en tarjetas pastel, como el Inicio */
+.cx-metrics { margin-bottom: 22px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+.cx-metric { padding: 18px 20px; display: grid; gap: 2px; border-radius: var(--radius-l); transition: transform .2s, box-shadow .2s; }
+.cx-metric:hover { transform: translateY(-2px); box-shadow: var(--shadow-hover); }
+.cx-metric-icon { width: 40px; height: 40px; margin-bottom: 10px; display: grid; place-items: center; border-radius: 12px; background: rgba(255, 255, 255, .7); }
+.cx-metric strong { font: 800 30px/1 var(--font-display); font-variant-numeric: tabular-nums; }
+.cx-metric > span:last-child { font-size: 14px; font-weight: 500; opacity: .85; }
+.complexes-view .pastel-blue { background: var(--pastel-blue); color: var(--pastel-blue-ink); }
+.complexes-view .pastel-peach { background: var(--pastel-peach); color: var(--pastel-peach-ink); }
+.complexes-view .pastel-lilac { background: var(--pastel-lilac); color: var(--pastel-lilac-ink); }
+.complexes-view .pastel-mint { background: var(--pastel-mint); color: var(--pastel-mint-ink); }
+:root[data-theme='dark'] .cx-metric-icon { background: rgba(255, 255, 255, .08); }
+
+/* Ciudades y tarjetas sobrias: el color queda para las cifras de arriba y para distinguir los VIP. */
+.complexes-view { --gold: #b8860b; --gold-soft: #fbf3dc; --gold-ink: #7a5a00; }
+:root[data-theme='dark'] .complexes-view { --gold: #e0b44a; --gold-soft: #3a2f12; --gold-ink: #f2cd73; }
+.complexes-view .city { margin-top: 22px; }
+.complexes-view .city h2 { margin-bottom: 12px; display: flex; align-items: center; gap: 10px; color: var(--ink); font: 800 22px/1 var(--font-display); text-transform: uppercase; letter-spacing: .02em; }
+.complexes-view .city-pin { width: 30px; height: 30px; display: grid; place-items: center; border-radius: 10px; background: var(--brand-soft); color: var(--brand); }
+.complexes-view .city-count { padding: 3px 10px; border-radius: 999px; background: var(--surface-muted); color: var(--muted); font: 600 12px/1.4 var(--font-body); text-transform: none; letter-spacing: 0; }
+
+/* Tarjeta de complejo */
+.complexes-view .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 16px; }
+.complexes-view .card { position: relative; padding: 20px 20px 16px; display: grid; gap: 12px; align-content: start; overflow: hidden; transition: transform .2s, box-shadow .2s; }
+.complexes-view .card:hover { transform: translateY(-3px); box-shadow: var(--shadow-hover); }
+.complexes-view .card-band { display: none; }
+.complexes-view .is-vip { border-color: color-mix(in srgb, var(--gold) 45%, var(--line)); }
+.complexes-view .is-vip .card-band { position: absolute; inset: 0 0 auto; height: 5px; display: block; background: linear-gradient(90deg, #8a6508, #e6c15a, #b8860b); }
+.complexes-view .top { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: 12px; }
+.complexes-view .card-icon { width: 42px; height: 42px; display: grid; place-items: center; border-radius: 14px; background: var(--brand-soft); color: var(--brand); }
+.complexes-view .is-vip .card-icon { background: linear-gradient(140deg, #8a6508, #e6c15a); color: #fff; }
+.complexes-view .card-title { display: grid; gap: 3px; }
+.complexes-view .top h3 { font: 700 17px/1.2 var(--font-title); }
+.complexes-view .kind { padding: 3px 10px; border-radius: 999px; background: var(--surface-muted); color: var(--muted); font-size: 12px; font-weight: 600; white-space: nowrap; }
+.complexes-view .is-vip .kind { background: var(--gold-soft); color: var(--gold-ink); }
+
+.complexes-view .stats { margin: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.complexes-view .stat { padding: 10px 12px; border-radius: var(--radius-m); background: var(--surface-muted); color: var(--ink); }
+.complexes-view .stat dt { display: flex; align-items: center; gap: 5px; color: var(--muted); font-size: 12px; font-weight: 500; }
+.complexes-view .stat dd { margin: 2px 0 0; font: 800 20px/1.1 var(--font-display); font-variant-numeric: tabular-nums; }
+.complexes-view .stat-date dd { font-size: 16px; }
 .complexes-view .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+
+@media (max-width: 900px) { .cx-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (prefers-reduced-motion: reduce) {
+  .cx-metric, .complexes-view .card { transition: none; }
+  .cx-metric:hover, .complexes-view .card:hover { transform: none; }
+}

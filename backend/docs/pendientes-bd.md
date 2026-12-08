@@ -6,7 +6,7 @@ El backend solo lee y escribe lo que existe en `cinepolis_vision`, más los camb
 
 | Archivo | Qué agrega | Para qué |
 | --- | --- | --- |
-| `backend/db/2026-12-lentes-3d.sql` | `complejo.cargo_lentes_3d`, `detalle_venta_boleto.cargo_lentes` (ambas `numeric(8,2) not null default 0`) | Cargo por lentes 3D en Tarifas. Sin aplicarlo, la pantalla de Tarifas da error. |
+| `backend/db/2026-12-lentes-3d.sql` | `complejo.cargo_lentes_3d` (`numeric(8,2) not null default 0`) | Cargo por lentes 3D en Tarifas. Sin aplicarlo, la pantalla de Tarifas da error. Lo cobrado en cada venta va por el flujo de cargos adicionales (`cargo_extra` + `concepto_extra`). |
 
 ## Lo que se quitó del panel
 

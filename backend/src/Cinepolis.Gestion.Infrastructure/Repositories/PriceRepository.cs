@@ -67,6 +67,23 @@ public sealed class PriceRepository(DbSession db) : Repository(db), IPriceReposi
     public Task SetGlassesFeeAsync(int complexId, decimal fee, CancellationToken ct) =>
         ExecuteAsync("update complejo set cargo_lentes_3d = @fee where complejo_id = @complexId", new { complexId, fee }, ct);
 
+    private sealed class GlassesFeeRow
+    {
+        public int ComplexId { get; set; }
+        public string Name { get; set; } = "";
+        public decimal GlassesFee { get; set; }
+    }
+
+    public async Task<IReadOnlyList<ComplexGlassesFee>> LockGlassesFeesAsync(IReadOnlyList<int>? complexIds, CancellationToken ct) =>
+        (await QueryAsync<GlassesFeeRow>("""
+            select complejo_id as ComplexId, nombre_comercial as Name, cargo_lentes_3d as GlassesFee
+            from complejo
+            where @all or complejo_id = any(@ids)
+            order by complejo_id
+            for update
+            """, new { all = complexIds is null, ids = complexIds?.ToArray() ?? [] }, ct))
+        .Select(r => new ComplexGlassesFee(r.ComplexId, r.Name, r.GlassesFee)).ToList();
+
     private sealed class HistoryRow
     {
         public long Id { get; set; }

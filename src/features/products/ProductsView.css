@@ -23,7 +23,7 @@
 .dul-clear { flex: none; width: 24px; height: 24px; display: grid; place-items: center; border: 0; border-radius: 50%; background: #f3f4f6; color: var(--muted); }
 .dul-layout { margin-left: auto; display: inline-flex; padding: 3px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); }
 .dul-layout button { min-height: 32px; padding: 0 12px; display: inline-flex; align-items: center; gap: 6px; border: 0; border-radius: 999px; background: transparent; color: var(--muted); font: 500 13px var(--font-body); }
-.dul-layout button[aria-pressed='true'] { background: var(--brand); color: #fff; }
+.dul-layout button[aria-pressed='true'] { background: var(--brand-fill); color: #fff; }
 
 .dul-status { margin-bottom: 14px; display: flex; flex-wrap: wrap; gap: 8px; }
 .dul-stat { min-height: 34px; padding: 0 14px; display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--muted); font-size: 13px; }

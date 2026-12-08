@@ -7,6 +7,7 @@
 .glasses-input { display: grid; gap: 4px; width: 140px; }
 .glasses-input label { font-size: 13px; font-weight: 500; }
 .glasses-body .tar-before { display: block; margin-top: 6px; }
+.glasses-all { margin-top: 14px; padding-top: 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; border-top: 1px dashed var(--line); }
 
 /* Vista previa del ticket */
 .glasses-ticket { padding: 12px 14px; border: 1px dashed var(--line-strong); border-radius: var(--radius-m); background: var(--surface-soft); font-size: 13px; }

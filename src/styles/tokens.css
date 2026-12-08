@@ -20,8 +20,21 @@
   --line-strong: #d6d9e0;
   --field-border: #cfd3db;
   --surface: #ffffff;
-  --surface-soft: #f9fafb;
-  --background: #fcfcfd;
+  --surface-soft: #f7f8fc;
+  --surface-muted: #f1f3f8;
+  --ink-soft: #374151;
+  --line-soft: #f1f2f5;
+  --background: #f3f5fb;
+  /* Fondo de la página: un degradado muy suave, como en las referencias. */
+  --page-gradient: radial-gradient(1200px 600px at 100% -10%, #e9ecff 0%, transparent 60%), radial-gradient(900px 500px at -10% 110%, #fdeee8 0%, transparent 55%), #f3f5fb;
+  --topbar-bg: rgba(243, 245, 251, .78);
+
+  /* Tonos pastel para tarjetas de cifras (sobre ellos, el texto usa el tono fuerte). */
+  --pastel-blue: #e3e8ff;   --pastel-blue-ink: #2b3a9f;
+  --pastel-peach: #ffe6dc;  --pastel-peach-ink: #b4441b;
+  --pastel-lilac: #efe5ff;  --pastel-lilac-ink: #6b3fc4;
+  --pastel-mint: #daf3ea;   --pastel-mint-ink: #0f7660;
+  --pastel-butter: #fff1c9; --pastel-butter-ink: #946200;
 
   --success: #067647;
   --success-soft: #e7f6ee;
@@ -37,6 +50,8 @@
   /* Panel principal: marca y barra lateral */
   --brand: #2b3a9f;
   --brand-soft: #eef0fb;
+  /* Relleno de marca con texto blanco encima (botones, chips elegidos). */
+  --brand-fill: #2b3a9f;
   --page-bg: #f6f7fb;
   --card-line: #e5e8ef;
   --sidebar-bg: rgba(52, 70, 170, .92);
@@ -58,14 +73,59 @@
   --font-title: 'Montserrat Variable', 'Montserrat', system-ui, sans-serif;
   --font-body: 'Inter Variable', 'Inter', system-ui, sans-serif;
 
-  --radius-s: 6px;
-  --radius-m: 8px;
-  --radius-l: 10px;
-  --radius-dialog: 16px;
-  --shadow-card: 0 1px 2px rgba(17, 24, 39, .04);
+  --radius-s: 10px;
+  --radius-m: 14px;
+  --radius-l: 20px;
+  --radius-dialog: 24px;
+  --shadow-card: 0 1px 2px rgba(17, 24, 39, .03), 0 8px 24px rgba(43, 58, 159, .06);
+  --shadow-hover: 0 14px 32px rgba(43, 58, 159, .12);
   --shadow-float: 0 18px 44px rgba(11, 21, 48, .22);
 
   --sidebar-width: 264px;
   --topbar-height: 56px;
   --page-gutter: clamp(16px, 2.6vw, 36px);
+}
+
+/*
+ * Modo noche. Mismos colores de marca; solo cambian fondos, textos y líneas.
+ * Se activa con el interruptor de la barra superior (html[data-theme='dark']).
+ */
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --ink: #e8ebf5;
+  --ink-soft: #c9cee0;
+  --muted: #98a2bd;
+  --line: #262d45;
+  --line-strong: #343c58;
+  --line-soft: #20263b;
+  --field-border: #3a4363;
+  --surface: #161b2e;
+  --surface-soft: #1b2136;
+  --surface-muted: #222941;
+  --background: #0d1120;
+  --page-gradient: radial-gradient(1200px 600px at 100% -10%, #1b2352 0%, transparent 60%), radial-gradient(900px 500px at -10% 110%, #2a1a26 0%, transparent 55%), #0d1120;
+  --topbar-bg: rgba(13, 17, 32, .78);
+  --selection: #1d2444;
+  --accent-soft: #1d2444;
+
+  --brand: #8b9cff;
+  --brand-soft: #232b55;
+  --brand-fill: #4655d6;
+  --blue: #8aa8ff;
+  --card-line: #262d45;
+
+  --success: #5fd3a2; --success-soft: #12322a;
+  --warning: #f2b066; --warning-soft: #3a2814;
+  --danger: #ff8a80;  --danger-soft: #3d1a1d;
+  --info: #8ab4ff;    --info-soft: #172848;
+
+  --pastel-blue: #232b55;   --pastel-blue-ink: #b7c2ff;
+  --pastel-peach: #3b2320;  --pastel-peach-ink: #ffb79c;
+  --pastel-lilac: #2d2347;  --pastel-lilac-ink: #d1b8ff;
+  --pastel-mint: #15342d;   --pastel-mint-ink: #7fe0c1;
+  --pastel-butter: #362b12; --pastel-butter-ink: #ffd772;
+
+  --demo-bg: #362b12; --demo-line: #5a4517; --demo-ink: #ffd772;
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, .3), 0 8px 24px rgba(0, 0, 0, .25);
+  --shadow-hover: 0 14px 32px rgba(0, 0, 0, .45);
 }
