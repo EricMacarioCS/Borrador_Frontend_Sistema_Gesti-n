@@ -140,7 +140,8 @@ export function useRoles() {
   return useQuery({ queryKey: keys.roles(), queryFn: ({ signal }) => employees.listRoles(signal), staleTime: 5 * 60_000 })
 }
 
-export function useActivity(limit = 8, enabled = true) {
+/** Bitácora. Cualquier guardado invalida `keys.activity()`, así que se refresca sola. */
+export function useActivity(limit = 8, area = '') {
   const { activity } = useServices()
-  return useQuery({ queryKey: keys.activity(), queryFn: ({ signal }) => activity.list(limit, signal), staleTime: 0, enabled })
+  return useQuery({ queryKey: [...keys.activity(), limit, area], queryFn: ({ signal }) => activity.list(limit, signal, area || undefined), staleTime: 0 })
 }

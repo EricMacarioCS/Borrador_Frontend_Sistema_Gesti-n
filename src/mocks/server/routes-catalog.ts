@@ -1,6 +1,6 @@
 /** Sesión, datos de referencia, complejos, salas, películas y funciones. */
 import type { ScheduleRequest } from '@/domain/models'
-import { slugify } from '@/domain/rules'
+import { passwordProblem, slugify } from '@/domain/rules'
 import { CITIES, CLEANING_MINUTES, GENRES, LANGUAGES, LOGIN_LOCK_ATTEMPTS, LOGIN_LOCK_MINUTES, MAX_BATCH, MOVIE_CATEGORIES, PROJECTIONS, PROMOTION_KINDS, RATINGS, ROOM_TYPES } from '../fixtures'
 import { planScreenings, type PlanScreening } from '../planner'
 import type { MovieRec, ScreeningRec } from '../store'
@@ -52,6 +52,31 @@ route('POST', '/session', null, ctx => {
   // Sesión nueva al entrar: evita fijación de sesión.
   ctx.state.sessions[ctx.request.sid] = { csrf: randomToken(), userId: user!.id, startedAt: ctx.now }
   return ok(sessionJson(ctx))
+})
+
+route('PUT', '/session/password', 'any', ctx => {
+  const input = body(ctx)
+  const account = ctx.state.users.find(u => u.id === ctx.user.id) ?? fail(401, 'SESSION_REQUIRED')
+  const key = `cambio:${account.id}`
+  const attempts = ctx.state.logins[key] ?? { failures: 0, lockedUntil: 0 }
+  if (attempts.lockedUntil > ctx.now) fail(423, 'ACCOUNT_LOCKED', undefined, { retryAfter: Math.ceil((attempts.lockedUntil - ctx.now) / 1000) })
+  // Un error en la actual responde 422, no 401: no cierra la sesión del navegador.
+  if (input.currentPassword !== account.password) {
+    attempts.failures++
+    if (attempts.failures >= LOGIN_LOCK_ATTEMPTS) Object.assign(attempts, { failures: 0, lockedUntil: ctx.now + LOGIN_LOCK_MINUTES * 60_000 })
+    ctx.state.logins[key] = attempts
+    invalid('La contraseña actual no es correcta.', 'currentPassword')
+  }
+  delete ctx.state.logins[key]
+  const next = typeof input.newPassword === 'string' ? input.newPassword : ''
+  const problem = passwordProblem(next, account.username, account.email)
+  if (problem) invalid(problem, 'newPassword')
+  if (next === account.password) invalid('La nueva contraseña debe ser distinta de la actual.', 'newPassword')
+  account.password = next
+  // Se cierran las demás sesiones de la cuenta; esta sigue abierta.
+  for (const [sid, session] of Object.entries(ctx.state.sessions)) if (sid !== ctx.request.sid && session.userId === account.id) session.userId = null
+  logActivity(ctx, 'Acceso', `${ctx.user.name} cambió su contraseña.`)
+  return noContent()
 })
 
 route('DELETE', '/session', 'any', ctx => {

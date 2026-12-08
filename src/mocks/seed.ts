@@ -63,10 +63,7 @@ function priceSheet(complexId: string, complexRooms: RoomRec[]): { version: numb
   const prices = [...combos].flatMap(combo => {
     const [roomType, projection] = combo.split('|') as [string, string]
     const full = base + F.ROOM_TYPES.find(type => type.code === roomType)!.surchargeCents + F.PROJECTIONS.find(p => p.code === projection)!.surchargeCents
-    // Como en la base real: en VIP solo se cobra la admisión general y los puffs y camastros solo existen en Junior 2D.
-    const zone = (id: string) => F.ZONE_TICKET_TYPE_IDS.includes(id)
-    return F.TICKET_TYPE_SEEDS.filter(type => type.fixedPriceCents === null && (roomType !== 'vip' || type.id === 'tt-general') &&
-      (!zone(type.id) || (roomType === 'junior' && projection === '2d'))).map(type => ({
+    return F.TICKET_TYPE_SEEDS.filter(type => type.fixedPriceCents === null).map(type => ({
       roomType, projection, ticketTypeId: type.id,
       // Los precios se guardan al peso entero, como en la tarifa publicada.
       priceCents: Math.round(full * type.percent / 100 / 100) * 100,
@@ -157,7 +154,7 @@ export function seedState(): MockState {
     roles: F.ROLE_SEEDS.map(role => ({ ...role, version: 1 })),
     employees: [F.ADMIN_EMPLOYEE, ...F.employeeSeeds()].map(employee => ({ ...employee, version: 1 })),
     activity: [
-      { id: 'act-3', at: at(1), actor: 'Ana Torres', area: 'Dulcería', summary: 'Cambió el precio de Palomitas en Xalapa Centro.' },
+      { id: 'act-3', at: at(1), actor: 'Mariana López', area: 'Dulcería', summary: 'Cambió el precio de Palomitas en Xalapa Centro.', complexId: 'xal-centro' },
       { id: 'act-2', at: at(5), actor: 'Ana Torres', area: 'Funciones', summary: 'Programó 24 funciones de Horizonte infinito.' },
       { id: 'act-1', at: at(26), actor: 'Ana Torres', area: 'Películas', summary: 'Registró Ciudad de sombras con preventa.' }
     ],

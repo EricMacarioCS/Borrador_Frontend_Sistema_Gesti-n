@@ -71,6 +71,9 @@ export function createHttpAdapters(options: HttpAdapterOptions): Omit<Services, 
       },
       async signOut() {
         return keepSession(M.parse(S.SessionDto, await raw.delete('/session'), 'session'))
+      },
+      async changePassword(currentPassword, newPassword) {
+        await http.put('/session/password', { body: { currentPassword, newPassword } })
       }
     },
 
@@ -159,9 +162,10 @@ export function createHttpAdapters(options: HttpAdapterOptions): Omit<Services, 
       async getSheet(complexId, signal) {
         return M.toPriceSheet(M.parse(S.PriceSheetDto, await http.get(path('/complexes/{id}/ticket-prices', complexId), { signal }), 'ticket-prices'))
       },
-      async saveSheet(complexId, version, prices) {
+      async saveSheet(complexId, version, prices, glassesFeeCents) {
         const body = {
           version,
+          glassesFee: M.money(glassesFeeCents),
           prices: prices.map(p => ({ roomType: p.roomType, projection: p.projection, ticketTypeId: p.ticketTypeId, price: M.money(p.priceCents), onlineFee: M.money(p.onlineFeeCents) }))
         }
         return M.toPriceSheet(M.parse(S.PriceSheetDto, await http.put(path('/complexes/{id}/ticket-prices', complexId), { body }), 'ticket-prices'))
@@ -231,6 +235,15 @@ export function createHttpAdapters(options: HttpAdapterOptions): Omit<Services, 
       async update(id, input) {
         return M.toEmployee(M.parse(S.EmployeeDto, await http.put(path('/employees/{id}', id), { body: M.fromEmployee(input) }), 'employee'))
       },
+      async createAccount(id) {
+        return M.toAccountIssued(M.parse(S.AccountIssuedDto, await http.post(path('/employees/{id}/account', id), { body: {} }), 'account'))
+      },
+      async setAccountActive(id, active) {
+        return M.toEmployee(M.parse(S.EmployeeDto, await http.put(path('/employees/{id}/account', id), { body: { active } }), 'employee'))
+      },
+      async resetPassword(id) {
+        return M.toAccountIssued(M.parse(S.AccountIssuedDto, await http.post(path('/employees/{id}/account/password', id), { body: {} }), 'account'))
+      },
       listRoles: signal => list('/roles', S.RoleDto, M.toRole, 'roles', { signal }),
       async saveRole(role) {
         const { id, ...body } = role
@@ -240,7 +253,7 @@ export function createHttpAdapters(options: HttpAdapterOptions): Omit<Services, 
     },
 
     activity: {
-      list: (limit, signal) => list('/activity', S.ActivityDto, M.toActivity, 'activity', { signal, query: { limit } })
+      list: (limit, signal, area) => list('/activity', S.ActivityDto, M.toActivity, 'activity', { signal, query: area ? { limit, area } : { limit } })
     }
   }
 }

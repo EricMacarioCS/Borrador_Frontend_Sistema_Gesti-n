@@ -59,3 +59,5 @@
   .login-hello { font-size: 40px; }
   .login-panel { padding: 32px 24px; }
 }
+
+.login-caps { margin: -4px 0 0; color: var(--warning); font-size: 13px; font-weight: 600; }

@@ -10,7 +10,6 @@
 .products-view .switch[aria-checked='false'] .switch-label { color: var(--muted); }
 
 /* Dulcería con el mismo estilo que la del sitio web: categorías en botones, buscador redondo, secciones y tarjetas. */
-.products-view .dul-title { font: 800 32px/1.02 var(--font-display); letter-spacing: .01em; text-transform: uppercase; }
 .products-view .page-head .eyebrow { margin-bottom: 2px; color: var(--brand); font-weight: 600; text-transform: uppercase; letter-spacing: .06em; }
 
 .dul-bar { margin-bottom: 14px; display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 14px; }
@@ -34,12 +33,6 @@
 .dul-stat:hover { border-color: var(--line-strong); }
 .dul-stat[aria-pressed='true'] { border-color: var(--brand); background: var(--brand-soft); color: var(--ink); }
 
-.dul-chips { margin-bottom: 20px; display: flex; flex-wrap: wrap; gap: 8px; }
-.dul-chip { min-height: 36px; padding: 0 14px; display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--surface); color: var(--ink); font: 500 14px var(--font-body); transition: border-color .2s, background .2s; }
-.dul-chip span { opacity: .65; font-size: 12px; }
-.dul-chip:hover { border-color: var(--brand); }
-.dul-chip[aria-pressed='true'] { border-color: var(--brand); background: var(--brand); color: #fff; }
-.dul-chip[aria-pressed='true'] span { opacity: .85; }
 
 .dul-sections { display: grid; grid-template-columns: minmax(0, 1fr); gap: 30px; }
 .dul-section-title { margin-bottom: 14px; padding-bottom: 8px; display: flex; align-items: baseline; gap: 8px; border-bottom: 1px solid var(--line); font: 800 26px/1.05 var(--font-display); letter-spacing: .02em; text-transform: uppercase; }
@@ -78,8 +71,9 @@
   .dul-layout { margin-left: 0; }
   .dul-complex { flex: 1 1 100%; }
   /* En celular, estados y categorías se desplazan de lado en una sola línea. */
-  .dul-status, .dul-chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
-  .dul-status::-webkit-scrollbar, .dul-chips::-webkit-scrollbar { display: none; }
-  .dul-stat, .dul-chip { flex: none; }
-  .products-view .dul-title { font-size: 28px; }
+  .dul-status { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+  .dul-status::-webkit-scrollbar { display: none; }
+  .dul-stat { flex: none; }
 }
+.dul-categories { margin-bottom: 20px; }
+@media (max-width: 720px) { .dul-categories { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; } .dul-categories::-webkit-scrollbar { display: none; } }

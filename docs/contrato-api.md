@@ -20,6 +20,9 @@ Lo que el frontend del sistema de gestión espera del backend. La fuente ejecuta
 | `GET /session` | Sesión actual y token CSRF. Crea una sesión anónima si no existe. |
 | `POST /session` | `{ login, password }` → sesión. `login` es el correo o el nombre de usuario de `usuario_admin` (sin distinguir mayúsculas). Credenciales incorrectas: `401 INVALID_CREDENTIALS` (mismo error si la cuenta no existe o está desactivada). Al entrar se actualiza `ultimo_acceso`. Tras 5 fallos, `423 ACCOUNT_LOCKED` por 15 minutos con `Retry-After`. Emite una sesión nueva (evita fijación). |
 | `DELETE /session` | Cierra la sesión. |
+| `PUT /session/password` | `{ currentPassword, newPassword }` → `204`. Cambia la contraseña propia: 12 caracteres o más, sin el usuario o correo y sin palabras obvias. La actual equivocada da `422` (no `401`, para no cerrar la sesión) y cuenta como intento fallido: tras 5, `423 ACCOUNT_LOCKED`. Cierra las demás sesiones de la cuenta. |
+
+Todas las respuestas del API llevan `Cache-Control: no-store`.
 
 ```json
 {
@@ -60,7 +63,7 @@ Lo que el frontend del sistema de gestión espera del backend. La fuente ejecuta
 | `POST /screenings/cancellations` | `screenings.manage` + complejo | **Idempotente.** `{ ids, reason }`. Desactiva las funciones, pone sus boletos en `cancelado` y registra el reembolso (académico, sin pagos reales): precio de los boletos más el cargo por servicio proporcional, sin dulcería. Venta sin boletos activos → `reembolsada` (y su `pago` → `reembolsado`); con boletos de otras funciones → sigue `pagada` con `monto_reembolsado`. Bitácora `CANCELACION` y `REEMBOLSO`. Las funciones canceladas llegan con `isCancelled: true`. |
 | `POST /screenings/removals` | `screenings.manage` | `{ ids }`. Rechaza funciones con boletos vendidos, que ya empezaron o con asientos en un carrito activo vigente. Los renglones de `detalle_carrito` de carritos abandonados o vencidos se quitan antes de borrar (y esos carritos, si quedan vacíos), porque la llave `RESTRICT` impide borrar los asientos. |
 | `GET /ticket-types`, `POST`, `PUT /ticket-types/{id}` | sesión / `prices.manage` | `fixedPrice` para boletos de precio fijo. |
-| `GET`/`PUT /complexes/{id}/ticket-prices` | sesión / `prices.manage` | Hoja de precios completa del complejo con versión. El `GET` trae además `usage` (qué boletos cobra la cadena en cada tipo de sala y proyección, para mostrar en cada fila solo los que aplican) y `zoneOnlyTicketTypeIds` (asientos especiales, como puffs y camastros de Junior). Esos boletos vienen en `prices` como los demás; el servidor los guarda en la zona del asiento (`area_category_code`) y el resto en el área estándar. |
+| `GET`/`PUT /complexes/{id}/ticket-prices` | sesión / `prices.manage` | Hoja de precios completa del complejo con versión, más `glassesFee` (cargo por lentes 3D por boleto, de 0 a $100). En el `PUT`, `glassesFee` es opcional: si no viene, se conserva. |
 | `GET /product-categories`, `POST` | sesión / `products.manage` + cadena | |
 | `GET /products`, `POST`, `PUT /products/{id}` | sesión / `products.manage` + cadena | Solo columnas de `producto_dulceria`, `modificador_regla` y `modificador_opcion`. Reglas y opciones anidadas; IDs que empiezan con `tmp-` son nuevos. Cada regla trae `group` (`grupo_titulo`, o `null`) y `groupOrder` (`grupo_orden`): el componente del combo al que pertenece. En un combo toda regla necesita `group`. Si una regla existente llega sin `group`/`groupOrder`, conserva los suyos. Dos reglas con el mismo `group` + `groupOrder` + título + tipo: `422` (es la llave de `uq_regla_prod_grupo_titulo_tipo_orden`). Al cambiar opciones se ajustan los catálogos. |
 | `GET /complexes/{id}/catalog` | sesión | Producto, precio local, disponibilidad y opciones. No hay existencias. |
@@ -71,9 +74,12 @@ Lo que el frontend del sistema de gestión espera del backend. La fuente ejecuta
 | `GET /promotions`, `POST`, `PUT /promotions/{id}` | sesión / `promotions.manage` y administrador de la cadena | Solo las columnas de `promocion`. `kind` es un código de `promotionKinds`; días, salas o porcentaje se escriben en `restrictions`. |
 | `GET /club-levels`, `PUT /club-levels` (todos a la vez), `PUT /club-levels/{id}` | sesión / `promotions.manage` y administrador de la cadena | `PUT /club-levels` recibe `{ levels: [...] }` con **todos** los niveles y rechaza huecos o niveles encimados en las visitas. |
 | `GET /banners`, `POST`, `PUT /banners/{id}`, `DELETE /banners/{id}?version=` | sesión / `content.manage` | |
-| `GET /employees`, `POST`, `PUT /employees/{id}` | `employees.manage` | Salario en `salary` (dinero). Los empleados no se borran: se dan de baja. |
-| `GET /roles`, `POST`, `PUT /roles/{id}` | `employees.manage` | |
-| `GET /activity?limit` | sesión | Bitácora de cambios: quién, cuándo, área y resumen. |
+| `GET /employees`, `POST`, `PUT /employees/{id}` | `employees.manage` | Salario en `salary` (dinero). Los empleados no se borran: se dan de baja. `account` (solo lectura): `{ username, active, chainWide, lastAccess }` o `null`. Al dar de baja o pasar a un puesto sin mando, su cuenta se desactiva y se cierran sus sesiones. |
+| `POST /employees/{id}/account` | `employees.manage` | Da cuenta (`usuario_admin`) a un mando activo con correo. `201 { employee, temporaryPassword }`: la contraseña temporal se muestra una vez; se guarda solo su huella. `422` si el puesto no es de mando o falta el correo; `403` si el puesto tiene permisos que quien la da no tiene. |
+| `PUT /employees/{id}/account` | `employees.manage` | `{ active }`. Quitar el acceso cierra sus sesiones. No aplica a la cuenta propia ni, para un gerente, a una cuenta de toda la cadena (`403`). |
+| `POST /employees/{id}/account/password` | `employees.manage` | Nueva contraseña temporal `{ employee, temporaryPassword }`; la anterior deja de servir y se cierran sus sesiones. |
+| `GET /roles`, `POST`, `PUT /roles/{id}` | `employees.manage` | `permissions`: códigos de `rol_permiso`. Solo los puestos de mando tienen permisos. Escribir: solo el administrador; nadie cambia los permisos de su propio puesto (`403`). Quitar el mando con cuentas activas: `409 RESOURCE_IN_USE`. |
+| `GET /activity?limit&area` | sesión | Bitácora de cambios: quién, cuándo, área y resumen. `limit` de 1 a 100; `area` opcional. El gerente solo recibe lo hecho por usuarios de su complejo. |
 
 **Todo sale de la base.** El panel no guarda nada fuera de `cinepolis_vision`: no hay fechas de cartelera, idiomas por película, portada, preguntas frecuentes, páginas legales, reglas de compra, reglas automáticas de promoción ni opciones de folio o mitades, porque la base no tiene columnas para ellos.
 

@@ -369,10 +369,8 @@ export interface TicketPrice {
 export interface PriceSheet extends Versioned {
   complexId: Id
   prices: TicketPrice[]
-  /** Boletos que la cadena cobra en cada tipo de sala y proyección (en algún complejo). Vacío: sin datos, se muestran todos. */
-  usage: { roomType: string; projection: string; ticketTypeId: Id }[]
-  /** Boletos que solo tienen precio en zonas especiales de asientos (camastros, puffs): no van en esta hoja. */
-  zoneOnlyTicketTypeIds: Id[]
+  /** Cargo por lentes 3D (`complejo.cargo_lentes_3d`): se suma a cada boleto de una función 3D, como concepto aparte. */
+  glassesFeeCents: Cents
 }
 
 /** Un precio que cambió en un guardado de la tarifa. Sala, proyección y boleto vienen como texto para mostrarse tal cual. */
@@ -449,6 +447,17 @@ export interface Role extends Versioned {
   isManager: boolean
   responsibilities: string
   area: string
+  /** Qué puede hacer en el sistema una cuenta con este puesto (`rol_permiso`). Solo los puestos de mando tienen. */
+  permissions: Permission[]
+}
+
+/** Cuenta de acceso del empleado (`usuario_admin`). */
+export interface EmployeeAccount {
+  username: string
+  active: boolean
+  /** Administra toda la cadena (`complejo_id` nulo). Solo el administrador la modifica. */
+  chainWide: boolean
+  lastAccess: Date | null
 }
 
 export type EmployeeStatus = 'active' | 'leave' | 'inactive'
@@ -466,9 +475,14 @@ export interface Employee extends Versioned {
   status: EmployeeStatus
   complexId: Id
   roleId: Id
+  /** `null`: no entra al sistema. */
+  account: EmployeeAccount | null
 }
 
-export type EmployeeInput = Omit<Employee, 'id' | 'version'>
+export type EmployeeInput = Omit<Employee, 'id' | 'version' | 'account'>
+
+/** La contraseña temporal llega una sola vez: no se guarda en el navegador. */
+export interface AccountIssued { employee: Employee; temporaryPassword: string }
 
 /* Bitácora */
 

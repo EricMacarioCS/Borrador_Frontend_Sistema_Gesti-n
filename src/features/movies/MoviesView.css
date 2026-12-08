@@ -6,7 +6,6 @@
 .movies-view .tone-teal { --tone: var(--tone-teal); }
 
 .movies-view .page-head { align-items: center; }
-.movies-view .page-head h1 { display: flex; align-items: center; gap: 10px; font: 800 26px var(--font-title); }
 .movies-view .page-head h1 svg { color: var(--cine-red); }
 .movies-view .btn-cine { background: var(--cine-red); border-color: var(--cine-red); color: #fff; border-radius: 999px; font-weight: 700; justify-content: center; text-decoration: none; }
 .movies-view .btn-cine:hover { background: var(--cine-red-strong); border-color: var(--cine-red-strong); color: #fff; }

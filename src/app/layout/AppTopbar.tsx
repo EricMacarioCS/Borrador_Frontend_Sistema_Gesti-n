@@ -1,9 +1,11 @@
+import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
-import { FlaskConical, LogOut, MapPin, Menu } from 'lucide-react'
+import { FlaskConical, KeyRound, LogOut, MapPin, Menu } from 'lucide-react'
 import WinkAvatar from '@/app/layout/WinkAvatar'
 import { useServices } from '@/app/services'
 import { useSession } from '@/app/stores/session'
+import ChangePasswordDialog from '@/features/auth/ChangePasswordDialog'
 import './AppTopbar.css'
 
 export default function AppTopbar({ onMenu }: { onMenu: () => void }) {
@@ -12,6 +14,7 @@ export default function AppTopbar({ onMenu }: { onMenu: () => void }) {
   const queryClient = useQueryClient()
   const user = store.session.user
   const services = useServices()
+  const [changing, setChanging] = useState(false)
   const scope = store.chainAdmin ? 'Toda la cadena' : store.complexes[0]?.name ?? 'Sin complejo'
 
   async function signOut() {
@@ -30,8 +33,10 @@ export default function AppTopbar({ onMenu }: { onMenu: () => void }) {
           <WinkAvatar name={user?.name ?? ''} />
           <span className="who" title={user?.roleName}><strong>{user?.name}</strong></span>
         </div>
+        <button type="button" className="icon-btn" aria-label="Cambiar contraseña" title="Cambiar contraseña" onClick={() => setChanging(true)}><KeyRound size={18} /></button>
         <button type="button" className="icon-btn" aria-label="Cerrar sesión" title="Cerrar sesión" onClick={signOut}><LogOut size={18} /></button>
       </div>
+      <ChangePasswordDialog open={changing} onClose={() => setChanging(false)} />
     </header>
   )
 }

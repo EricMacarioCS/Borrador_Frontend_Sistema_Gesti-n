@@ -1,0 +1,24 @@
+.glasses { margin-bottom: 20px; padding: 18px 20px; display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(220px, 280px); align-items: start; gap: 16px 18px; transition: border-color .2s, box-shadow .2s; }
+.glasses-changed { border-color: var(--brand); box-shadow: 0 0 0 3px var(--brand-soft); }
+.glasses-icon { width: 48px; height: 48px; display: grid; place-items: center; border-radius: 14px; background: linear-gradient(140deg, var(--brand), #111827); color: #fff; }
+.glasses-body h2 { font: 800 24px/1.05 var(--font-display); text-transform: uppercase; letter-spacing: .02em; }
+.glasses-hint { margin: 4px 0 12px; color: var(--ink); font-size: 14px; }
+.glasses-controls { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 16px; }
+.glasses-input { display: grid; gap: 4px; width: 140px; }
+.glasses-input label { font-size: 13px; font-weight: 500; }
+.glasses-body .tar-before { display: block; margin-top: 6px; }
+
+/* Vista previa del ticket */
+.glasses-ticket { padding: 12px 14px; border: 1px dashed var(--line-strong); border-radius: var(--radius-m); background: var(--surface-soft); font-size: 13px; }
+.glasses-ticket-head { margin-bottom: 6px; color: var(--brand); font-weight: 600; text-transform: uppercase; letter-spacing: .06em; font-size: 11px; }
+.glasses-ticket dl { margin: 0; display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; }
+.glasses-ticket dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+.glasses-ticket .glasses-line { color: var(--brand); font-weight: 600; }
+.glasses-ticket .glasses-line.muted { color: var(--muted); font-weight: 400; }
+.glasses-ticket .glasses-total { padding-top: 6px; border-top: 1px solid var(--line); font-weight: 700; font-size: 14px; }
+
+@media (max-width: 900px) {
+  .glasses { grid-template-columns: auto minmax(0, 1fr); }
+  .glasses-ticket { grid-column: 1 / -1; }
+}
+@media (prefers-reduced-motion: reduce) { .glasses { transition: none; } }

@@ -44,16 +44,18 @@ Los datos simulados se guardan en el navegador (`localStorage`, clave `cp-admin-
 
 | Módulo | Qué permite | Tablas principales |
 | --- | --- | --- |
-| Panel principal | Información operativa: funciones de hoy, cartelera, estrenos y preventas de la semana, películas sin funciones o que terminan pronto, productos no disponibles y bitácora reciente. Sin ventas ni ingresos. | `funcion`, `pelicula`, `detalle_catalogo` |
+| Acceso y sesión | Entrar con correo o usuario, bloqueo temporal con cuenta regresiva, aviso de mayúsculas, cierre por inactividad y **cambiar la contraseña propia** (cierra las demás sesiones). Ver [docs/modulos/acceso-y-sesion.md](docs/modulos/acceso-y-sesion.md). | `usuario_admin`, `sesion_admin` |
+| Inicio | Saludo con la fecha, funciones de hoy, cartelera, estrenos y preventas de la semana, películas sin funciones o que terminan pronto, productos no disponibles y **últimos cambios**. Sin ventas ni ingresos. Ver [docs/modulos/inicio-configuracion-errores.md](docs/modulos/inicio-configuracion-errores.md). | `funcion`, `pelicula`, `detalle_catalogo` |
 | Películas | Catálogo, fechas de cartelera, reparto, medios y estado calculado (próximamente, preventa, estreno). | `pelicula`, `persona`, `pelicula_persona` |
 | Funciones y horarios | Lista por fechas, edición, retiro y **programación por lote en cuatro pasos** con salas compatibles, limpieza entre funciones y revisión de traslapes en el servidor. | `funcion`, `sala`, `sala_formato_sala` |
 | Dulcería | Productos de la cadena con reglas de personalización; catálogo, precio y opciones por complejo; **interruptor de disponible / no disponible** que el personal marca a mano (no hay inventario); historial de precios. | `producto_dulceria`, `modificador_regla`, `modificador_opcion`, `catalogo_complejo`, `detalle_catalogo`, `disponibilidad_modificador`, `historial_producto` |
-| Contenido web | Portada, banners, preguntas frecuentes, páginas legales y reglas de compra. | `banner_promo`, `banner_promo_complejo` |
-| Tarifas | Matriz de precios explícitos por complejo, tipo de sala, proyección y tipo de boleto, con calculadora para llenarla, resaltado de cambios y confirmación antes de guardar. Tipos de boleto. Ver [docs/modulos/tarifas.md](docs/modulos/tarifas.md). | `precio_boleto`, `tipo_boleto` |
+| Banners | Carrusel del sitio con vista previa en vivo; se filtran por estado y se pausan, publican o eliminan desde la tarjeta. Ver [docs/modulos/banners.md](docs/modulos/banners.md). | `banner_promo`, `banner_promo_complejo` |
+| Tarifas | Matriz de precios explícitos por complejo, tipo de sala, proyección y tipo de boleto, con calculadora para llenarla, resaltado de cambios y confirmación antes de guardar. **Cargo por lentes 3D** por complejo. Tipos de boleto. Ver [docs/modulos/tarifas.md](docs/modulos/tarifas.md). | `precio_boleto`, `tipo_boleto`, `complejo.cargo_lentes_3d` |
 | Promociones y Club | Promociones con vigencia, complejos y nivel del Club; se filtran, duplican o terminan con un clic. Niveles del Club editados en su lugar como escalera de visitas. Ver [docs/modulos/promociones-club.md](docs/modulos/promociones-club.md). | `promocion`, `promocion_complejo`, `nivel_club` |
 | Complejos y salas | Datos del complejo, tipo de sala, proyecciones y **editor del plano de asientos**. | `complejo`, `ciudad`, `sala`, `asiento_plantilla` |
-| Empleados | Personal por complejo y puestos. Los salarios solo se ven al editar. | `empleado`, `rol` |
-| Configuración | Cuenta (usuario, correo, puesto y alcance), ambiente y datos de la organización. | `usuario_admin`, `empleado`, `rol` |
+| Empleados y puestos | Personal por complejo; solo los puestos de mando reciben cuenta, con contraseña temporal y confirmación. Cada puesto define qué puede hacer. Ver [docs/modulos/empleados-y-puestos.md](docs/modulos/empleados-y-puestos.md). | `empleado`, `rol`, `rol_permiso`, `usuario_admin` |
+| Configuración | Cuenta (usuario, correo, puesto y alcance), cambiar contraseña y **bitácora** filtrable por área (cada gerente ve solo su complejo). Páginas de error 403 y 404. Ver [docs/modulos/inicio-configuracion-errores.md](docs/modulos/inicio-configuracion-errores.md). | `usuario_admin`, `empleado`, `rol` |
+| Base visual y despliegue | Encabezados y chips compartidos por todas las pantallas; imagen de Docker con nginx sin privilegios y encabezados de seguridad. Ver [docs/modulos/base-visual-y-despliegue.md](docs/modulos/base-visual-y-despliegue.md). | — |
 
 ## Arquitectura
 

@@ -110,6 +110,35 @@ describe('cuentas de acceso (usuario_admin)', () => {
   })
 })
 
+describe('cambiar la contraseña propia', () => {
+  it('pide la actual, aplica las reglas y cierra las demás sesiones', async () => {
+    const laptop = await signedIn('clave-laptop', MANAGER)
+    const phone = await signedIn('clave-telefono', MANAGER)
+    expect((await rejection(laptop.auth.changePassword('no-es', 'faro-luna-verde-27'))).code).toBe('VALIDATION_FAILED')
+    expect((await rejection(laptop.auth.changePassword(MANAGER.password, 'corta'))).detail).toMatch(/12 caracteres/)
+    expect((await laptop.auth.getSession()).user).not.toBeNull()
+
+    await laptop.auth.changePassword(MANAGER.password, 'faro-luna-verde-27')
+    expect((await laptop.auth.getSession()).user).not.toBeNull()
+    expect((await phone.auth.getSession()).user).toBeNull()
+    expect((await rejection(client('clave-vieja').auth.signIn(MANAGER.email, MANAGER.password))).code).toBe('INVALID_CREDENTIALS')
+    expect((await client('clave-nueva').auth.signIn(MANAGER.email, 'faro-luna-verde-27')).user).not.toBeNull()
+  })
+})
+
+describe('bitácora', () => {
+  it('el gerente solo ve lo que hizo el personal de su complejo y se filtra por área', async () => {
+    const admin = await signedIn('admin-bitacora')
+    const category = await admin.products.createCategory('Solo cadena')
+    const manager = await signedIn('gerente-bitacora', MANAGER)
+    const seen = await manager.activity.list(100)
+    expect(seen.length).toBeGreaterThan(0)
+    expect(seen.some(a => a.summary.includes(category.name))).toBe(false)
+    const filtered = await admin.activity.list(100, undefined, 'Dulcería')
+    expect(filtered.every(a => a.area === 'Dulcería')).toBe(true)
+  })
+})
+
 describe('alcance por complejo', () => {
   it('el administrador modifica cualquier complejo', async () => {
     const ports = await signedIn('admin-alcance')
@@ -138,8 +167,19 @@ describe('alcance por complejo', () => {
     expect((await rejection(manager.complexes.listRooms('ver-boulevard'))).code).toBe('FORBIDDEN')
     expect((await rejection(manager.prices.getSheet('ver-boulevard'))).code).toBe('FORBIDDEN')
     const sheet = await manager.prices.getSheet('xal-centro')
-    expect((await manager.prices.saveSheet('xal-centro', sheet.version, sheet.prices)).version).toBe(sheet.version + 1)
-    expect((await rejection(manager.prices.saveSheet('ver-boulevard', 1, sheet.prices))).code).toBe('FORBIDDEN')
+    expect((await manager.prices.saveSheet('xal-centro', sheet.version, sheet.prices, sheet.glassesFeeCents)).version).toBe(sheet.version + 1)
+    expect((await rejection(manager.prices.saveSheet('ver-boulevard', 1, sheet.prices, 0))).code).toBe('FORBIDDEN')
+  })
+
+  it('el cargo por lentes 3D se guarda con la tarifa, con tope y en el historial', async () => {
+    const manager = await signedIn('gerente-b', MANAGER)
+    const sheet = await manager.prices.getSheet('xal-centro')
+    expect((await rejection(manager.prices.saveSheet('xal-centro', sheet.version, sheet.prices, 50_000))).code).toBe('VALIDATION_FAILED')
+    const saved = await manager.prices.saveSheet('xal-centro', sheet.version, sheet.prices, 2000)
+    expect(saved.glassesFeeCents).toBe(2000)
+    expect((await manager.prices.getSheet('xal-centro')).glassesFeeCents).toBe(2000)
+    const history = await manager.prices.history('xal-centro')
+    expect(history[0]!.changes).toContainEqual(expect.objectContaining({ ticketType: 'Lentes 3D', afterCents: 2000 }))
   })
 
   it('una cuenta de complejo solo administra al personal de su complejo', async () => {
@@ -150,6 +190,53 @@ describe('alcance por complejo', () => {
     const { id: _id, version, ...input } = staff.find(e => e.id !== 'emp-1')!
     expect((await rejection(manager.employees.update(_id, { ...input, version, complexId: 'ver-boulevard' }))).code).toBe('FORBIDDEN')
     expect((await rejection(manager.employees.create({ ...input, email: null, complexId: 'ver-boulevard' }))).code).toBe('FORBIDDEN')
+  })
+})
+
+describe('cuentas del personal', () => {
+  it('solo los puestos de mando reciben cuenta, con una contraseña temporal que sirve para entrar', async () => {
+    const manager = await signedIn('gerente-cuentas', MANAGER)
+    const staff = await manager.employees.list()
+    const cashier = staff.find(e => e.roleId === 'rol-taquilla' && e.status === 'active')!
+    expect((await rejection(manager.employees.createAccount(cashier.id))).code).toBe('VALIDATION_FAILED')
+
+    const supervisor = staff.find(e => e.roleId === 'rol-supervisor' && e.status === 'active' && !e.account)!
+    const issued = await manager.employees.createAccount(supervisor.id)
+    expect(issued.temporaryPassword).toMatch(/^[\w]{5}-[\w]{5}-[\w]{5}$/)
+    expect(issued.employee.account).toMatchObject({ active: true, chainWide: false })
+    const session = await client('supervisor-nuevo').auth.signIn(supervisor.email!, issued.temporaryPassword)
+    expect(session.permissions).toEqual(['dashboard.view', 'screenings.manage'])
+  })
+
+  it('dar de baja a un mando le quita el acceso y cierra su sesión', async () => {
+    const admin = await signedIn('admin-baja')
+    const supervisor = (await admin.employees.list()).find(e => e.roleId === 'rol-supervisor' && e.status === 'active' && !e.account)!
+    const { temporaryPassword, employee } = await admin.employees.createAccount(supervisor.id)
+    const person = client('supervisor-baja')
+    await person.auth.signIn(employee.email!, temporaryPassword)
+
+    const { id, version, account: _account, ...input } = employee
+    const saved = await admin.employees.update(id, { ...input, status: 'inactive', version })
+    expect(saved.account?.active).toBe(false)
+    expect((await person.auth.getSession()).user).toBeNull()
+  })
+
+  it('un gerente no da cuentas con más permisos que los suyos ni toca la cuenta del administrador', async () => {
+    const manager = await signedIn('gerente-escala', MANAGER)
+    const staff = await manager.employees.list()
+    const admin = staff.find(e => e.account?.chainWide)!
+    expect((await rejection(manager.employees.resetPassword(admin.id))).code).toBe('FORBIDDEN')
+    const { id, version, account: _account, ...input } = staff.find(e => e.roleId === 'rol-taquilla' && e.status === 'active')!
+    const promoted = await manager.employees.update(id, { ...input, roleId: 'rol-admin', version })
+    expect((await rejection(manager.employees.createAccount(promoted.id))).code).toBe('FORBIDDEN')
+  })
+
+  it('nadie cambia los permisos de su propio puesto', async () => {
+    const admin = await signedIn('admin-permisos')
+    const role = (await admin.employees.listRoles()).find(r => r.id === 'rol-admin')!
+    expect((await rejection(admin.employees.saveRole({ ...role, permissions: ['dashboard.view'] }))).code).toBe('FORBIDDEN')
+    const supervisor = (await admin.employees.listRoles()).find(r => r.id === 'rol-supervisor')!
+    expect((await admin.employees.saveRole({ ...supervisor, permissions: ['dashboard.view'] })).permissions).toEqual(['dashboard.view'])
   })
 })
 

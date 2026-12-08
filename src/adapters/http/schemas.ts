@@ -134,9 +134,7 @@ export const PriceSheetDto = z.object({
   prices: z.array(z.object({
     roomType: z.string(), projection: z.string(), ticketTypeId: z.string(), price: MoneyDto, onlineFee: MoneyDto
   })),
-  // Qué boletos cobra la cadena en cada tipo de sala y proyección. Un servidor que no lo mande deja ver todas las columnas.
-  usage: z.array(z.object({ roomType: z.string(), projection: z.string(), ticketTypeId: z.string() })).default([]),
-  zoneOnlyTicketTypeIds: z.array(z.string()).default([])
+  glassesFee: MoneyDto
 })
 
 export const TicketPriceHistoryDto = z.object({
@@ -168,14 +166,19 @@ export const BannerDto = z.object({
 /* Empleados y bitácora */
 
 export const RoleDto = z.object({
-  id: z.string(), version: Version, name: z.string(), isManager: z.boolean(), responsibilities: z.string(), area: z.string()
+  id: z.string(), version: Version, name: z.string(), isManager: z.boolean(), responsibilities: z.string(), area: z.string(),
+  permissions: z.array(z.string()).default([])
 })
+
+export const EmployeeAccountDto = z.object({ username: z.string(), active: z.boolean(), chainWide: z.boolean(), lastAccess: Instant.nullable() })
 
 export const EmployeeDto = z.object({
   id: z.string(), version: Version, firstName: z.string(), lastName: z.string(), secondLastName: z.string().nullable(),
   email: z.string().nullable(), phone: z.string().nullable(), birthDate: BusinessDate, hiredOn: BusinessDate,
-  salary: MoneyDto, status: z.string(), complexId: z.string(), roleId: z.string()
+  salary: MoneyDto, status: z.string(), complexId: z.string(), roleId: z.string(), account: EmployeeAccountDto.nullable().default(null)
 })
+
+export const AccountIssuedDto = z.object({ employee: EmployeeDto, temporaryPassword: z.string().min(1) })
 
 export const ActivityDto = z.object({ id: z.string(), at: Instant, actor: z.string(), area: z.string(), summary: z.string() })
 

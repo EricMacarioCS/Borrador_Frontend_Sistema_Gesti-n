@@ -77,7 +77,8 @@ export function userById(state: MockState, id: string | null): MockUser | null {
     id: account.id, username: account.username, email: account.email, complexId: account.complexId,
     name: employee ? `${employee.firstName} ${employee.lastName}` : account.username,
     roleName: state.roles.find(role => role.id === account.roleId)?.name ?? 'Sin puesto',
-    permissions: account.complexId === null ? ADMIN_PERMISSIONS : COMPLEX_PERMISSIONS
+    // Los permisos salen del puesto (`rol_permiso`), como en el servidor real.
+    permissions: state.roles.find(role => role.id === account.roleId)?.permissions ?? (account.complexId === null ? ADMIN_PERMISSIONS : COMPLEX_PERMISSIONS)
   }
 }
 
@@ -101,7 +102,7 @@ export function requireChain(ctx: Context, what: string) {
 
 /** Bitácora de cambios: requiere tabla nueva en la BD (ver docs/mapeo-bd.md). */
 export function logActivity(ctx: Context, area: string, summary: string) {
-  ctx.state.activity.unshift({ id: nextId(ctx.state, 'act'), at: new Date(ctx.now).toISOString(), actor: ctx.user.name, area, summary })
+  ctx.state.activity.unshift({ id: nextId(ctx.state, 'act'), at: new Date(ctx.now).toISOString(), actor: ctx.user.name, area, summary, complexId: ctx.user.complexId })
   ctx.state.activity = ctx.state.activity.slice(0, 200)
 }
 

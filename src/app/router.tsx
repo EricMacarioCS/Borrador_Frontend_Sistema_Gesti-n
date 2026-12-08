@@ -3,6 +3,7 @@ import { createBrowserRouter, useRouteError, type RouteObject } from 'react-rout
 import type { Permission } from '@/domain/models'
 import App from '@/App'
 import { navItems } from './navigation'
+import './BootError.css'
 
 /** Datos de cada ruta: título, si es pública y el permiso que exige. Los lee el guardia de `App`. */
 export interface RouteHandle {
@@ -41,8 +42,9 @@ function RouteError() {
   return (
     <main className="boot-error">
       <div className="panel card">
+        <p className="eyebrow">Error inesperado</p>
         <h1>Algo salió mal</h1>
-        <p>Recarga la página para continuar.</p>
+        <p>Lo que guardaste antes sigue guardado. Recarga la página para continuar.</p>
         <button type="button" className="btn btn-primary" onClick={() => window.location.reload()}>Recargar</button>
       </div>
     </main>

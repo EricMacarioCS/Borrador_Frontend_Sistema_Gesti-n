@@ -49,12 +49,20 @@ export interface BannerRec {
   id: string; version: number; title: string; imageUrl: string; targetUrl: string; startsOn: string; endsOn: string | null
   active: boolean; appliesToAll: boolean; complexIds: string[]
 }
-export interface RoleRec { id: string; version: number; name: string; isManager: boolean; responsibilities: string; area: string }
+export interface RoleRec {
+  id: string; version: number; name: string; isManager: boolean; responsibilities: string; area: string
+  /** `rol_permiso`. Opcional para no invalidar datos ya guardados en el navegador: sin él se usan los permisos por alcance. */
+  permissions?: Permission[]
+}
 export interface EmployeeRec {
   id: string; version: number; firstName: string; lastName: string; secondLastName: string | null; email: string | null; phone: string | null
   birthDate: string; hiredOn: string; salaryCents: number; status: string; complexId: string; roleId: string
 }
-export interface ActivityRec { id: string; at: string; actor: string; area: string; summary: string }
+export interface ActivityRec {
+  id: string; at: string; actor: string; area: string; summary: string
+  /** Complejo de la cuenta que hizo el cambio (`usuario_admin.complejo_id`); nulo o ausente: toda la cadena. */
+  complexId?: string | null
+}
 /** Cuenta de acceso, como `usuario_admin`. `complexId` nulo: administrador de toda la cadena. */
 export interface UserRec {
   id: string; employeeId: string; username: string; email: string
@@ -84,7 +92,7 @@ export interface MockState {
   movies: MovieRec[]
   screenings: ScreeningRec[]
   ticketTypes: TicketTypeRec[]
-  priceSheets: Record<string, { version: number; prices: PriceRec[] }>
+  priceSheets: Record<string, { version: number; prices: PriceRec[]; glassesFeeCents?: number }>
   /** Guardados de la tarifa por complejo, como los que el servidor saca de `auditoria_cambio`. Opcional para no invalidar datos ya guardados en el navegador. */
   ticketPriceHistory?: Record<string, TicketPriceHistoryRec[]>
   categories: { id: string; name: string }[]

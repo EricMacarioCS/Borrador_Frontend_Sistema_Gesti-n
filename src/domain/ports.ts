@@ -3,7 +3,7 @@
  * (API real) y el mismo adaptador sobre el simulador de `src/mocks`. Las vistas solo conocen estas interfaces.
  */
 import type {
-  Activity, Banner, BannerInput, CatalogEntry, CatalogEntryInput, ClubLevel, Employee, EmployeeInput,
+  AccountIssued, Activity, Banner, BannerInput, CatalogEntry, CatalogEntryInput, ClubLevel, Employee, EmployeeInput,
   Id, Movie, MovieInput, PriceChange, PriceSheet, Product, ProductCategory, ProductInput,
   Promotion, PromotionInput, ReferenceData, Role, Room, Complex, Screening, ScreeningItem, ScreeningUpdate, CancellationSummary,
   ScheduleRequest, SchedulePlan, SeatTemplate, Session, TicketPrice, TicketPriceHistoryEntry, TicketType
@@ -14,6 +14,8 @@ export interface AuthPort {
   /** `login`: correo o nombre de usuario. */
   signIn(login: string, password: string): Promise<Session>
   signOut(): Promise<Session>
+  /** Cambia la contraseña propia; las demás sesiones de la cuenta se cierran. */
+  changePassword(currentPassword: string, newPassword: string): Promise<void>
 }
 
 export interface ReferencePort {
@@ -63,7 +65,7 @@ export interface PricesPort {
   listTicketTypes(signal?: AbortSignal): Promise<TicketType[]>
   saveTicketType(type: Omit<TicketType, 'id'> & { id: Id | null }): Promise<TicketType>
   getSheet(complexId: Id, signal?: AbortSignal): Promise<PriceSheet>
-  saveSheet(complexId: Id, version: number, prices: TicketPrice[]): Promise<PriceSheet>
+  saveSheet(complexId: Id, version: number, prices: TicketPrice[], glassesFeeCents: number): Promise<PriceSheet>
   /** Últimos guardados de la tarifa del complejo, del más reciente al más viejo. */
   history(complexId: Id, signal?: AbortSignal): Promise<TicketPriceHistoryEntry[]>
 }
@@ -102,13 +104,19 @@ export interface EmployeesPort {
   list(signal?: AbortSignal): Promise<Employee[]>
   create(input: EmployeeInput): Promise<Employee>
   update(id: Id, input: EmployeeInput & { version: number }): Promise<Employee>
+  createAccount(employeeId: Id): Promise<AccountIssued>
+  setAccountActive(employeeId: Id, active: boolean): Promise<Employee>
+  resetPassword(employeeId: Id): Promise<AccountIssued>
   listRoles(signal?: AbortSignal): Promise<Role[]>
   saveRole(role: Omit<Role, 'id'> & { id: Id | null }): Promise<Role>
 }
 
 export interface ActivityPort {
-  /** Últimos cambios hechos en el sistema (bitácora). */
-  list(limit: number, signal?: AbortSignal): Promise<Activity[]>
+  /**
+   * Últimos cambios hechos en el sistema (bitácora), del más reciente al más viejo. Una cuenta de complejo solo recibe
+   * lo que hizo el personal de su complejo. `area` filtra por módulo (por ejemplo, «Tarifas»).
+   */
+  list(limit: number, signal?: AbortSignal, area?: string): Promise<Activity[]>
 }
 
 export interface Services {

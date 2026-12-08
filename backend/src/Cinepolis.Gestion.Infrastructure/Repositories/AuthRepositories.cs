@@ -59,6 +59,9 @@ public sealed class AdminAccountRepository(DbSession db) : Repository(db), IAdmi
 
     public Task TouchLastAccessAsync(int userId, DateTime at, CancellationToken ct) =>
         ExecuteAsync("update usuario_admin set ultimo_acceso = @at where usuario_admin_id = @userId", new { userId, at }, ct);
+
+    public Task SetPasswordAsync(int userId, string passwordHash, CancellationToken ct) =>
+        ExecuteAsync("update usuario_admin set password_hash = @passwordHash where usuario_admin_id = @userId", new { userId, passwordHash }, ct);
 }
 
 public sealed class AdminSessionRepository(DbSession db) : Repository(db), IAdminSessionRepository
@@ -83,6 +86,12 @@ public sealed class AdminSessionRepository(DbSession db) : Repository(db), IAdmi
 
     public Task RevokeAsync(string tokenHash, CancellationToken ct) =>
         ExecuteAsync("update sesion_admin set revocada = true where token_hash = @tokenHash", new { tokenHash }, ct);
+
+    public Task RevokeOthersAsync(int userId, string keepTokenHash, CancellationToken ct) =>
+        ExecuteAsync("""
+            update sesion_admin set revocada = true
+            where usuario_admin_id = @userId and token_hash <> @keepTokenHash and revocada = false
+            """, new { userId, keepTokenHash }, ct);
 }
 
 /// <summary>Bitácora en <c>auditoria_cambio</c>: el área y el resumen van en <c>datos_nuevos</c>.</summary>
@@ -118,7 +127,7 @@ public sealed class ActivityRepository(DbSession db) : Repository(db), IActivity
         public string Summary { get; set; } = "";
     }
 
-    public async Task<IReadOnlyList<ActivityRecord>> LatestAsync(int limit, CancellationToken ct) =>
+    public async Task<IReadOnlyList<ActivityRecord>> LatestAsync(int limit, IReadOnlyList<int>? complexIds, string? area, CancellationToken ct) =>
         (await QueryAsync<Row>("""
             select a.auditoria_id as Id, a.fecha_evento as At,
                    coalesce(nullif(trim(concat_ws(' ', e.nombre, e.apellido_paterno)), ''), u.username, 'Sistema') as Actor,
@@ -127,8 +136,10 @@ public sealed class ActivityRepository(DbSession db) : Repository(db), IActivity
             from auditoria_cambio a
             left join usuario_admin u on u.usuario_admin_id = a.usuario_admin_id
             left join empleado e on e.empleado_id = u.empleado_id
+            where (@complexIds::int[] is null or u.complejo_id = any(@complexIds))
+              and (@area::text is null or coalesce(a.datos_nuevos->>'area', a.tabla_afectada) = @area)
             order by a.fecha_evento desc, a.auditoria_id desc
             limit @limit
-            """, new { limit }, ct))
+            """, new { limit, complexIds = complexIds?.ToArray(), area }, ct))
         .Select(r => new ActivityRecord(r.Id, r.At, r.Actor, r.Area, r.Summary)).ToList();
 }

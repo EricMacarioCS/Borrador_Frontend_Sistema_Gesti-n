@@ -2,7 +2,7 @@
  * Matriz de precios de un complejo. En la base de datos cada precio es explícito (`precio_boleto`):
  * complejo + tipo de sala + proyección + tipo de boleto. La calculadora solo ayuda a llenarla.
  */
-import type { Labeled, PriceSheet, Room, TicketPrice, TicketType } from '@/domain/models'
+import type { Labeled, Room, TicketPrice, TicketType } from '@/domain/models'
 
 export interface MatrixRow {
   roomType: Labeled
@@ -41,25 +41,6 @@ export function toPrices(rows: MatrixRow[]): TicketPrice[] {
   return rows.flatMap(row => Object.entries(row.prices)
     .filter((entry): entry is [string, number] => entry[1] !== null)
     .map(([ticketTypeId, priceCents]) => ({ roomType: row.roomType.code, projection: row.projection.code, ticketTypeId, priceCents, onlineFeeCents: row.onlineFeeCents ?? 0 })))
-}
-
-/**
- * Boletos que se capturan en una fila (tipo de sala + proyección): los que la cadena cobra en esa combinación,
- * los que el complejo ya tiene con precio y los que se agregaron a mano. Así cada fila muestra solo lo que aplica
- * (en VIP solo General, en 3D los boletos 3D, los puffs solo en Junior).
- * Si nadie cobra esa combinación todavía, toma los de Tradicional en la misma proyección; sin datos de uso salen todos.
- * Los de `special` (asientos especiales) solo salen donde ya se cobran o se agregaron.
- */
-export function fieldsFor(row: MatrixRow, types: TicketType[], sheet: Pick<PriceSheet, 'usage' | 'prices'>, added: string[] = [], special: ReadonlySet<string> = new Set()): TicketType[] {
-  const regular = types.filter(type => !special.has(type.id))
-  if (!sheet.usage.length) return regular
-  const idsOf = (roomType: string, projection: string) => new Set([...sheet.usage, ...sheet.prices]
-    .filter(u => u.roomType === roomType && u.projection === projection).map(u => u.ticketTypeId))
-  let ids = idsOf(row.roomType.code, row.projection.code)
-  if (!ids.size) ids = new Set([...idsOf('traditional', row.projection.code)].filter(id => !special.has(id)))
-  if (!ids.size) ids = new Set(regular.map(type => type.id))
-  for (const id of added) ids.add(id)
-  return types.filter(type => ids.has(type.id))
 }
 
 export interface Calculator {
@@ -117,8 +98,14 @@ function change(key: string, row: string, column: string, beforeCents: number | 
   return { key, row, column, beforeCents, afterCents, kind, percent }
 }
 
-/** Compara la tarifa guardada con la editada, celda por celda (solo las combinaciones que se usan o que cambiaron). */
-export function diffSheets(saved: MatrixRow[], edited: MatrixRow[], ticketTypes: TicketType[]): SheetDiff {
+/** Nombre del cargo por lentes en la tabla de cambios, el historial y el ticket. */
+export const GLASSES_LABEL = 'Lentes 3D'
+
+/**
+ * Compara la tarifa guardada con la editada, celda por celda (solo las combinaciones que se usan o que cambiaron).
+ * `glasses` es el cargo por lentes 3D guardado y el editado; `null` en `after` si el campo está vacío (no cuenta como cambio).
+ */
+export function diffSheets(saved: MatrixRow[], edited: MatrixRow[], ticketTypes: TicketType[], glasses?: { before: number; after: number | null }): SheetDiff {
   const before = new Map(saved.map(row => [rowKey(row), row]))
   const changes: PriceChange[] = []
   for (const row of edited) {
@@ -131,6 +118,10 @@ export function diffSheets(saved: MatrixRow[], edited: MatrixRow[], ticketTypes:
     const hasPrices = Object.values(row.prices).some(value => value !== null)
     const fee = change(`${rowKey(row)}|fee`, label, 'Cargo en línea', old?.onlineFeeCents ?? null, hasPrices ? row.onlineFeeCents : old?.onlineFeeCents ?? null)
     if (fee && hasPrices) changes.push(fee)
+  }
+  if (glasses && glasses.after !== null) {
+    const item = change('glasses', 'Funciones 3D', GLASSES_LABEL, glasses.before, glasses.after)
+    if (item) changes.push(item)
   }
   return {
     changes,
@@ -151,6 +142,7 @@ export function overwrittenBy(rows: MatrixRow[], filled: MatrixRow[]): number {
 /** Topes contra errores de captura (por ejemplo, un cero de más). El servidor valida los mismos. */
 export const MAX_TICKET_PRICE_CENTS = 200_000
 export const MAX_ONLINE_FEE_CENTS = 20_000
+export const MAX_GLASSES_FEE_CENTS = 10_000
 
 /** Celdas que pasan del tope: `fila|tipo` o `fila|fee`. */
 export function overCap(rows: MatrixRow[]): Set<string> {

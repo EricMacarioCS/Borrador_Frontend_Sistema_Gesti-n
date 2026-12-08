@@ -1,6 +1,12 @@
 # Lo que la base no guarda
 
-El backend solo lee y escribe lo que existe en `cinepolis_vision`. No hay tablas ni columnas extra, ni archivos con datos aparte.
+El backend solo lee y escribe lo que existe en `cinepolis_vision`, más los cambios de `backend/db/` que se apliquen en el servidor. No hay archivos con datos aparte.
+
+## Cambios a la base que hay que aplicar
+
+| Archivo | Qué agrega | Para qué |
+| --- | --- | --- |
+| `backend/db/2026-12-lentes-3d.sql` | `complejo.cargo_lentes_3d`, `detalle_venta_boleto.cargo_lentes` (ambas `numeric(8,2) not null default 0`) | Cargo por lentes 3D en Tarifas. Sin aplicarlo, la pantalla de Tarifas da error. |
 
 ## Lo que se quitó del panel
 

@@ -11,23 +11,16 @@ public sealed record TicketTypeDto(string Id, long Version, string Name, string 
 public sealed record TicketTypeInput(long? Version, string? Name, string? Description, bool? IsPromotional, MoneyInput? FixedPrice);
 
 public sealed record PriceDto(string RoomType, string Projection, string TicketTypeId, MoneyDto Price, MoneyDto OnlineFee);
-/// <summary>Un tipo de boleto que la cadena cobra en un tipo de sala y proyección (en algún complejo).</summary>
-public sealed record TicketTypeUseDto(string RoomType, string Projection, string TicketTypeId);
-/// <summary>
-/// Hoja del complejo. <see cref="Usage"/> dice qué boletos se usan en cada tipo de sala y proyección en toda la cadena,
-/// para mostrar solo los boletos que aplican. <see cref="ZoneOnlyTicketTypeIds"/>: boletos de asientos especiales
-/// (camastros, puffs), cuyo precio va en la zona del asiento; vienen en <see cref="Prices"/> como los demás.
-/// </summary>
-public sealed record PriceSheetDto(string ComplexId, long Version, IReadOnlyList<PriceDto> Prices,
-    IReadOnlyList<TicketTypeUseDto> Usage, IReadOnlyList<string> ZoneOnlyTicketTypeIds);
-public sealed record TicketTypeUse(string RoomType, int FormatId, int TicketTypeId);
+/// <param name="GlassesFee">Cargo por lentes 3D: se suma a cada boleto de una función en 3D y va como concepto aparte en el ticket.</param>
+public sealed record PriceSheetDto(string ComplexId, long Version, IReadOnlyList<PriceDto> Prices, MoneyDto GlassesFee);
 public sealed record PriceInput(string? RoomType, string? Projection, string? TicketTypeId, MoneyInput? Price, MoneyInput? OnlineFee);
-public sealed record PriceSheetInput(long? Version, IReadOnlyList<PriceInput>? Prices);
+/// <param name="GlassesFee">Omitido: se conserva el cargo por lentes 3D que ya tenga el complejo.</param>
+public sealed record PriceSheetInput(long? Version, IReadOnlyList<PriceInput>? Prices, MoneyInput? GlassesFee = null);
 
 public sealed record TicketTypeRecord(int Id, long Version, string Name, string? Description, bool IsPromotional, decimal? FixedPrice);
 public sealed record TicketTypeWrite(string Name, string Description, bool IsPromotional, decimal? FixedPrice);
 public sealed record PriceRow(string RoomType, int FormatId, int TicketTypeId, decimal Price, decimal OnlineFee);
-public sealed record PriceSheetRecord(long Version, IReadOnlyList<PriceRow> Rows);
+public sealed record PriceSheetRecord(long Version, IReadOnlyList<PriceRow> Rows, decimal GlassesFee);
 
 /// <summary>Un precio que cambió al guardar la tarifa. <c>null</c> en antes o después: no había o se quitó.</summary>
 public sealed record TicketPriceChangeDto(string RoomType, string Projection, string TicketType, MoneyDto? Before, MoneyDto? After);
@@ -49,12 +42,9 @@ public interface IPriceRepository
     /// <summary>Bloquea el complejo para serializar cambios a su hoja; <c>false</c> si no existe.</summary>
     Task<bool> LockComplexAsync(int complexId, CancellationToken ct);
     Task<PriceSheetRecord> SheetAsync(int complexId, CancellationToken ct);
-    /// <summary>Combinaciones tipo de sala + proyección + boleto con precio estándar en algún complejo.</summary>
-    Task<IReadOnlyList<TicketTypeUse>> TicketTypeUsageAsync(CancellationToken ct);
-    /// <summary>Boletos de asientos especiales: los que solo tienen precio en una zona (<c>area_category_code</c>), con esa zona.</summary>
-    Task<IReadOnlyDictionary<int, string>> ZoneAreasAsync(CancellationToken ct);
-    /// <summary>Reemplaza la hoja: los boletos de <paramref name="zoneAreas"/> se guardan en su zona; los demás, en el área estándar.</summary>
-    Task ReplaceSheetAsync(int complexId, IReadOnlyList<PriceRow> rows, IReadOnlyDictionary<int, string> zoneAreas, CancellationToken ct);
+    Task ReplaceSheetAsync(int complexId, IReadOnlyList<PriceRow> rows, CancellationToken ct);
+    /// <summary>Guarda <c>complejo.cargo_lentes_3d</c>.</summary>
+    Task SetGlassesFeeAsync(int complexId, decimal fee, CancellationToken ct);
 }
 
 /// <summary>Tipos de boleto y precios explícitos por complejo (regla 4 del contrato).</summary>
@@ -65,6 +55,11 @@ public sealed class PricesService(
     public const long MaxTicketPriceCents = 200_000;
     /// <summary>Tope del cargo en línea por boleto.</summary>
     public const long MaxOnlineFeeCents = 20_000;
+    /// <summary>Tope del cargo por lentes 3D.</summary>
+    public const long MaxGlassesFeeCents = 10_000;
+
+    /// <summary>Nombre del concepto en la bitácora, el historial y el ticket.</summary>
+    public const string GlassesLabel = "Lentes 3D";
 
     private static readonly System.Text.Json.JsonSerializerOptions HistoryJson = new() { PropertyNameCaseInsensitive = true };
 
@@ -135,6 +130,14 @@ public sealed class PricesService(
                 throw Fail.Validation($"Un cargo en línea pasa del tope de {Money.ToPesos(MaxOnlineFeeCents):N0} pesos.", "prices");
             rows.Add(new PriceRow(roomType, format.FormatId, typeId, Money.ToPesos(priceCents), Money.ToPesos(feeCents)));
         }
+        decimal? glassesFee = null;
+        if (input.GlassesFee is not null)
+        {
+            var glassesCents = MoneyInput.Read(input.GlassesFee, "El cargo por lentes 3D", "glassesFee");
+            if (glassesCents > MaxGlassesFeeCents)
+                throw Fail.Validation($"El cargo por lentes 3D pasa del tope de {Money.ToPesos(MaxGlassesFeeCents):N0} pesos.", "glassesFee");
+            glassesFee = Money.ToPesos(glassesCents);
+        }
         var formatNames = (await projections.AllAsync(ct)).ToDictionary(f => f.FormatId, f => f.Name);
         var typeNames = ticketTypes.ToDictionary(t => t.Key, t => t.Value.Name);
 
@@ -143,11 +146,17 @@ public sealed class PricesService(
             if (!await prices.LockComplexAsync(id, token)) throw Fail.NotFound();
             var current = await prices.SheetAsync(id, token);
             if (current.Version != version) throw Fail.VersionConflict(current.Version);
-            // La zona de cada asiento especial se lee antes de borrar: si este complejo era el único que la cobraba, se perdería.
-            await prices.ReplaceSheetAsync(id, rows, await prices.ZoneAreasAsync(token), token);
+            await prices.ReplaceSheetAsync(id, rows, token);
             // Las filas de boletos con precio fijo no se editan aquí: no cuentan como quitadas.
             var rateRows = current.Rows.Where(r => ticketTypes.TryGetValue(r.TicketTypeId, out var t) && t.FixedPrice is null).ToList();
             var (summary, changes) = Diff(rateRows, rows, formatNames, typeNames);
+            if (glassesFee is { } fee && fee != current.GlassesFee)
+            {
+                await prices.SetGlassesFeeAsync(id, fee, token);
+                var glassesSummary = $"Lentes 3D: de ${current.GlassesFee:N2} a ${fee:N2}.";
+                summary = changes.Count == 0 ? $"Cambió el cargo por lentes 3D. {glassesSummary}" : $"{summary} {glassesSummary}";
+                changes.Add(new("Todas", "3D", GlassesLabel, current.GlassesFee, fee));
+            }
             // Cada precio que cambió queda en la bitácora: es el historial de la tarifa, sin tablas nuevas.
             await audit.RecordAsync("Tarifas", summary, "precio_boleto", id.ToString(), AuditAction.Update, token, details: new { cambios = changes });
             return await prices.SheetAsync(id, token);
@@ -220,15 +229,7 @@ public sealed class PricesService(
             items.Add(new PriceDto(Codes.RoomTypes.ToCode(row.RoomType), format.Code, row.TicketTypeId.ToString(),
                 MoneyDto.FromPesos(row.Price), MoneyDto.FromPesos(row.OnlineFee)));
         }
-        var usage = new List<TicketTypeUseDto>();
-        foreach (var use in await prices.TicketTypeUsageAsync(ct))
-        {
-            var format = await projections.ByIdAsync(use.FormatId, ct);
-            if (format is null) continue;
-            usage.Add(new TicketTypeUseDto(Codes.RoomTypes.ToCode(use.RoomType), format.Code, use.TicketTypeId.ToString()));
-        }
-        var zoneOnly = (await prices.ZoneAreasAsync(ct)).Keys.Order().Select(id => id.ToString()).ToList();
-        return new PriceSheetDto(complexId.ToString(), sheet.Version, items, usage, zoneOnly);
+        return new PriceSheetDto(complexId.ToString(), sheet.Version, items, MoneyDto.FromPesos(sheet.GlassesFee));
     }
 
     private static TicketTypeDto ToDto(TicketTypeRecord t) => new(

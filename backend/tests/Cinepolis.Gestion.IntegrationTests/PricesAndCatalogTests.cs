@@ -38,6 +38,38 @@ public sealed class PricesAndCatalogTests(ApiFixture api)
     }
 
     [Fact]
+    public async Task El_cargo_por_lentes_3D_se_guarda_con_la_tarifa_y_queda_en_el_historial()
+    {
+        using var admin = await api.SignedInAsync(ApiFixture.Admin);
+        var sheet = (await admin.GetAsync("complexes/1/ticket-prices")).Expect(HttpStatusCode.OK);
+        Assert.Equal(0, sheet.Body.GetProperty("glassesFee").GetProperty("amount").GetInt64());
+        var prices = sheet.Body.GetProperty("prices").EnumerateArray().Select(p => new
+        {
+            roomType = p.GetProperty("roomType").GetString(),
+            projection = p.GetProperty("projection").GetString(),
+            ticketTypeId = p.GetProperty("ticketTypeId").GetString(),
+            price = TestData.Money(p.GetProperty("price").GetProperty("amount").GetInt64()),
+            onlineFee = TestData.Money(p.GetProperty("onlineFee").GetProperty("amount").GetInt64())
+        }).ToArray();
+
+        (await admin.PutAsync("complexes/1/ticket-prices", new { version = sheet.Version, prices, glassesFee = TestData.Money(50_000) }))
+            .ExpectProblem((HttpStatusCode)422, "VALIDATION_FAILED");
+
+        var saved = (await admin.PutAsync("complexes/1/ticket-prices", new { version = sheet.Version, prices, glassesFee = TestData.Money(2_500) }))
+            .Expect(HttpStatusCode.OK);
+        Assert.Equal(2_500, saved.Body.GetProperty("glassesFee").GetProperty("amount").GetInt64());
+        Assert.Equal(25m, await api.ScalarAsync<decimal>("select cargo_lentes_3d from complejo where complejo_id = 1"));
+        Assert.NotEqual(sheet.Version, saved.Version);
+
+        // Sin el campo, se conserva lo que ya tenía.
+        (await admin.PutAsync("complexes/1/ticket-prices", new { version = saved.Version, prices })).Expect(HttpStatusCode.OK);
+        Assert.Equal(25m, await api.ScalarAsync<decimal>("select cargo_lentes_3d from complejo where complejo_id = 1"));
+
+        var history = (await admin.GetAsync("complexes/1/ticket-price-history")).Expect(HttpStatusCode.OK).Items;
+        Assert.Contains(history, h => h.GetProperty("changes").EnumerateArray().Any(c => c.GetProperty("ticketType").GetString() == "Lentes 3D"));
+    }
+
+    [Fact]
     public async Task Cambiar_el_precio_en_el_catalogo_queda_en_el_historial()
     {
         using var manager = await api.SignedInAsync(ApiFixture.Manager);

@@ -1,0 +1,14 @@
+.act-list { list-style: none; margin: 0; padding: 0; display: grid; }
+.act-list li { position: relative; padding: 10px 0 10px 22px; display: flex; gap: 10px; border-bottom: 1px solid var(--line); }
+.act-list li:last-child { border-bottom: 0; }
+/* Línea de tiempo: un punto por cambio unido por una línea. */
+.act-list li::before { content: ''; position: absolute; left: 5px; top: 0; bottom: 0; width: 2px; background: var(--line); }
+.act-list li:first-child::before { top: 16px; }
+.act-list li:last-child::before { bottom: calc(100% - 16px); }
+.act-dot { position: absolute; left: 1px; top: 14px; width: 10px; height: 10px; border-radius: 50%; background: var(--brand); box-shadow: 0 0 0 3px var(--surface); }
+.act-summary { font-size: 14px; }
+.act-meta { margin-top: 2px; color: var(--muted); font-size: 12px; }
+.act-meta strong { color: var(--ink); font-weight: 600; }
+.act-area { padding: 1px 7px; border-radius: 999px; background: var(--brand-soft); color: var(--brand); font-weight: 600; }
+.act-compact li { padding-top: 8px; padding-bottom: 8px; }
+.act-more { margin-top: 8px; display: inline-block; color: var(--brand); font-size: 13px; font-weight: 600; }

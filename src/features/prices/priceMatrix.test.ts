@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildMatrix, calculate, fieldsFor, toPrices } from './priceMatrix'
+import { buildMatrix, calculate, toPrices } from './priceMatrix'
 import type { Room, TicketType } from '@/domain/models'
 
 const L = (code: string) => ({ code, name: code.toUpperCase() })
@@ -33,39 +33,5 @@ describe('matriz de tarifas', () => {
     const result = calculate(row!, { baseCents: 8500, roomSurcharges: { imax: 4500 }, projectionSurcharges: { '3d': 2500 }, percents: { general: 100, nino: 75 }, onlineFeeCents: 600 })
     expect(result.prices).toEqual({ general: 15500, nino: 11600 })
     expect(result.onlineFeeCents).toBe(600)
-  })
-})
-
-describe('boletos de cada fila', () => {
-  // Como en la base: en VIP solo se cobra la admisión general; 4DX tiene sus propios boletos; los puffs solo en Junior 2D.
-  const all: TicketType[] = ['general', 'nino', 'gen3d', 'gen4dx', 'inapam', 'puff'].map(id => ({ id, version: 1, name: id, description: '', isPromotional: false, fixedPriceCents: null }))
-  const use = (roomType: string, projection: string, ticketTypeId: string) => ({ roomType, projection, ticketTypeId })
-  const sheet = {
-    usage: [use('traditional', '2d', 'general'), use('traditional', '2d', 'nino'), use('traditional', '3d', 'gen3d'), use('vip', '2d', 'general'),
-      use('4dx', '2d', 'gen4dx'), use('junior', '2d', 'general'), use('junior', '2d', 'puff')],
-    prices: [{ roomType: 'vip', projection: '2d', ticketTypeId: 'inapam', priceCents: 9000, onlineFeeCents: 600 }]
-  }
-  const special = new Set(['puff'])
-  const row = (roomType: string, projection: string) => buildMatrix([room(roomType, [projection])], [], all, [L(roomType)], projections)[0]!
-  const ids = (types: TicketType[]) => types.map(t => t.id)
-
-  it('cada fila lleva solo los boletos de esa sala y proyección, más los que el complejo ya tiene', () => {
-    expect(ids(fieldsFor(row('4dx', '2d'), all, sheet, [], special))).toEqual(['gen4dx'])
-    expect(ids(fieldsFor(row('vip', '2d'), all, sheet, [], special))).toEqual(['general', 'inapam'])
-    expect(ids(fieldsFor(row('traditional', '3d'), all, sheet, [], special))).toEqual(['gen3d'])
-  })
-
-  it('los asientos especiales solo salen donde se cobran', () => {
-    expect(ids(fieldsFor(row('junior', '2d'), all, sheet, [], special))).toEqual(['general', 'puff'])
-    expect(ids(fieldsFor(row('traditional', '2d'), all, sheet, [], special))).toEqual(['general', 'nino'])
-  })
-
-  it('se puede agregar un boleto a mano', () => {
-    expect(ids(fieldsFor(row('4dx', '2d'), all, sheet, ['nino'], special))).toEqual(['nino', 'gen4dx'])
-  })
-
-  it('una combinación que nadie cobra toma Tradicional en la misma proyección; sin datos de uso salen todos menos los especiales', () => {
-    expect(ids(fieldsFor(row('imax', '3d'), all, sheet, [], special))).toEqual(['gen3d'])
-    expect(ids(fieldsFor(row('vip', '2d'), all, { usage: [], prices: [] }, [], special))).toEqual(['general', 'nino', 'gen3d', 'gen4dx', 'inapam'])
   })
 })

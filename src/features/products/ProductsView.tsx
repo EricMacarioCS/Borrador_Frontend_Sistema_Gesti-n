@@ -172,7 +172,7 @@ export default function ProductsView() {
       <div className="page-head">
         <div>
           <p className="eyebrow">Dulcería</p>
-          <h1 className="dul-title">{tab === 'products' ? 'Productos de la cadena' : tab === 'history' ? 'Historial de precios' : 'Menú del complejo'}</h1>
+          <h1>{tab === 'products' ? 'Productos de la cadena' : tab === 'history' ? 'Historial de precios' : 'Menú del complejo'}</h1>
           <p>{tab === 'products'
             ? 'Nombre, opciones y reglas son iguales en todos los complejos. Precio y disponibilidad se definen en el menú de cada complejo.'
             : tab === 'history'
@@ -240,12 +240,12 @@ export default function ProductsView() {
       )}
 
       {searchable && chips.length > 1 && (
-        <div className="dul-chips" role="group" aria-label="Categoría">
-          <button type="button" className="dul-chip" aria-pressed={!category} onClick={() => setCategory('')}>
+        <div className="chips dul-categories" role="group" aria-label="Categoría">
+          <button type="button" className="chip" aria-pressed={!category} onClick={() => setCategory('')}>
             Todo <span>{tab === 'products' ? chainBase.length : catalogBase.length}</span>
           </button>
           {chips.map(chip => (
-            <button key={chip.id} type="button" className="dul-chip" aria-pressed={category === chip.id} onClick={() => setCategory(chip.id)}>
+            <button key={chip.id} type="button" className="chip" aria-pressed={category === chip.id} onClick={() => setCategory(chip.id)}>
               {chip.label} <span>{chip.count}</span>
             </button>
           ))}

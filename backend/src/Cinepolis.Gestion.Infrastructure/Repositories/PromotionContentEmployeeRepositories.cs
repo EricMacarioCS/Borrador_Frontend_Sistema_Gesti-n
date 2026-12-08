@@ -174,6 +174,23 @@ public sealed class EmployeeRepository(DbSession db) : Repository(db), IEmployee
         public bool IsManager { get; set; }
         public string? Responsibilities { get; set; }
         public string? Area { get; set; }
+        public string[] Permissions { get; set; } = [];
+    }
+
+    private sealed class AccountRow
+    {
+        public int Id { get; set; }
+        public int EmployeeId { get; set; }
+        public string Username { get; set; } = "";
+        public bool Active { get; set; }
+        public int? ComplexId { get; set; }
+        public DateTime? LastAccess { get; set; }
+    }
+
+    private sealed class LinkRow
+    {
+        public int? EmployeeId { get; set; }
+        public int RoleId { get; set; }
     }
 
     public async Task<IReadOnlyList<EmployeeRecord>> ListAsync(IReadOnlyList<int>? complexIds, int? employeeId, CancellationToken ct) =>
@@ -216,12 +233,17 @@ public sealed class EmployeeRepository(DbSession db) : Repository(db), IEmployee
 
     public async Task<IReadOnlyList<RoleRecord>> RolesAsync(int? roleId, CancellationToken ct) =>
         (await QueryAsync<RoleRow>($"""
-            select rol_id as Id, {Version} as Version, nombre_rol as Name, es_mando as IsManager,
-                   descripcion_responsabilidades as Responsibilities, area_trabajo as Area
-            from rol where @roleId::int is null or rol_id = @roleId
-            order by nombre_rol
+            select r.rol_id as Id, r.{Version} as Version, r.nombre_rol as Name, r.es_mando as IsManager,
+                   r.descripcion_responsabilidades as Responsibilities, r.area_trabajo as Area,
+                   coalesce(array_agg(p.codigo::text order by p.codigo) filter (where p.codigo is not null), array[]::text[]) as Permissions
+            from rol r
+            left join rol_permiso rp on rp.rol_id = r.rol_id
+            left join permiso p on p.permiso_id = rp.permiso_id
+            where @roleId::int is null or r.rol_id = @roleId
+            group by r.rol_id
+            order by r.nombre_rol
             """, new { roleId }, ct))
-        .Select(r => new RoleRecord(r.Id, r.Version, r.Name, r.IsManager, r.Responsibilities, r.Area)).ToList();
+        .Select(r => new RoleRecord(r.Id, r.Version, r.Name, r.IsManager, r.Responsibilities, r.Area, r.Permissions)).ToList();
 
     public Task<long?> LockRoleAsync(int roleId, CancellationToken ct) => LockRowAsync("rol", "rol_id", roleId, ct);
 
@@ -240,4 +262,65 @@ public sealed class EmployeeRepository(DbSession db) : Repository(db), IEmployee
             update rol set nombre_rol = @Name, es_mando = @IsManager, descripcion_responsabilidades = @Responsibilities, area_trabajo = @Area
             where rol_id = @Id
             """, r, ct);
+
+    /// <summary>Reemplaza los permisos del puesto. Un código que aún no está en <c>permiso</c> se ignora (lo siembra AdminSeeder).</summary>
+    public async Task ReplaceRolePermissionsAsync(int roleId, IReadOnlyList<string> codes, CancellationToken ct)
+    {
+        await ExecuteAsync("delete from rol_permiso where rol_id = @roleId", new { roleId }, ct);
+        await ExecuteAsync("""
+            insert into rol_permiso (rol_id, permiso_id)
+            select @roleId, permiso_id from permiso where codigo = any(@codes) on conflict do nothing
+            """, new { roleId, codes = codes.ToArray() }, ct);
+    }
+
+    public Task<int> ActiveAccountsWithRoleAsync(int roleId, CancellationToken ct) =>
+        ScalarAsync<int>("select count(*)::int from usuario_admin where rol_id = @roleId and activo", new { roleId }, ct);
+
+    public async Task<IReadOnlyList<AccountRecord>> AccountsAsync(int? employeeId, CancellationToken ct) =>
+        (await QueryAsync<AccountRow>("""
+            select usuario_admin_id as Id, empleado_id as EmployeeId, username as Username, activo as Active,
+                   complejo_id as ComplexId, ultimo_acceso as LastAccess
+            from usuario_admin
+            where empleado_id is not null and (@employeeId::int is null or empleado_id = @employeeId)
+            """, new { employeeId }, ct))
+        .Select(a => new AccountRecord(a.Id, a.EmployeeId, a.Username, a.Active, a.ComplexId, a.LastAccess)).ToList();
+
+    public async Task<(int? EmployeeId, int RoleId)> UserLinkAsync(int userId, CancellationToken ct)
+    {
+        var row = await SingleOrDefaultAsync<LinkRow>(
+            "select empleado_id as EmployeeId, rol_id as RoleId from usuario_admin where usuario_admin_id = @userId", new { userId }, ct);
+        return row is null ? (null, 0) : (row.EmployeeId, row.RoleId);
+    }
+
+    public Task<bool> LoginTakenAsync(string username, string email, CancellationToken ct) =>
+        ScalarAsync<bool>(
+            "select exists(select 1 from usuario_admin where lower(username) = lower(@username) or lower(correo) = lower(@email) or lower(username) = lower(@email))",
+            new { username, email }, ct);
+
+    public Task InsertAccountAsync(int employeeId, string username, string email, string passwordHash, int roleId, int complexId, CancellationToken ct) =>
+        ExecuteAsync("""
+            insert into usuario_admin (empleado_id, username, correo, password_hash, rol_id, complejo_id, activo)
+            values (@employeeId, @username, @email, @passwordHash, @roleId, @complexId, true)
+            """, new { employeeId, username, email, passwordHash, roleId, complexId }, ct);
+
+    public Task SyncAccountAsync(int employeeId, int roleId, int complexId, bool deactivate, CancellationToken ct) =>
+        ExecuteAsync("""
+            update usuario_admin
+            set rol_id = @roleId,
+                complejo_id = case when complejo_id is null then null else @complexId end,
+                activo = activo and not @deactivate
+            where empleado_id = @employeeId
+            """, new { employeeId, roleId, complexId, deactivate }, ct);
+
+    public Task SetAccountActiveAsync(int employeeId, bool active, CancellationToken ct) =>
+        ExecuteAsync("update usuario_admin set activo = @active where empleado_id = @employeeId", new { employeeId, active }, ct);
+
+    public Task SetAccountPasswordAsync(int employeeId, string passwordHash, CancellationToken ct) =>
+        ExecuteAsync("update usuario_admin set password_hash = @passwordHash where empleado_id = @employeeId", new { employeeId, passwordHash }, ct);
+
+    public Task RevokeSessionsAsync(int employeeId, CancellationToken ct) =>
+        ExecuteAsync("""
+            update sesion_admin set revocada = true
+            where revocada = false and usuario_admin_id in (select usuario_admin_id from usuario_admin where empleado_id = @employeeId)
+            """, new { employeeId }, ct);
 }

@@ -77,6 +77,16 @@ if (args.Length > 0 && args[0] == "seed-admin")
 }
 
 app.UseMiddleware<CorrelationIdMiddleware>();
+// Las respuestas del API llevan datos de la sesión (y a veces una contraseña temporal): ningún navegador ni proxy las guarda.
+app.Use(async (http, next) =>
+{
+    http.Response.OnStarting(() =>
+    {
+        http.Response.Headers.CacheControl = "no-store";
+        return Task.CompletedTask;
+    });
+    await next();
+});
 app.UseExceptionHandler();
 if (origins.Length > 0) app.UseCors();
 app.UseAuthentication();

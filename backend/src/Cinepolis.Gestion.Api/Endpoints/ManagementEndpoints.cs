@@ -38,7 +38,7 @@ public static class ManagementEndpoints
         MapContent(api);
         MapEmployees(api);
 
-        api.MapGet("/activity", (int? limit, ActivityService s, CancellationToken ct) => s.ListAsync(limit, ct));
+        api.MapGet("/activity", (int? limit, string? area, ActivityService s, CancellationToken ct) => s.ListAsync(limit, area, ct));
     }
 
     private static void MapComplexes(RouteGroupBuilder api)
@@ -166,6 +166,13 @@ public static class ManagementEndpoints
             TypedResults.Created((string?)null, await s.SaveAsync(null, input, ct))).Need(P.EmployeesManage);
         api.MapPut("/employees/{id}", (string id, EmployeeInput input, EmployeesService s, CancellationToken ct) => s.SaveAsync(id, input, ct))
             .Need(P.EmployeesManage);
+        // Cuenta de acceso del empleado: crear (con contraseña temporal), activar o desactivar y restablecer la contraseña.
+        api.MapPost("/employees/{id}/account", async (string id, EmployeesService s, CancellationToken ct) =>
+            TypedResults.Created((string?)null, await s.CreateAccountAsync(id, ct))).Need(P.EmployeesManage);
+        api.MapPut("/employees/{id}/account", (string id, AccountStateInput input, EmployeesService s, CancellationToken ct) =>
+            s.SetAccountActiveAsync(id, input, ct)).Need(P.EmployeesManage);
+        api.MapPost("/employees/{id}/account/password", (string id, EmployeesService s, CancellationToken ct) =>
+            s.ResetPasswordAsync(id, ct)).Need(P.EmployeesManage);
         api.MapGet("/roles", (EmployeesService s, CancellationToken ct) => s.ListRolesAsync(ct)).Need(P.EmployeesManage);
         api.MapPost("/roles", async (RoleInput input, EmployeesService s, CancellationToken ct) =>
             TypedResults.Created((string?)null, await s.SaveRoleAsync(null, input, ct))).Need(P.EmployeesManage);

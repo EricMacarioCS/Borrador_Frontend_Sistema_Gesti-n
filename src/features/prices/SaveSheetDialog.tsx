@@ -29,7 +29,7 @@ function Variation({ change }: { change: PriceChange }) {
   return (
     <span className={`tar-delta ${up ? 'up' : 'down'}${big ? ' big' : ''}`}>
       {up ? <ArrowUpRight size={13} aria-hidden="true" /> : <ArrowDownRight size={13} aria-hidden="true" />}
-      {up ? '+' : ''}{change.percent}%
+      {change.percent === null ? (up ? 'Sube' : 'Baja') : `${up ? '+' : ''}${change.percent}%`}
     </span>
   )
 }

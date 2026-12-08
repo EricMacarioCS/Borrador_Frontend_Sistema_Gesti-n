@@ -43,3 +43,37 @@ export function pesosToCents(value: string | number): number | null {
 export function centsToPesos(cents: number): string {
   return cents % 100 === 0 ? String(cents / 100) : (cents / 100).toFixed(2)
 }
+
+/**
+ * Enlaces e imágenes de los banners: una ruta del sitio (`/promociones`) o una dirección `https://` completa,
+ * sin espacios. Se rechaza `//otro-sitio` (lleva a otro dominio) y `http://` o `javascript:`. El backend aplica la misma regla.
+ */
+export function isSafeLink(value: string): boolean {
+  if (!value || /\s/.test(value)) return false
+  if (value.startsWith('/')) return !value.startsWith('//')
+  if (!value.startsWith('https://')) return false
+  try {
+    return new URL(value).host.length > 0
+  } catch {
+    return false
+  }
+}
+
+export const PASSWORD_MIN = 12
+const OBVIOUS = ['password', 'contrasena', 'cinepolis', '123456', 'qwerty', 'abcdef', 'admin', 'gerente', '12345678']
+const plain = (value: string) => value.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase()
+
+/**
+ * Qué le falta a una contraseña elegida por la persona, o `null` si cumple. Largo antes que símbolos (NIST SP 800-63B):
+ * al menos 12 caracteres, sin su usuario o correo y sin palabras obvias. El servidor aplica las mismas reglas.
+ */
+export function passwordProblem(password: string, username: string, email: string): string | null {
+  if (password.length < PASSWORD_MIN) return `Usa al menos ${PASSWORD_MIN} caracteres.`
+  if (password.length > 128) return 'Usa como máximo 128 caracteres.'
+  const text = plain(password)
+  if (new Set(text).size < 5) return 'Usa más caracteres distintos.'
+  const local = plain(email.split('@')[0] ?? '')
+  if ((username.length >= 3 && text.includes(plain(username))) || (local.length >= 3 && text.includes(local))) return 'No uses tu usuario ni tu correo.'
+  if (OBVIOUS.some(word => text.includes(word))) return 'Evita palabras obvias como «contraseña», «cinepolis» o «123456».'
+  return null
+}

@@ -79,8 +79,8 @@ export default function PromotionsView() {
     <section className="promotions-view">
       <div className="page-head">
         <div>
-          <p className="eyebrow pro-eyebrow">Comercial</p>
-          <h1 className="pro-title">{tab === 'promotions' ? 'Promociones' : 'Niveles del Club'}</h1>
+          <p className="eyebrow">Comercial</p>
+          <h1>{tab === 'promotions' ? 'Promociones' : 'Niveles del Club'}</h1>
         </div>
         {tab === 'promotions' && canEdit && (
           <div className="page-actions">
@@ -100,7 +100,7 @@ export default function PromotionsView() {
         <>
           <div className="pro-filters" role="group" aria-label="Filtrar por vigencia">
             {(Object.keys(STATUS) as Status[]).map(key => (
-              <button key={key} type="button" className="pro-chip" aria-pressed={filter === key} onClick={() => setFilter(key)}>
+              <button key={key} type="button" className="chip" aria-pressed={filter === key} onClick={() => setFilter(key)}>
                 {filter === key && <Check size={14} aria-hidden="true" />}{STATUS[key].label} <span>{counts[key]}</span>
               </button>
             ))}
