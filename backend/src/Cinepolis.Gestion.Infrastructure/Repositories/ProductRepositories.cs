@@ -34,6 +34,8 @@ public sealed class ProductRepository(DbSession db) : Repository(db), IProductRe
         public string Kind { get; set; } = "";
         public int Min { get; set; }
         public int Max { get; set; }
+        public string? Group { get; set; }
+        public int GroupOrder { get; set; }
     }
 
     private sealed class OptionRow
@@ -73,7 +75,8 @@ public sealed class ProductRepository(DbSession db) : Repository(db), IProductRe
             order by c.nombre_categoria, p.nombre_producto, p.producto_id
             """, args, ct);
         var rules = await QueryAsync<RuleRow>("""
-            select regla_id as Id, producto_id as ProductId, titulo_regla as Title, tipo_modificador as Kind, min_items as Min, max_items as Max
+            select regla_id as Id, producto_id as ProductId, titulo_regla as Title, tipo_modificador as Kind, min_items as Min, max_items as Max,
+                   grupo_titulo as "Group", coalesce(grupo_orden, 0) as GroupOrder
             from modificador_regla where @productId::int is null or producto_id = @productId
             order by producto_id, grupo_orden nulls last, regla_id
             """, args, ct);
@@ -91,7 +94,7 @@ public sealed class ProductRepository(DbSession db) : Repository(db), IProductRe
         return products.Select(p => new ProductRecord(
             p.Id, p.Version, p.ApiId, p.Name, p.Description, p.ImageUrl, p.CategoryId, p.CategoryName, p.Structure, p.ComplexCount,
             rulesByProduct[p.Id].Select(r => new RuleRecord(r.Id, r.Title, r.Kind, r.Min, r.Max,
-                optionsByRule[r.Id].Select(o => new OptionRecord(o.Id, o.ApiId, o.Name, o.Extra, o.IsDefault)).ToList())).ToList()))
+                optionsByRule[r.Id].Select(o => new OptionRecord(o.Id, o.ApiId, o.Name, o.Extra, o.IsDefault)).ToList(), r.Group, r.GroupOrder)).ToList()))
             .ToList();
     }
 
@@ -124,13 +127,14 @@ public sealed class ProductRepository(DbSession db) : Repository(db), IProductRe
 
     public Task<int> UpsertRuleAsync(int productId, RuleWrite r, CancellationToken ct) => r.Id is { } ruleId
         ? ScalarAsync<int>("""
-            update modificador_regla set titulo_regla = @Title, tipo_modificador = @Kind, min_items = @Min, max_items = @Max
+            update modificador_regla set titulo_regla = @Title, tipo_modificador = @Kind, min_items = @Min, max_items = @Max,
+                   grupo_titulo = @Group, grupo_orden = @GroupOrder
             where regla_id = @ruleId and producto_id = @productId returning regla_id
-            """, new { ruleId, productId, r.Title, r.Kind, r.Min, r.Max }, ct)
+            """, new { ruleId, productId, r.Title, r.Kind, r.Min, r.Max, r.Group, r.GroupOrder }, ct)
         : ScalarAsync<int>("""
-            insert into modificador_regla (producto_id, titulo_regla, tipo_modificador, min_items, max_items)
-            values (@productId, @Title, @Kind, @Min, @Max) returning regla_id
-            """, new { productId, r.Title, r.Kind, r.Min, r.Max }, ct);
+            insert into modificador_regla (producto_id, titulo_regla, tipo_modificador, min_items, max_items, grupo_titulo, grupo_orden)
+            values (@productId, @Title, @Kind, @Min, @Max, @Group, @GroupOrder) returning regla_id
+            """, new { productId, r.Title, r.Kind, r.Min, r.Max, r.Group, r.GroupOrder }, ct);
 
     public Task DeleteOptionsExceptAsync(int ruleId, IReadOnlyList<int> keepOptionIds, CancellationToken ct) =>
         ExecuteAsync("delete from modificador_opcion where regla_id = @ruleId and opcion_id <> all(@keep)",

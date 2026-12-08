@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { FolderPlus, LayoutGrid, List, PackageMinus, Pencil, Plus, Search, X } from 'lucide-react'
 import CatalogEntryDialog from './CatalogEntryDialog'
 import ProductDialog from './ProductDialog'
+import { ruleTags } from './ruleGroups'
 import { activeOptions, AvailabilitySwitch, CatalogCards, ChainCards } from './ProductCards'
 import { keys, useCatalog, usePriceHistory, useProducts } from '@/app/queries'
 import { useServices } from '@/app/services'
@@ -324,7 +325,7 @@ export default function ProductsView() {
                           <td><span className="stack"><strong>{product.name}</strong><small>{product.description || 'Sin descripción'}</small></span></td>
                           <td>{product.category.name}</td>
                           <td>{STRUCTURE_LABELS[product.structure]}</td>
-                          <td><span className="tags">{product.rules.map(rule => <span key={rule.id} className="tag">{rule.title} ({rule.options.length})</span>)}{!product.rules.length && <span className="muted small">Sin opciones</span>}</span></td>
+                          <td><span className="tags">{ruleTags(product).map(tag => <span key={tag.key} className="tag">{tag.label}</span>)}{!product.rules.length && <span className="muted small">Sin opciones</span>}</span></td>
                           <td className="num">{product.complexCount}</td>
                           <td className="actions-col">{chainAdmin && <button type="button" className="action" aria-label={`Editar ${product.name}`} onClick={() => setProductDialog({ product })}><Pencil size={15} /> Editar</button>}</td>
                         </tr>

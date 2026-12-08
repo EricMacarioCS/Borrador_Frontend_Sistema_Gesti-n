@@ -3,14 +3,16 @@
  * misma hora. Se quitan las películas que salen y el servidor revisa cada función antes de crear.
  */
 import { useRef, useState } from 'react'
-import { Link, useNavigate } from 'react-router'
+import { useNavigate } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, Check, Copy } from 'lucide-react'
+import ScheduleTabs, { ScheduleHead } from './ScheduleTabs'
 import { dayName, weekLabel, weekStart } from './carteleraWeek'
 import { keys, useRooms } from '@/app/queries'
 import { useServices } from '@/app/services'
 import { useSession } from '@/app/stores/session'
 import type { Screening, ScreeningItem } from '@/domain/models'
+import ActionButton from '@/shared/ui/ActionButton'
 import StateView from '@/shared/ui/StateView'
 import { toast, toastError } from '@/shared/hooks/feedback'
 import { addDays, formatDate } from '@/shared/lib/datetime'
@@ -112,12 +114,8 @@ export default function CopyWeekView() {
 
   return (
     <section className="schedule-view">
-      <div className="page-head">
-        <div>
-          <h1>Copiar semana</h1>
-        </div>
-        <Link to="/funciones" className="btn btn-secondary"><ArrowLeft size={16} /> Ver programación</Link>
-      </div>
+      <ScheduleHead title="Copiar semana" />
+      <ScheduleTabs current="copiar" />
 
       <div className="wizard wide">
         <div className="panel panel-pad main">
@@ -205,15 +203,17 @@ export default function CopyWeekView() {
 
           <div className="footer">
             {!reviewing ? (
-              <button type="button" className="btn btn-primary next" disabled={!items.length || offset === 0} onClick={() => setReviewing(true)}>
-                <Copy size={16} /> Revisar {items.length} {items.length === 1 ? 'función' : 'funciones'}
-              </button>
+              <span className="next">
+                <ActionButton label={`Revisar ${items.length} ${items.length === 1 ? 'función' : 'funciones'}`} icon={<Copy size={17} />}
+                  disabled={!items.length || offset === 0} onClick={() => setReviewing(true)} />
+              </span>
             ) : (
               <>
                 <button type="button" className="btn btn-secondary" onClick={() => change(() => undefined)}><ArrowLeft size={16} /> Cambiar selección</button>
-                <button type="button" className="btn btn-primary next" disabled={!chosen.length || create.isPending} onClick={() => create.mutate()}>
-                  <Check size={16} /> {create.isPending ? 'Copiando…' : `Crear ${chosen.length} ${chosen.length === 1 ? 'función' : 'funciones'}`}
-                </button>
+                <span className="next">
+                  <ActionButton tone="blue" label={`Crear ${chosen.length} ${chosen.length === 1 ? 'función' : 'funciones'}`} pendingLabel="Copiando…"
+                    icon={<Check size={17} />} status={create.isPending ? 'pending' : 'idle'} disabled={!chosen.length} onClick={() => create.mutate()} />
+                </span>
               </>
             )}
           </div>

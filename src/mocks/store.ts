@@ -19,6 +19,8 @@ export interface MovieRec {
   id: string; version: number; title: string; slug: string; rating: string; genres: string[]; durationMinutes: number; synopsis: string
   category: string; isSpecialEvent: boolean; posterUrl: string | null; bannerUrl: string | null; trailerUrl: string | null; vistaId: string | null
   cast: { name: string; role: string }[]
+  /** Fecha local en que se registró desde la gestión (la base real la saca de la bitácora). */
+  addedOn?: string
 }
 export interface ScreeningRec {
   id: string; version: number; movieId: string; roomId: string; date: string; startTime: string; projection: string; language: string; active: boolean
@@ -28,7 +30,7 @@ export interface ScreeningRec {
 export interface TicketTypeRec { id: string; version: number; name: string; description: string; isPromotional: boolean; fixedPriceCents: number | null }
 export interface PriceRec { roomType: string; projection: string; ticketTypeId: string; priceCents: number; onlineFeeCents: number }
 export interface OptionRec { id: string; apiId: string | null; name: string; extraCents: number; isDefault: boolean }
-export interface RuleRec { id: string; title: string; kind: string; min: number; max: number; options: OptionRec[] }
+export interface RuleRec { id: string; title: string; kind: string; min: number; max: number; options: OptionRec[]; group: string | null; groupOrder: number }
 export interface ProductRec {
   id: string; version: number; apiId: string | null; name: string; description: string; imageUrl: string | null; categoryId: string
   structure: string; rules: RuleRec[]

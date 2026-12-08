@@ -1,8 +1,8 @@
 .schedule-view .steps { margin: 0 0 16px; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; list-style: none; }
 .schedule-view .steps button { width: 100%; padding: 10px; display: flex; align-items: center; gap: 8px; border: 0; border-bottom: 3px solid var(--line); background: transparent; color: var(--muted); font-weight: 600; text-align: left; }
 .schedule-view .steps .n { width: 26px; height: 26px; flex: none; display: grid; place-items: center; border-radius: 50%; background: var(--line); color: var(--ink); font-size: 13px; }
-.schedule-view .steps .current { border-color: var(--blue); color: var(--blue); }
-.schedule-view .steps .current .n { background: var(--blue); color: #fff; }
+.schedule-view .steps .current { border-color: var(--brand); color: var(--brand); }
+.schedule-view .steps .current .n { background: var(--brand); color: #fff; }
 .schedule-view .steps .done { border-color: var(--success); color: var(--success); }
 .schedule-view .steps .done .n { background: var(--success); color: #fff; }
 .schedule-view .wizard { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; align-items: start; }
@@ -18,9 +18,9 @@
 .schedule-view .room-group h3 { margin-bottom: 8px; font: 700 14px var(--font-title); }
 .schedule-view .room-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; }
 .schedule-view .room { padding: 10px; display: flex; align-items: center; gap: 10px; border: 1px solid var(--line); border-radius: var(--radius-s); cursor: pointer; }
-.schedule-view .room.on { border-color: var(--blue); background: var(--selection); }
+.schedule-view .room.on { border-color: var(--brand); background: var(--brand-soft); }
 .schedule-view .room.off { opacity: .5; cursor: not-allowed; }
-.schedule-view .room input { width: 16px; height: 16px; accent-color: var(--blue); }
+.schedule-view .room input { width: 16px; height: 16px; accent-color: var(--brand); }
 .schedule-view .presets { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .schedule-view .durations { display: grid; gap: 4px; font-size: 14px; }
 .schedule-view .preview-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
@@ -35,7 +35,7 @@
 .schedule-view .side dt { color: var(--muted); font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
 .schedule-view .side dd { margin: 0; font-size: 14px; }
 .schedule-view .side dd.pending { color: var(--muted); font-style: italic; }
-.schedule-view td input[type='checkbox'] { width: 16px; height: 16px; accent-color: var(--blue); }
+.schedule-view td input[type='checkbox'] { width: 16px; height: 16px; accent-color: var(--brand); }
 @media (max-width: 1080px) {
   .schedule-view .wizard { grid-template-columns: minmax(0, 1fr); }
   .schedule-view .side { position: static; }
@@ -48,12 +48,12 @@
 .schedule-view .availability.busy { color: var(--warning); }
 /* Secciones sin caja: una línea arriba y el título como encabezado. */
 .schedule-view .cartelera, .schedule-view .autofill { min-width: 0; margin: 0; padding: 18px 0 0; display: grid; gap: 12px; border: 0; border-top: 1px solid var(--line); border-radius: 0; }
-.schedule-view .cartelera legend, .schedule-view .autofill legend { float: left; width: 100%; padding: 0; color: var(--ink); font: 600 15px var(--font-title); }
+.schedule-view .cartelera legend, .schedule-view .autofill legend { float: left; width: 100%; padding: 0; color: var(--ink); font: 800 20px/1.1 var(--font-display); letter-spacing: .02em; text-transform: uppercase; }
 .schedule-view .segmented { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
 .schedule-view .segmented button, .schedule-view .day { padding: 6px 4px; display: grid; gap: 1px; border: 1px solid var(--line); border-radius: var(--radius-m); background: transparent; color: var(--ink); text-align: center; cursor: pointer; transition: border-color .12s, background .12s; }
 .schedule-view .segmented button:hover, .schedule-view .day:not(:disabled):hover { border-color: var(--line-strong); }
 .schedule-view .segmented small, .schedule-view .day small { color: var(--muted); font-size: 12px; }
-.schedule-view .segmented .on, .schedule-view .day.on { border-color: var(--blue); background: var(--selection); color: var(--blue); }
+.schedule-view .segmented .on, .schedule-view .day.on { border-color: var(--brand); background: var(--brand-soft); color: var(--brand); }
 .schedule-view .days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
 .schedule-view .day strong { font-size: 14px; font-weight: 600; }
 .schedule-view .day:disabled { opacity: .4; cursor: not-allowed; }
@@ -85,5 +85,5 @@
 @media (max-width: 900px) { .add-view .form-grid.three { grid-template-columns: minmax(0, 1fr); } }
 .add-view .day-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
 .add-view .day-tabs button { padding: 5px 12px; display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--ink); font-size: 14px; font-weight: 500; cursor: pointer; }
-.add-view .day-tabs button.on { border-color: var(--blue); background: var(--selection); color: var(--blue); }
-.add-view .moved { color: var(--blue); font-size: 12px; }
+.add-view .day-tabs button.on { border-color: var(--brand); background: var(--brand-soft); color: var(--brand); }
+.add-view .moved { color: var(--brand); font-size: 12px; }

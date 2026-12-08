@@ -183,8 +183,15 @@ export const TICKET_TYPE_SEEDS = [
   { id: 'tt-general', name: 'General', description: 'Admisión general', isPromotional: false, fixedPriceCents: null, percent: 100 },
   { id: 'tt-child', name: 'Niño', description: 'De 3 a 11 años', isPromotional: false, fixedPriceCents: null, percent: 75 },
   { id: 'tt-senior', name: 'Adulto mayor', description: '60 años o más, con credencial INAPAM', isPromotional: false, fixedPriceCents: null, percent: 80 },
-  { id: 'tt-fiesta', name: 'Fiesta Cinépolis', description: 'Precio especial de temporada', isPromotional: true, fixedPriceCents: 3500, percent: 0 }
+  { id: 'tt-fiesta', name: 'Fiesta Cinépolis', description: 'Precio especial de temporada', isPromotional: true, fixedPriceCents: 3500, percent: 0 },
+  // Asientos especiales de las salas Junior: en la base real tienen precio solo en su zona (area_category_code).
+  { id: 'tt-puff-super', name: 'Admisión General Puff Super', description: 'Puff doble de la sala Junior', isPromotional: false, fixedPriceCents: null, percent: 280, zone: true },
+  { id: 'tt-puff-plus', name: 'Admisión General Puff Plus', description: 'Puff individual de la sala Junior', isPromotional: false, fixedPriceCents: null, percent: 275, zone: true },
+  { id: 'tt-camastro', name: 'Admisión General Camastro', description: 'Camastro de la sala Junior', isPromotional: false, fixedPriceCents: null, percent: 110, zone: true }
 ]
+
+/** Boletos de asientos especiales (zonas): solo se cobran en las salas Junior. */
+export const ZONE_TICKET_TYPE_IDS = TICKET_TYPE_SEEDS.filter(type => 'zone' in type).map(type => type.id)
 
 /* Dulcería */
 
@@ -198,7 +205,7 @@ export const CATEGORY_SEEDS = [
 ]
 
 interface OptionSeed { name: string; extraCents?: number; isDefault?: boolean }
-interface RuleSeed { title: string; kind: string; min: number; max: number; options: OptionSeed[] }
+interface RuleSeed { title: string; kind: string; min: number; max: number; options: OptionSeed[]; group?: string; groupOrder?: number }
 export interface ProductSeed {
   id: string; apiId: string; name: string; description: string; categoryId: string; structure: string; baseCents: number
   rules: RuleSeed[]
@@ -211,14 +218,15 @@ const SODAS: OptionSeed[] = [{ name: 'Cola', isDefault: true }, { name: 'Cola si
 export const PRODUCT_SEEDS: ProductSeed[] = [
   { id: 'p-1', apiId: '14301', name: 'Combo pareja', description: 'Palomitas grandes y dos refrescos grandes', categoryId: 'cat-combos', structure: 'combo', baseCents: 18900,
     rules: [
-      { title: 'Sabor de las palomitas', kind: 'flavor', min: 1, max: 2, options: POPCORN },
-      { title: 'Primer refresco', kind: 'choice', min: 1, max: 1, options: SODAS },
-      { title: 'Segundo refresco', kind: 'choice', min: 1, max: 1, options: SODAS }
+      { title: 'Tamaño', kind: 'size', min: 1, max: 1, options: [{ name: 'Grande', isDefault: true }], group: 'Selecciona tus palomitas', groupOrder: 1 },
+      { title: 'Elige de 1 a 2 sabores', kind: 'flavor', min: 1, max: 2, options: POPCORN, group: 'Selecciona tus palomitas', groupOrder: 1 },
+      { title: 'Elige el sabor', kind: 'flavor', min: 1, max: 1, options: SODAS, group: 'Selecciona tu refresco', groupOrder: 2 },
+      { title: 'Elige el sabor', kind: 'flavor', min: 1, max: 1, options: SODAS, group: 'Selecciona tu refresco', groupOrder: 3 }
     ] },
   { id: 'p-2', apiId: '14302', name: 'Combo individual', description: 'Palomitas medianas y un refresco mediano', categoryId: 'cat-combos', structure: 'combo', baseCents: 12900,
     rules: [
-      { title: 'Sabor de las palomitas', kind: 'flavor', min: 1, max: 1, options: POPCORN },
-      { title: 'Refresco', kind: 'choice', min: 1, max: 1, options: SODAS }
+      { title: 'Elige el sabor', kind: 'flavor', min: 1, max: 1, options: POPCORN, group: 'Selecciona tus palomitas', groupOrder: 1 },
+      { title: 'Elige el sabor', kind: 'flavor', min: 1, max: 1, options: SODAS, group: 'Selecciona tu refresco', groupOrder: 2 }
     ] },
   { id: 'p-3', apiId: '16101', name: 'Palomitas', description: 'Recién hechas, con tu sabor favorito', categoryId: 'cat-palomitas', structure: 'compound', baseCents: 7400,
     rules: [

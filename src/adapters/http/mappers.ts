@@ -61,7 +61,9 @@ export const toMovie = (dto: Out<typeof S.MovieDto>): M.Movie => ({
   durationMinutes: dto.durationMinutes, synopsis: dto.synopsis, category: dto.category, isSpecialEvent: dto.isSpecialEvent,
   posterUrl: dto.media.posterUrl, bannerUrl: dto.media.bannerUrl, trailerUrl: dto.media.trailerUrl, vistaId: dto.vistaId,
   cast: dto.cast.map(person => ({ name: person.name, role: person.role === 'director' ? 'director' : 'actor' })),
-  upcomingScreenings: dto.upcomingScreenings
+  upcomingScreenings: dto.upcomingScreenings,
+  inShowing: dto.inShowing,
+  lastScreeningDate: dto.lastScreeningDate
 })
 
 export const fromMovie = (input: M.MovieInput & { version?: number }) => ({
@@ -102,7 +104,7 @@ export const toProduct = (dto: Out<typeof S.ProductDto>): M.Product => ({
   complexCount: dto.complexCount,
   rules: dto.rules.map(rule => ({
     id: rule.id, title: rule.title, kind: oneOf(rule.kind, MODIFIER_KINDS, 'choice', 'rule.kind'),
-    min: rule.min, max: rule.max,
+    min: rule.min, max: rule.max, group: rule.group, groupOrder: rule.groupOrder,
     options: rule.options.map(option => ({ id: option.id, apiId: option.apiId, name: option.name, extraCents: cents(option.extra), isDefault: option.isDefault }))
   }))
 })
@@ -111,7 +113,7 @@ export const fromProduct = (input: M.ProductInput & { version?: number }) => ({
   version: input.version, apiId: input.apiId, name: input.name, description: input.description, imageUrl: input.imageUrl,
   categoryId: input.categoryId, structure: input.structure,
   rules: input.rules.map(rule => ({
-    id: rule.id, title: rule.title, kind: rule.kind, min: rule.min, max: rule.max,
+    id: rule.id, title: rule.title, kind: rule.kind, min: rule.min, max: rule.max, group: rule.group, groupOrder: rule.groupOrder,
     options: rule.options.map(option => ({ id: option.id, apiId: option.apiId, name: option.name, extra: money(option.extraCents), isDefault: option.isDefault }))
   }))
 })
@@ -138,7 +140,8 @@ export const toTicketType = (dto: Out<typeof S.TicketTypeDto>): M.TicketType => 
 
 export const toPriceSheet = (dto: Out<typeof S.PriceSheetDto>): M.PriceSheet => ({
   complexId: dto.complexId, version: dto.version,
-  prices: dto.prices.map(p => ({ roomType: p.roomType, projection: p.projection, ticketTypeId: p.ticketTypeId, priceCents: cents(p.price), onlineFeeCents: cents(p.onlineFee) }))
+  prices: dto.prices.map(p => ({ roomType: p.roomType, projection: p.projection, ticketTypeId: p.ticketTypeId, priceCents: cents(p.price), onlineFeeCents: cents(p.onlineFee) })),
+  usage: dto.usage, zoneOnlyTicketTypeIds: dto.zoneOnlyTicketTypeIds
 })
 
 export const toTicketPriceHistory = (dto: Out<typeof S.TicketPriceHistoryDto>): M.TicketPriceHistoryEntry => ({

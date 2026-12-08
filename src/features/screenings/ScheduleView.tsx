@@ -3,9 +3,10 @@
  * asigna salas, detecta traslapes y vuelve a validar todo al crear.
  */
 import { useEffect, useRef, useState } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router'
+import { useNavigate, useSearchParams } from 'react-router'
 import { keepPreviousData, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, ArrowRight, CalendarDays, CalendarPlus, Check, Copy, Layers, X } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Check, X } from 'lucide-react'
+import ScheduleTabs, { ScheduleHead } from './ScheduleTabs'
 import { toRequest, useScheduleDraft } from './scheduleDraft'
 import { roomAvailability } from './availability'
 import AddScreeningsView from './AddScreeningsView'
@@ -19,6 +20,7 @@ import { useServices } from '@/app/services'
 import { useSession } from '@/app/stores/session'
 import type { Room } from '@/domain/models'
 import { endTime } from '@/domain/rules'
+import ActionButton from '@/shared/ui/ActionButton'
 import MultiSelect from '@/shared/ui/MultiSelect'
 import StateView from '@/shared/ui/StateView'
 import { confirmAction, toast, toastError } from '@/shared/hooks/feedback'
@@ -321,12 +323,8 @@ function ScheduleWizard() {
   const current = STEPS[draft.step - 1]!
   return (
     <section className="schedule-view">
-      <div className="page-head">
-        <div>
-          <h1>Programar funciones</h1>
-        </div>
-        <Link to="/funciones" className="btn btn-secondary"><ArrowLeft size={16} /> Ver programación</Link>
-      </div>
+      <ScheduleHead title="Programar por lote" />
+      <ScheduleTabs current="agregar" />
 
       <ol className="steps" aria-label="Pasos para programar">
         {STEPS.map((step, index) => {
@@ -581,11 +579,12 @@ function ScheduleWizard() {
             {draft.step > 1 && <button type="button" className="btn btn-secondary" onClick={() => goTo(draft.step - 1)}><ArrowLeft size={16} /> Anterior</button>}
             <button type="button" className="btn btn-ghost" onClick={() => void startOver()}>Empezar de nuevo</button>
             {draft.step < 4 ? (
-              <button type="button" className="btn btn-primary next" onClick={() => goTo(draft.step + 1)}>Siguiente: {STEPS[draft.step]!.title} <ArrowRight size={16} /></button>
+              <span className="next"><ActionButton label={`Siguiente: ${STEPS[draft.step]!.title}`} icon={<ArrowRight size={17} />} onClick={() => goTo(draft.step + 1)} /></span>
             ) : (
-              <button type="button" className="btn btn-primary next" disabled={!ready.length || create.isPending} onClick={() => create.mutate()}>
-                <Check size={16} /> {create.isPending ? 'Creando…' : `Crear ${ready.length} ${ready.length === 1 ? 'función' : 'funciones'}`}
-              </button>
+              <span className="next">
+                <ActionButton tone="blue" label={`Crear ${ready.length} ${ready.length === 1 ? 'función' : 'funciones'}`} pendingLabel="Creando…"
+                  icon={<Check size={17} />} status={create.isPending ? 'pending' : 'idle'} disabled={!ready.length} onClick={() => create.mutate()} />
+              </span>
             )}
           </div>
         </div>
@@ -611,28 +610,12 @@ function ScheduleWizard() {
   )
 }
 
-const MODES = [
-  { key: 'calendario', label: 'Calendario', icon: CalendarDays },
-  { key: '', label: 'Agregar funciones', icon: CalendarPlus },
-  { key: 'copiar', label: 'Copiar semana', icon: Copy },
-  // Oculto: la programación se hace por complejo. El código se conserva por si se vuelve a pedir (?modo=lote).
-  { key: 'lote', label: 'Por lote (varios complejos)', icon: Layers, hidden: true }
-]
+// «lote» no tiene pestaña: la programación se hace por complejo. El código se conserva por si se vuelve a pedir (?modo=lote).
+const MODES = ['calendario', '', 'copiar', 'lote']
 
 /** Programación de funciones: calendario del complejo, asistente para agregar y copia de semanas. */
 export default function ScheduleView() {
   const [params] = useSearchParams()
-  const mode = MODES.some(m => m.key === params.get('modo')) ? params.get('modo')! : ''
-  return (
-    <>
-      <nav className="schedule-tabs" aria-label="Programación de funciones">
-        {MODES.filter(m => !m.hidden).map(m => (
-          <Link key={m.key} to={m.key ? `?modo=${m.key}` : { search: '' }} className={mode === m.key ? 'on' : undefined} aria-current={mode === m.key ? 'page' : undefined}>
-            <m.icon size={16} /> {m.label}
-          </Link>
-        ))}
-      </nav>
-      {mode === 'calendario' ? <CalendarView /> : mode === 'copiar' ? <CopyWeekView /> : mode === 'lote' ? <ScheduleWizard /> : <AddScreeningsView />}
-    </>
-  )
+  const mode = MODES.includes(params.get('modo') ?? '') ? params.get('modo')! : ''
+  return mode === 'calendario' ? <CalendarView /> : mode === 'copiar' ? <CopyWeekView /> : mode === 'lote' ? <ScheduleWizard /> : <AddScreeningsView />
 }

@@ -26,7 +26,7 @@ export default function MovieDialog({ open, movie, onClose }: Props) {
     posterUrl: null, bannerUrl: null, trailerUrl: null, vistaId: null, cast: []
   })
   const { draft, update, dirty, touched, setTouched } = useDraft<MovieInput>(open, () => {
-    const { id: _i, version: _v, upcomingScreenings: _u, ...rest } = movie ?? { id: '', version: 0, upcomingScreenings: 0, ...blank() }
+    const { id: _i, version: _v, upcomingScreenings: _u, inShowing: _s, lastScreeningDate: _l, ...rest } = movie ?? { id: '', version: 0, upcomingScreenings: 0, inShowing: true, lastScreeningDate: null, ...blank() }
     return clone(rest)
   })
   const [person, setPerson] = useState<{ name: string; role: 'actor' | 'director' }>({ name: '', role: 'actor' })

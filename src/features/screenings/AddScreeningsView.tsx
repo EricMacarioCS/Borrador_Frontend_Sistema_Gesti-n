@@ -7,7 +7,8 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, Check, Plus, RotateCcw, Sparkles, Trash2 } from 'lucide-react'
+import { ArrowLeft, CalendarPlus, Check, Plus, RotateCcw, Sparkles, Trash2 } from 'lucide-react'
+import ScheduleTabs, { ScheduleHead } from './ScheduleTabs'
 import MoviePicker from './MoviePicker'
 import TimeField from './TimeField'
 import RoomDayGrid, { type GridBlock } from './RoomDayGrid'
@@ -18,6 +19,7 @@ import { keys, useMovies, useRooms, useScreenings } from '@/app/queries'
 import { useServices } from '@/app/services'
 import { useSession } from '@/app/stores/session'
 import type { ScreeningItem } from '@/domain/models'
+import ActionButton from '@/shared/ui/ActionButton'
 import StateView from '@/shared/ui/StateView'
 import { toast, toastError } from '@/shared/hooks/feedback'
 import { addDays, formatDate, isIsoDate } from '@/shared/lib/datetime'
@@ -343,11 +345,8 @@ export default function AddScreeningsView() {
 
   return (
     <section className="schedule-view add-view">
-      <div className="page-head">
-        <div>
-          <h1>Agregar funciones</h1>
-        </div>
-      </div>
+      <ScheduleHead title="Agregar funciones" />
+      <ScheduleTabs current="agregar" />
 
       <div className="panel panel-pad main">
         {/* 1. Qué, dónde y cuándo */}
@@ -586,15 +585,17 @@ export default function AddScreeningsView() {
 
           <div className="footer">
             {!reviewing ? (
-              <button type="button" className="btn btn-primary next" disabled={!ready} onClick={() => setReviewing(true)}>
-                <Check size={16} /> Revisar {items.length} {items.length === 1 ? 'función' : 'funciones'}{chosenDays.length > 1 ? ` en ${chosenDays.length} días` : ''}
-              </button>
+              <span className="next">
+                <ActionButton label={`Revisar ${items.length} ${items.length === 1 ? 'función' : 'funciones'}${chosenDays.length > 1 ? ` en ${chosenDays.length} días` : ''}`}
+                  icon={<Check size={17} />} disabled={!ready} onClick={() => setReviewing(true)} />
+              </span>
             ) : (
               <>
                 <button type="button" className="btn btn-secondary" onClick={() => change(() => undefined)}><ArrowLeft size={16} /> Seguir editando</button>
-                <button type="button" className="btn btn-primary next" disabled={!chosen.length || create.isPending} onClick={() => create.mutate()}>
-                  <Check size={16} /> {create.isPending ? 'Creando…' : `Crear ${chosen.length} ${chosen.length === 1 ? 'función' : 'funciones'}`}
-                </button>
+                <span className="next">
+                  <ActionButton tone="blue" label={`Crear ${chosen.length} ${chosen.length === 1 ? 'función' : 'funciones'}`} pendingLabel="Creando…"
+                    icon={<CalendarPlus size={17} />} status={create.isPending ? 'pending' : 'idle'} disabled={!chosen.length} onClick={() => create.mutate()} />
+                </span>
               </>
             )}
             {!reviewing && anyClash && <span className="problem">Hay funciones que chocan: al revisar se marcarán y no se crearán. Puedes reacomodar las salas en Horarios.</span>}

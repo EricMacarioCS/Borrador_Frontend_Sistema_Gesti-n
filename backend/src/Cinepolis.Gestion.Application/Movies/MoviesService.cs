@@ -11,7 +11,8 @@ public sealed record CastDto(string Name, string Role);
 
 public sealed record MovieDto(
     string Id, long Version, string Title, string Slug, string Rating, IReadOnlyList<string> Genres, int DurationMinutes, string Synopsis,
-    string Category, bool IsSpecialEvent, MediaDto Media, string? VistaId, IReadOnlyList<CastDto> Cast, int UpcomingScreenings);
+    string Category, bool IsSpecialEvent, MediaDto Media, string? VistaId, IReadOnlyList<CastDto> Cast, int UpcomingScreenings,
+    bool InShowing, string? LastScreeningDate);
 
 public sealed record MovieInput(
     long? Version, string? Title, string? Slug, string? Rating, IReadOnlyList<string>? Genres, int? DurationMinutes, string? Synopsis,
@@ -21,7 +22,8 @@ public sealed record CastInput(string? Name, string? Role);
 
 public sealed record MovieRecord(
     int Id, long Version, string Title, string Slug, string Rating, string Genre, int DurationMinutes, string Synopsis, string Category,
-    bool IsSpecialEvent, string? PosterUrl, string? BannerUrl, string? TrailerUrl, string? VistaId, IReadOnlyList<CastDto> Cast, int UpcomingScreenings);
+    bool IsSpecialEvent, string? PosterUrl, string? BannerUrl, string? TrailerUrl, string? VistaId, IReadOnlyList<CastDto> Cast, int UpcomingScreenings,
+    DateOnly? LastScreening = null, DateOnly? AddedOn = null);
 
 public sealed record MovieWrite(
     string Title, string Slug, string Rating, string Genre, int DurationMinutes, string Synopsis, string Category, bool IsSpecialEvent,
@@ -45,10 +47,16 @@ public interface IMovieRepository
 public sealed class MoviesService(
     IMovieRepository movies, IBusinessClock clock, IAuditLog audit, IUnitOfWork unitOfWork)
 {
+    /// <summary>
+    /// Una película sigue en cartelera si tiene funciones por venir, si tuvo alguna en este periodo o si se registró hace
+    /// menos de este periodo (todavía no la programan). Las demás se ocultan del catálogo, sin tocar la base.
+    /// </summary>
+    public const int ShowingWindowDays = 30;
+
     public async Task<ListDto<MovieDto>> ListAsync(CancellationToken ct)
     {
         var records = await movies.ListAsync(clock.Today, clock.TimeOfDay, null, ct);
-        return ListDto.Of(records.Select(ToDto));
+        return ListDto.Of(records.Select(m => ToDto(m, clock.Today)));
     }
 
     public async Task<MovieDto> CreateAsync(MovieInput input, CancellationToken ct)
@@ -110,7 +118,7 @@ public sealed class MoviesService(
 
     private async Task<MovieDto> GetAsync(int id, CancellationToken ct)
     {
-        return ToDto((await movies.ListAsync(clock.Today, clock.TimeOfDay, id, ct)).Single());
+        return ToDto((await movies.ListAsync(clock.Today, clock.TimeOfDay, id, ct)).Single(), clock.Today);
     }
 
     private static (MovieWrite Write, IReadOnlyList<CastDto> Cast) Read(MovieInput input, MovieRecord? current)
@@ -148,9 +156,18 @@ public sealed class MoviesService(
         return (write, cast);
     }
 
-    private static MovieDto ToDto(MovieRecord m) => new(
+    public static bool IsInShowing(MovieRecord m, DateOnly today)
+    {
+        // Una película en preventa nunca se archiva: si no tiene funciones, el gerente debe verla para programarlas.
+        if (m.Category == "Preventa") return true;
+        var since = today.AddDays(-ShowingWindowDays);
+        return m.UpcomingScreenings > 0 || m.LastScreening >= since || m.AddedOn >= since;
+    }
+
+    private static MovieDto ToDto(MovieRecord m, DateOnly today) => new(
         m.Id.ToString(), m.Version, m.Title, m.Slug, m.Rating,
         m.Genre.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
         m.DurationMinutes, m.Synopsis, Codes.MovieCategories.ToCode(m.Category), m.IsSpecialEvent,
-        new MediaDto(m.PosterUrl, m.BannerUrl, m.TrailerUrl), m.VistaId, m.Cast, m.UpcomingScreenings);
+        new MediaDto(m.PosterUrl, m.BannerUrl, m.TrailerUrl), m.VistaId, m.Cast, m.UpcomingScreenings,
+        IsInShowing(m, today), m.LastScreening?.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture));
 }

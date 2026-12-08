@@ -1,8 +1,10 @@
 import { useState } from 'react'
-import { Link } from 'react-router'
+import { useNavigate } from 'react-router'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { CalendarPlus, Pencil, Search, Trash2 } from 'lucide-react'
+import { CalendarPlus, Pencil, Search, Trash2, X } from 'lucide-react'
 import ScreeningDialog from './ScreeningDialog'
+import ScheduleTabs, { ScheduleHead } from './ScheduleTabs'
+import ActionButton from '@/shared/ui/ActionButton'
 import { keys, useScreenings } from '@/app/queries'
 import { useServices } from '@/app/services'
 import { useSession } from '@/app/stores/session'
@@ -13,7 +15,10 @@ import { addDays, formatDate } from '@/shared/lib/datetime'
 import { normalizeText } from '@/shared/lib/text'
 import './ScreeningsView.css'
 
+const RANGES = [{ days: 1, label: 'Hoy' }, { days: 7, label: '7 días' }, { days: 14, label: '14 días' }]
+
 export default function ScreeningsView() {
+  const navigate = useNavigate()
   const store = useSession()
   const { screenings: port } = useServices()
   const queryClient = useQueryClient()
@@ -68,19 +73,26 @@ export default function ScreeningsView() {
 
   return (
     <section className="screenings-view">
-      <div className="page-head">
-        <div>
-          <h1>Funciones y horarios</h1>
+      <ScheduleHead title="Todas las funciones">
+        <ActionButton label="Agregar funciones" icon={<CalendarPlus size={17} />} onClick={() => void navigate('/funciones/programar')} />
+      </ScheduleHead>
+      <ScheduleTabs current="lista" />
+
+      <div className="fun-bar">
+        <label className="fun-search">
+          <Search size={17} aria-hidden="true" />
+          <span className="visually-hidden">Buscar película</span>
+          <input value={search} onChange={e => setSearch(e.target.value)} type="search" placeholder="Buscar película" />
+          {search && <button type="button" className="fun-clear" aria-label="Borrar búsqueda" onClick={() => setSearch('')}><X size={14} /></button>}
+        </label>
+        <div className="fun-ranges" role="group" aria-label="Periodo">
+          {RANGES.map(range => (
+            <button key={range.days} type="button" className="fun-chip" aria-pressed={from === today && to === addDays(today, range.days - 1)} onClick={() => setRange(range.days)}>{range.label}</button>
+          ))}
         </div>
-        <Link to="/funciones/programar" className="btn btn-primary"><CalendarPlus size={17} /> Programar funciones</Link>
       </div>
 
       <div className="panel filters">
-        <div className="field search grow">
-          <label htmlFor="f-pelicula">Película</label>
-          <Search size={17} aria-hidden="true" />
-          <input id="f-pelicula" value={search} onChange={e => setSearch(e.target.value)} className="input" type="search" placeholder="Buscar por título" />
-        </div>
         <div className="field">
           <label htmlFor="f-complejo">Complejo</label>
           <select id="f-complejo" value={complexId} onChange={e => setComplexId(e.target.value)} className="select">
@@ -103,15 +115,10 @@ export default function ScreeningsView() {
           <label htmlFor="f-hasta">Hasta</label>
           <input id="f-hasta" value={to} onChange={e => setTo(e.target.value)} className="input" type="date" min={from} />
         </div>
-        <div className="presets">
-          <button type="button" className="btn btn-ghost btn-small" onClick={() => setRange(1)}>Hoy</button>
-          <button type="button" className="btn btn-ghost btn-small" onClick={() => setRange(7)}>7 días</button>
-          <button type="button" className="btn btn-ghost btn-small" onClick={() => setRange(14)}>14 días</button>
-        </div>
       </div>
 
       <div className="summary">
-        <p><strong>{shown.length}</strong> {shown.length === 1 ? 'función' : 'funciones'}</p>
+        <p className="fun-count"><strong>{shown.length.toLocaleString('es-MX')}</strong> {shown.length === 1 ? 'función' : 'funciones'}</p>
         {selected.length > 0 && (
           <button type="button" className="btn btn-danger btn-small" disabled={remove.isPending} onClick={() => void retire(selected)}>
             <Trash2 size={15} /> Retirar {selected.length} seleccionadas

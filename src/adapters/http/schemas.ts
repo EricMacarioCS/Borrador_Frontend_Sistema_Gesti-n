@@ -70,7 +70,10 @@ export const MovieDto = z.object({
   media: z.object({ posterUrl: z.string().nullable(), bannerUrl: z.string().nullable(), trailerUrl: z.string().nullable() }),
   vistaId: z.string().nullable(),
   cast: z.array(z.object({ name: z.string(), role: z.string() })),
-  upcomingScreenings: z.number().int().min(0)
+  upcomingScreenings: z.number().int().min(0),
+  // Servidores viejos no los mandan: entonces todas cuentan como en cartelera.
+  inShowing: z.boolean().default(true),
+  lastScreeningDate: z.string().nullable().default(null)
 })
 
 export const ScreeningDto = z.object({
@@ -104,7 +107,8 @@ export const ProductDto = z.object({
   imageUrl: z.string().nullable(), category: z.object({ id: z.string(), name: z.string() }), structure: z.string(),
   rules: z.array(z.object({
     id: z.string(), title: z.string(), kind: z.string(), min: z.number().int().min(0), max: z.number().int().min(1),
-    options: z.array(z.object({ id: z.string(), apiId: z.string().nullable(), name: z.string(), extra: MoneyDto, isDefault: z.boolean() }))
+    options: z.array(z.object({ id: z.string(), apiId: z.string().nullable(), name: z.string(), extra: MoneyDto, isDefault: z.boolean() })),
+    group: z.string().nullable().default(null), groupOrder: z.number().int().default(0)
   })),
   complexCount: z.number().int().min(0)
 })
@@ -129,7 +133,10 @@ export const PriceSheetDto = z.object({
   complexId: z.string(), version: Version,
   prices: z.array(z.object({
     roomType: z.string(), projection: z.string(), ticketTypeId: z.string(), price: MoneyDto, onlineFee: MoneyDto
-  }))
+  })),
+  // Qué boletos cobra la cadena en cada tipo de sala y proyección. Un servidor que no lo mande deja ver todas las columnas.
+  usage: z.array(z.object({ roomType: z.string(), projection: z.string(), ticketTypeId: z.string() })).default([]),
+  zoneOnlyTicketTypeIds: z.array(z.string()).default([])
 })
 
 export const TicketPriceHistoryDto = z.object({

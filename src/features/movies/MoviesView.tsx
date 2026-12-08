@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import {
-  CalendarCheck, CalendarDays, CalendarPlus, ChevronLeft, ChevronRight, Clapperboard, Clock, Film, Flame, LayoutGrid, Pencil, Plus,
+  Archive, CalendarCheck, CalendarDays, CalendarPlus, ChevronLeft, ChevronRight, Clapperboard, Clock, Film, Flame, History, LayoutGrid, Pencil, Plus,
   Search, ShieldCheck, Sparkles, Ticket, Trash2, type LucideIcon
 } from 'lucide-react'
 import MoviePoster from './MoviePoster'
@@ -13,7 +13,8 @@ import { useSession } from '@/app/stores/session'
 import type { Movie } from '@/domain/models'
 import StateView from '@/shared/ui/StateView'
 import { confirmAction, toast, toastError } from '@/shared/hooks/feedback'
-import { normalizeText } from '@/shared/lib/text'
+import { normalizeText, plural } from '@/shared/lib/text'
+import { formatDate } from '@/shared/lib/datetime'
 import './MoviesView.css'
 
 /** Color e ícono de cada sección; las categorías que no estén aquí usan el estilo general. */
@@ -28,6 +29,15 @@ const SECTION_ORDER = Object.keys(SECTION_STYLE)
 const sectionStyle = (code: string) => SECTION_STYLE[code] ?? { tone: 'blue', Icon: Clapperboard }
 const rank = (code: string) => (SECTION_ORDER.indexOf(code) + 1) || SECTION_ORDER.length + 1
 
+/**
+ * Primero las que tienen más funciones por venir; entre iguales (por ejemplo, las que están fuera de cartelera, todas con 0),
+ * la que tuvo función más reciente, y al final por título.
+ */
+const byActivity = (a: Movie, b: Movie) =>
+  b.upcomingScreenings - a.upcomingScreenings ||
+  (b.lastScreeningDate ?? '').localeCompare(a.lastScreeningDate ?? '') ||
+  a.title.localeCompare(b.title, 'es')
+
 export default function MoviesView() {
   const store = useSession()
   const { movies: port } = useServices()
@@ -37,22 +47,32 @@ export default function MoviesView() {
   // "all" o un código de pelicula.categoria.
   const [filter, setFilter] = useState('all')
   const [onlyScheduled, setOnlyScheduled] = useState(false)
+  /** Por defecto solo las que están en cartelera; las viejas se ven aparte para que no llenen el catálogo. */
+  const [archived, setArchived] = useState(false)
   const [slide, setSlide] = useState(0)
   const [editing, setEditing] = useState<Movie | null>(null)
   const [dialogOpen, setDialogOpen] = useState(false)
 
   const categoryName = (code: string) => store.reference?.movieCategories.find(c => c.code === code)?.name ?? code
   const all = movies.data ?? []
-  const categories = [...(store.reference?.movieCategories ?? [])].sort((a, b) => rank(a.code) - rank(b.code))
-  const shown = all
+  // Solo las categorías que tienen películas de este lado (en cartelera o fuera), más la elegida.
+  const present = new Set(all.filter(movie => movie.inShowing !== archived).map(movie => movie.category))
+  const categories = [...(store.reference?.movieCategories ?? [])]
+    .filter(c => present.has(c.code) || c.code === filter)
+    .sort((a, b) => rank(a.code) - rank(b.code))
+  const matches = all
     .filter(movie => filter === 'all' || movie.category === filter)
     .filter(movie => !onlyScheduled || movie.upcomingScreenings > 0)
     .filter(movie => normalizeText(`${movie.title} ${movie.genres.join(' ')} ${movie.cast.map(p => p.name).join(' ')}`).includes(normalizeText(search)))
+  const shown = matches.filter(movie => movie.inShowing !== archived)
+  /** Las que coinciden con la búsqueda pero están del otro lado: se avisa para que no parezca que no existen. */
+  const elsewhere = search.trim() ? matches.length - shown.length : 0
+  const archivedCount = all.filter(movie => !movie.inShowing).length
   const sections = [...new Set(shown.map(movie => movie.category))].sort((a, b) => rank(a) - rank(b))
-    .map(code => ({ code, items: shown.filter(movie => movie.category === code) }))
+    .map(code => ({ code, items: shown.filter(movie => movie.category === code).sort(byActivity) }))
 
   /* Destacadas del carrusel: estrenos y preventas. */
-  const featured = all.filter(movie => movie.category === 'estreno' || movie.category === 'preventa')
+  const featured = all.filter(movie => movie.inShowing && (movie.category === 'estreno' || movie.category === 'preventa'))
   const current = featured.length ? featured[slide % featured.length] : undefined
   const move = (step: number) => setSlide(value => (value + step + featured.length) % featured.length)
   const canSchedule = store.can('screenings.manage')
@@ -108,6 +128,10 @@ export default function MoviesView() {
       )}
 
       <div className="filters">
+        <div className="showing" role="group" aria-label="Vigencia">
+          <button type="button" aria-pressed={!archived} onClick={() => setArchived(false)}><Film size={16} aria-hidden="true" />En cartelera<span>{all.length - archivedCount}</span></button>
+          <button type="button" aria-pressed={archived} onClick={() => setArchived(true)}><Archive size={16} aria-hidden="true" />Fuera de cartelera<span>{archivedCount}</span></button>
+        </div>
         <div className="cats" role="group" aria-label="Categoría">
           <button type="button" className="cat tone-red" aria-pressed={filter === 'all'} onClick={() => setFilter('all')}><LayoutGrid size={16} aria-hidden="true" />Todas</button>
           {categories.map(c => {
@@ -123,8 +147,16 @@ export default function MoviesView() {
         <button type="button" className="cat tone-teal" aria-pressed={onlyScheduled} onClick={() => setOnlyScheduled(value => !value)}><CalendarCheck size={16} aria-hidden="true" />Con funciones</button>
       </div>
 
+      {archived && <p className="notice small archive-note"><History size={15} aria-hidden="true" />Películas sin funciones en los últimos 30 días (las de preventa nunca se archivan). Vuelven solas a la cartelera en cuanto les programas una función.</p>}
+      {elsewhere > 0 && (
+        <p className="notice small archive-note">
+          <Search size={15} aria-hidden="true" />{plural(elsewhere, archived ? 'película en cartelera coincide' : 'película fuera de cartelera coincide', archived ? 'películas en cartelera coinciden' : 'películas fuera de cartelera coinciden')} con la búsqueda.
+          <button type="button" className="link-button" onClick={() => setArchived(!archived)}>Ver {elsewhere === 1 ? 'esa' : 'esas'}</button>
+        </p>
+      )}
+
       <StateView loading={movies.isPending} error={movies.error} empty={!shown.length} skeleton="cards"
-        emptyTitle="No hay películas con estos criterios" onRetry={() => void movies.refetch()}>
+        emptyTitle={archived ? 'No hay películas fuera de cartelera con estos criterios' : 'No hay películas en cartelera con estos criterios'} onRetry={() => void movies.refetch()}>
         {sections.map(section => {
           const { tone, Icon } = sectionStyle(section.code)
           return (
@@ -136,7 +168,7 @@ export default function MoviesView() {
               </header>
               <ul className="grid" role="list">
                 {section.items.map(movie => (
-                  <li key={movie.id} className="card">
+                  <li key={movie.id} className={`card${movie.inShowing ? '' : ' card-archived'}`}>
                     <div className="frame">
                       <MoviePoster movie={movie} />
                       <span className={`rating r-${movie.rating.toLowerCase()}`} title="Clasificación">{movie.rating}</span>
@@ -149,7 +181,9 @@ export default function MoviesView() {
                     <h3>{movie.title}</h3>
                     <p className="meta">
                       <span title="Duración"><Clock size={14} aria-hidden="true" />{movie.durationMinutes} min</span>
-                      <span title="Funciones programadas"><CalendarDays size={14} aria-hidden="true" />{movie.upcomingScreenings}<span className="visually-hidden"> funciones programadas</span></span>
+                      {movie.inShowing
+                        ? <span title="Funciones programadas"><CalendarDays size={14} aria-hidden="true" />{movie.upcomingScreenings}<span className="visually-hidden"> funciones programadas</span></span>
+                        : <span title="Última función"><History size={14} aria-hidden="true" />{movie.lastScreeningDate ? formatDate(movie.lastScreeningDate, 'short') : 'Sin funciones'}</span>}
                     </p>
                     <p className="genres">{movie.genres.map(genre => <span key={genre}>{genre}</span>)}</p>
                     {canSchedule && <Link to={scheduleLink(movie)} className="btn btn-cine btn-small"><CalendarPlus size={15} /> Programar</Link>}

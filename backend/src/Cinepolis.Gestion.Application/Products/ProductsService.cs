@@ -14,7 +14,8 @@ public static class ProductMapper
         new CategoryDto(p.CategoryId.ToString(), p.CategoryName), Codes.ProductStructures.ToCode(p.Structure, "simple"),
         p.Rules.Select(r => new RuleDto(
             r.Id.ToString(), r.Title, Codes.ModifierKinds.ToCode(r.Kind, "choice"), r.Min, Math.Max(r.Max, 1),
-            r.Options.Select(o => new OptionDto(o.Id.ToString(), o.ApiId, o.Name, MoneyDto.FromPesos(o.Extra), o.IsDefault)).ToList())).ToList(),
+            r.Options.Select(o => new OptionDto(o.Id.ToString(), o.ApiId, o.Name, MoneyDto.FromPesos(o.Extra), o.IsDefault)).ToList(),
+            r.Group, r.GroupOrder)).ToList(),
         p.ComplexCount);
 }
 
@@ -78,7 +79,7 @@ public sealed class ProductsService(
 
             var productId = existing?.Id ?? await products.InsertProductAsync(write, token);
             if (existing is not null) await products.UpdateProductAsync(productId, write, token);
-            await SaveRulesAsync(productId, rules, existing, token);
+            await SaveRulesAsync(productId, input.Structure!, rules, existing, token);
             await audit.RecordAsync("Dulcería", $"{(existing is null ? "Creó" : "Actualizó")} el producto {name}.", "producto_dulceria",
                 productId.ToString(), existing is null ? AuditAction.Insert : AuditAction.Update, token);
             return productId;
@@ -87,7 +88,7 @@ public sealed class ProductsService(
         return ProductMapper.ToDto((await products.ProductsAsync(savedId, ct)).Single());
     }
 
-    private sealed record ParsedRule(int? Id, string Title, string Kind, int Min, int Max, IReadOnlyList<ParsedOption> Options);
+    private sealed record ParsedRule(int? Id, string Title, string Kind, int Min, int Max, IReadOnlyList<ParsedOption> Options, string? Group, int? GroupOrder);
     private sealed record ParsedOption(int? Id, string? ApiId, string Name, long ExtraCents, bool IsDefault);
 
     private static List<ParsedRule> ReadRules(IReadOnlyList<RuleInput> input) => input.Select(r =>
@@ -105,13 +106,15 @@ public sealed class ProductsService(
         if (options.Count == 0) throw Fail.Validation($"{title}: agrega al menos una opción.", "rules");
         if (min > options.Count) throw Fail.Validation($"{title}: pide más opciones de las que existen.", "rules");
         var kind = Codes.ModifierKinds.IsKnownCode(r.Kind) ? r.Kind! : "choice";
-        return new ParsedRule(ExistingId(r.Id), title, kind, min, Math.Min(max, options.Count), options);
+        var group = Input.NullableText(r.Group, $"{title}: el componente", "rules", 150);
+        int? groupOrder = r.GroupOrder is null ? null : Input.Integer(r.GroupOrder, $"{title}: orden del componente", "rules", 0, 99);
+        return new ParsedRule(ExistingId(r.Id), title, kind, min, Math.Min(max, options.Count), options, group, groupOrder);
     }).ToList();
 
     /// <summary>Los IDs que empiezan con <c>tmp-</c> son registros nuevos.</summary>
     private static int? ExistingId(string? id) => id is null || id.StartsWith("tmp-", StringComparison.Ordinal) ? null : Input.BodyId(id, "La regla u opción", "rules");
 
-    private async Task SaveRulesAsync(int productId, List<ParsedRule> rules, ProductRecord? existing, CancellationToken ct)
+    private async Task SaveRulesAsync(int productId, string structure, List<ParsedRule> rules, ProductRecord? existing, CancellationToken ct)
     {
         var known = existing?.Rules.ToDictionary(r => r.Id) ?? [];
         var knownOptions = existing?.Rules.SelectMany(r => r.Options).Select(o => o.Id).ToHashSet() ?? [];
@@ -119,12 +122,26 @@ public sealed class ProductsService(
             rules.SelectMany(r => r.Options).Any(o => o.Id is { } optionId && !knownOptions.Contains(optionId)))
             throw Fail.Validation("Una regla u opción no pertenece a este producto.", "rules");
 
-        await products.DeleteRulesExceptAsync(productId, rules.Where(r => r.Id is not null).Select(r => r.Id!.Value).ToList(), ct);
-        foreach (var rule in rules)
+        // Si no viene el componente, se conserva el que ya tenía la regla (un cliente viejo no lo borra).
+        var writes = rules.Select(rule =>
         {
-            var currentKind = rule.Id is { } existingId ? known[existingId].Kind : null;
-            var ruleId = await products.UpsertRuleAsync(productId,
-                new RuleWrite(rule.Id, rule.Title, Codes.ModifierKinds.ToDb(rule.Kind, "rules", currentKind), rule.Min, rule.Max), ct);
+            var current = rule.Id is { } existingId ? known[existingId] : null;
+            return new RuleWrite(rule.Id, rule.Title, Codes.ModifierKinds.ToDb(rule.Kind, "rules", current?.Kind), rule.Min, rule.Max,
+                rule.Group ?? current?.Group, rule.GroupOrder ?? current?.GroupOrder ?? (structure == "combo" ? 1 : 0));
+        }).ToList();
+        if (structure == "combo" && writes.Any(w => w.Group is null))
+            throw Fail.Validation("En un combo cada regla va dentro de un componente con nombre (por ejemplo, «Selecciona tu bebida»).", "rules");
+        // Misma llave que uq_regla_prod_grupo_titulo_tipo_orden: se revisa antes para dar un mensaje claro.
+        var repeated = writes.GroupBy(w => (w.Group, w.GroupOrder, w.Title, w.Kind)).FirstOrDefault(g => g.Count() > 1);
+        if (repeated is not null)
+            throw Fail.Validation(repeated.Key.Group is { } g
+                ? $"En «{g}» hay dos reglas «{repeated.Key.Title}» del mismo tipo. Cambia el título o el tipo de una."
+                : $"Hay dos reglas «{repeated.Key.Title}» del mismo tipo. Cambia el título o el tipo de una.", "rules");
+
+        await products.DeleteRulesExceptAsync(productId, rules.Where(r => r.Id is not null).Select(r => r.Id!.Value).ToList(), ct);
+        foreach (var (rule, write) in rules.Zip(writes))
+        {
+            var ruleId = await products.UpsertRuleAsync(productId, write, ct);
 
             await products.DeleteOptionsExceptAsync(ruleId, rule.Options.Where(o => o.Id is not null).Select(o => o.Id!.Value).ToList(), ct);
             var currentOptions = rule.Id is { } id ? known[id].Options.ToDictionary(o => o.Id) : [];

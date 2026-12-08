@@ -15,9 +15,16 @@ public abstract class Repository(DbSession db)
     /// </summary>
     protected const string Version = "xmin::text::bigint";
 
-    /// <summary>Versión de un conjunto de filas: cambia si cualquiera cambia, se agrega o se borra.</summary>
-    protected static string SetVersion(string key) =>
-        $"(hashtext(coalesce(string_agg({key}::text || ':' || xmin::text, ',' order by {key}), ''))::bigint & 2147483647)";
+    /// <summary>
+    /// Versión de un conjunto de filas: cambia si cualquiera cambia, se agrega o se borra.
+    /// Con alias (<c>p.precio_boleto_id</c>) también califica <c>xmin</c>, que en un join no se puede usar suelto.
+    /// </summary>
+    protected static string SetVersion(string key)
+    {
+        var dot = key.LastIndexOf('.');
+        var xmin = dot < 0 ? "xmin" : $"{key[..dot]}.xmin";
+        return $"(hashtext(coalesce(string_agg({key}::text || ':' || {xmin}::text, ',' order by {key}), ''))::bigint & 2147483647)";
+    }
 
     protected async Task<IReadOnlyList<T>> QueryAsync<T>(string sql, object? args, CancellationToken ct)
     {

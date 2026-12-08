@@ -6,14 +6,15 @@ public sealed record CategoryDto(string Id, string Name);
 public sealed record CategoryInput(string? Name);
 
 public sealed record OptionDto(string Id, string? ApiId, string Name, MoneyDto Extra, bool IsDefault);
-public sealed record RuleDto(string Id, string Title, string Kind, int Min, int Max, IReadOnlyList<OptionDto> Options);
+/// <summary>Group y GroupOrder: componente del combo (<c>grupo_titulo</c>, <c>grupo_orden</c>), por ejemplo «Selecciona tu bebida».</summary>
+public sealed record RuleDto(string Id, string Title, string Kind, int Min, int Max, IReadOnlyList<OptionDto> Options, string? Group, int GroupOrder);
 
 public sealed record ProductDto(
     string Id, long Version, string? ApiId, string Name, string Description, string? ImageUrl, CategoryDto Category, string Structure,
     IReadOnlyList<RuleDto> Rules, int ComplexCount);
 
 public sealed record OptionInput(string? Id, string? ApiId, string? Name, MoneyInput? Extra, bool? IsDefault);
-public sealed record RuleInput(string? Id, string? Title, string? Kind, int? Min, int? Max, IReadOnlyList<OptionInput>? Options);
+public sealed record RuleInput(string? Id, string? Title, string? Kind, int? Min, int? Max, IReadOnlyList<OptionInput>? Options, string? Group = null, int? GroupOrder = null);
 
 public sealed record ProductInput(
     long? Version, string? ApiId, string? Name, string? Description, string? ImageUrl, string? CategoryId, string? Structure,
@@ -31,13 +32,13 @@ public sealed record PriceChangeDto(string Id, string ProductName, MoneyDto Prev
 /* Registros de la base de datos */
 
 public sealed record OptionRecord(int Id, string ApiId, string Name, decimal Extra, bool IsDefault);
-public sealed record RuleRecord(int Id, string Title, string Kind, int Min, int Max, IReadOnlyList<OptionRecord> Options);
+public sealed record RuleRecord(int Id, string Title, string Kind, int Min, int Max, IReadOnlyList<OptionRecord> Options, string? Group = null, int GroupOrder = 0);
 public sealed record ProductRecord(
     int Id, long Version, string ApiId, string Name, string? Description, string? ImageUrl, int CategoryId, string CategoryName,
     string Structure, int ComplexCount, IReadOnlyList<RuleRecord> Rules);
 
 public sealed record ProductWrite(string ApiId, string Name, string? Description, string? ImageUrl, int CategoryId, string Structure);
-public sealed record RuleWrite(int? Id, string Title, string Kind, int Min, int Max);
+public sealed record RuleWrite(int? Id, string Title, string Kind, int Min, int Max, string? Group, int GroupOrder);
 public sealed record OptionWrite(int? Id, string ApiId, string Name, decimal Extra, bool IsDefault);
 
 public sealed record OptionSettingRecord(int OptionId, bool Active, decimal Extra);

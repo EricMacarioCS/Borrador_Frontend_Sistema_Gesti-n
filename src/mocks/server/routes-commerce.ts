@@ -1,5 +1,5 @@
 /** Tarifas, dulcería, promociones y Club. */
-import { PROJECTIONS, PROMOTION_KINDS, ROOM_TYPES } from '../fixtures'
+import { PROJECTIONS, PROMOTION_KINDS, ROOM_TYPES, ZONE_TICKET_TYPE_IDS } from '../fixtures'
 import type { CatalogRec, PriceRec, ProductRec, PromotionRec, RuleRec, TicketPriceHistoryRec } from '../store'
 import {
   body, cents, checkVersion, fail, integer, invalid, isoDate, list, logActivity, money, nextId, noContent, nullableText, ok,
@@ -39,9 +39,19 @@ function saveTicketType(ctx: Context, id: string | null) {
 route('POST', '/ticket-types', 'prices.manage', ctx => saveTicketType(ctx, null))
 route('PUT', '/ticket-types/:id', 'prices.manage', ctx => saveTicketType(ctx, ctx.params[0]!))
 
-const sheetJson = (complexId: string, sheet: { version: number; prices: { roomType: string; projection: string; ticketTypeId: string; priceCents: number; onlineFeeCents: number }[] }) => ({
+/** Qué boletos se cobran en cada tipo de sala y proyección, en todos los complejos (como `precio_boleto` en el servidor). */
+function usageOf(ctx: Context) {
+  const seen = new Map<string, { roomType: string; projection: string; ticketTypeId: string }>()
+  for (const sheet of Object.values(ctx.state.priceSheets)) {
+    for (const p of sheet.prices) seen.set(`${p.roomType}|${p.projection}|${p.ticketTypeId}`, { roomType: p.roomType, projection: p.projection, ticketTypeId: p.ticketTypeId })
+  }
+  return [...seen.values()]
+}
+
+const sheetJson = (ctx: Context, complexId: string, sheet: { version: number; prices: PriceRec[] }) => ({
   complexId, version: sheet.version,
-  prices: sheet.prices.map(p => ({ roomType: p.roomType, projection: p.projection, ticketTypeId: p.ticketTypeId, price: money(p.priceCents), onlineFee: money(p.onlineFeeCents) }))
+  prices: sheet.prices.map(p => ({ roomType: p.roomType, projection: p.projection, ticketTypeId: p.ticketTypeId, price: money(p.priceCents), onlineFee: money(p.onlineFeeCents) })),
+  usage: usageOf(ctx), zoneOnlyTicketTypeIds: ZONE_TICKET_TYPE_IDS.filter(id => ctx.state.ticketTypes.some(t => t.id === id))
 })
 
 /** Topes contra errores de captura (un cero de más). Iguales a los del servidor real. */
@@ -95,7 +105,7 @@ route('GET', '/complexes/:id/ticket-price-history', 'prices.manage', ctx => {
 route('GET', '/complexes/:id/ticket-prices', 'any', ctx => {
   requireScope(ctx, ctx.params[0]!)
   const sheet = ctx.state.priceSheets[ctx.params[0]!] ?? fail(404, 'NOT_FOUND')
-  return ok(sheetJson(ctx.params[0]!, sheet))
+  return ok(sheetJson(ctx, ctx.params[0]!, sheet))
 })
 
 route('PUT', '/complexes/:id/ticket-prices', 'prices.manage', ctx => {
@@ -127,7 +137,7 @@ route('PUT', '/complexes/:id/ticket-prices', 'prices.manage', ctx => {
   const history = ctx.state.ticketPriceHistory ??= {}
   history[complexId] = [{ id: nextId(ctx.state, 'tph'), at: new Date(ctx.now).toISOString(), actor: ctx.user.name, summary, changes }, ...(history[complexId] ?? [])].slice(0, 50)
   logActivity(ctx, 'Tarifas', `Actualizó ${prices.length} precios de ${ctx.state.complexes.find(c => c.id === complexId)?.name}.`)
-  return ok(sheetJson(complexId, ctx.state.priceSheets[complexId]))
+  return ok(sheetJson(ctx, complexId, ctx.state.priceSheets[complexId]))
 })
 
 /* Dulcería: productos de la cadena */
@@ -157,6 +167,7 @@ function readProduct(ctx: Context, current: ProductRec | null): Omit<ProductRec,
   if (!ctx.state.categories.some(c => c.id === categoryId)) invalid('La categoría no existe.', 'categoryId')
   const structure = String(input.structure)
   if (!['simple', 'compound', 'combo'].includes(structure)) invalid('Estructura desconocida.', 'structure')
+  const previous = new Map(current?.rules.map(rule => [rule.id, rule]))
   const rules: RuleRec[] = list(input, 'rules').map(raw => {
     const r = raw as Record<string, unknown>
     const title = text(r, 'title', 'el título de cada regla', { max: 80 })
@@ -175,8 +186,18 @@ function readProduct(ctx: Context, current: ProductRec | null): Omit<ProductRec,
     if (min > options.length) invalid(`${title}: pide más opciones de las que existen.`, 'rules')
     const kind = ['size', 'flavor', 'extra', 'choice'].includes(String(r.kind)) ? String(r.kind) : 'choice'
     const id = typeof r.id === 'string' && !r.id.startsWith('tmp-') ? r.id : nextId(ctx.state, 'rule')
-    return { id, title, kind, min, max: Math.min(max, options.length), options }
+    // Igual que el servidor: si no viene el componente, la regla conserva el que tenía.
+    const group = nullableText(r, 'group', `${title}: el componente`) ?? previous.get(id)?.group ?? null
+    const groupOrder = typeof r.groupOrder === 'number' ? integer(r, 'groupOrder', `${title}: orden del componente`, 0, 99) : previous.get(id)?.groupOrder ?? (structure === 'combo' ? 1 : 0)
+    return { id, title, kind, min, max: Math.min(max, options.length), options, group, groupOrder }
   })
+  if (structure === 'combo' && rules.some(rule => !rule.group)) invalid('En un combo cada regla va dentro de un componente con nombre (por ejemplo, «Selecciona tu bebida»).', 'rules')
+  const seen = new Set<string>()
+  for (const rule of rules) {
+    const key = JSON.stringify([rule.group, rule.groupOrder, rule.title, rule.kind])
+    if (seen.has(key)) invalid(rule.group ? `En «${rule.group}» hay dos reglas «${rule.title}» del mismo tipo. Cambia el título o el tipo de una.` : `Hay dos reglas «${rule.title}» del mismo tipo. Cambia el título o el tipo de una.`, 'rules')
+    seen.add(key)
+  }
   if (structure === 'simple' && rules.length) invalid('Un producto simple no tiene opciones. Cámbialo a configurable o combo.', 'structure')
   if (structure !== 'simple' && !rules.length) invalid('Agrega al menos una regla de personalización.', 'rules')
   return {

@@ -26,6 +26,8 @@ export interface GridBlock {
   action?: string
   /** Viene del día anterior (pasa de la medianoche): se recorta al inicio del rango. */
   carried?: boolean
+  /** Atenuada porque se resalta otra película. */
+  dim?: boolean
 }
 
 const duration = (minutes: number) => {
@@ -61,7 +63,8 @@ export default function RoomDayGrid({ rooms, blocks, now = null, busy = false }:
           <div className="corner">Salas</div>
           <div className="hours" aria-hidden="true">
             {midnight && <span className="next-day" style={midnight}>Día siguiente</span>}
-            {hours.map((h, i) => <span key={h} className={`hour${i === 0 ? ' first' : ''}`} style={{ left: at(h) }}>{clock(h).replace(' (+1)', '')}</span>)}
+            {/* La hora en punto que queda debajo de la hora actual se oculta para que no se encimen. */}
+            {hours.map((h, i) => <span key={h} className={`hour${i === 0 ? ' first' : ''}`} style={{ left: at(h), visibility: nowVisible && Math.abs(h - now) < 25 ? 'hidden' : undefined }}>{clock(h).replace(' (+1)', '')}</span>)}
             {nowVisible && <span className="now-label" style={{ left: at(now) }}>{clock(now).replace(' (+1)', '')}</span>}
           </div>
 
@@ -71,6 +74,7 @@ export default function RoomDayGrid({ rooms, blocks, now = null, busy = false }:
             const taken = own.filter(b => b.kind !== 'inactive' && b.kind !== 'cancelled')
             const free = freeGaps(own.map(asCalendar), range).reduce((sum, gap) => sum + gap.end - gap.start, 0)
             const proposed = own.filter(b => b.kind === 'proposed').length
+            const busyShare = Math.min(1, Math.max(0, (span - free) / span))
             return (
               <div key={room.id} className="row" role="group" aria-label={`Sala ${room.number}: ${taken.length} funciones`}>
                 <div className="room-head">
@@ -81,6 +85,7 @@ export default function RoomDayGrid({ rooms, blocks, now = null, busy = false }:
                     {room.hasSeatTemplate === false && <small className="no-plan">Sin plano de asientos</small>}
                     <small className="free">{taken.length ? `Libre ${duration(free)}` : 'Libre todo el día'}</small>
                     {proposed > 0 && <small className="new-count">+{proposed} {proposed === 1 ? 'nueva' : 'nuevas'}</small>}
+                    <span className="occupancy" title={`Ocupada ${Math.round(busyShare * 100)} % del horario`} aria-hidden="true"><i style={{ width: `${busyShare * 100}%` }} /></span>
                   </span>
                 </div>
                 <div className="track">
@@ -92,7 +97,7 @@ export default function RoomDayGrid({ rooms, blocks, now = null, busy = false }:
                   {own.map(b => {
                     const from = Math.max(b.start, range.start)
                     const style = { left: at(from), width: width(from, Math.max(from, b.end)), '--hue': b.hue } as CSSProperties
-                    const className = `block${b.kind === 'existing' ? '' : ` ${b.kind}`}${b.selected ? ' selected' : ''}`
+                    const className = `block${b.kind === 'existing' ? '' : ` ${b.kind}`}${b.selected ? ' selected' : ''}${b.dim ? ' dim' : ''}`
                     const body = <><strong>{b.title}</strong><small>{b.detail}</small></>
                     return (
                       <Fragment key={b.id}>

@@ -194,7 +194,7 @@ function readMovie(ctx: Context, current: MovieRec | null): Omit<MovieRec, 'id' 
 route('GET', '/movies', 'any', ctx => ok({ items: ctx.state.movies.map(movie => movieJson(ctx.state, movie, ctx.now)) }))
 
 route('POST', '/movies', 'movies.manage', ctx => {
-  const movie: MovieRec = { id: nextId(ctx.state, 'm'), version: 1, ...readMovie(ctx, null) }
+  const movie: MovieRec = { id: nextId(ctx.state, 'm'), version: 1, ...readMovie(ctx, null), addedOn: nowLocal(ctx.now).date }
   ctx.state.movies.unshift(movie)
   logActivity(ctx, 'Películas', `Registró ${movie.title}.`)
   return ok(movieJson(ctx.state, movie, ctx.now), 201)

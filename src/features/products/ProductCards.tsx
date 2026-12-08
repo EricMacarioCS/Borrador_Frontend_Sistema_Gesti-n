@@ -10,6 +10,7 @@ import { STRUCTURE_LABELS } from '@/domain/labels'
 import type { CatalogEntry, Product } from '@/domain/models'
 import { formatMoney } from '@/shared/lib/money'
 import { hashHue, plural } from '@/shared/lib/text'
+import { ruleTags } from './ruleGroups'
 
 /** Imagen del producto (`producto_dulceria.imagen_url`); si no hay o no carga, la tarjeta de color con la inicial. */
 export function ProductArt({ product, className = '' }: { product: Product; className?: string }) {
@@ -104,7 +105,7 @@ export function ChainCards({ products, canEdit, onEdit }: ChainCardsProps) {
             <p>{product.description || 'Sin descripción'}</p>
           </div>
           <div className="tags">
-            {product.rules.map(rule => <span key={rule.id} className="tag">{rule.title} ({rule.options.length})</span>)}
+            {ruleTags(product).map(tag => <span key={tag.key} className="tag">{tag.label}</span>)}
             {!product.rules.length && <span className="muted small">Sin opciones</span>}
           </div>
           <div className="dul-foot">

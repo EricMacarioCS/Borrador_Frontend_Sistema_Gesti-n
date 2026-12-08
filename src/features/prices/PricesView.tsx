@@ -5,11 +5,11 @@
  */
 import { useMemo, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { BadgePercent, Calculator as CalculatorIcon, Check, History, Pencil, Plus, RotateCcw, Tag, Ticket } from 'lucide-react'
+import { Armchair, BadgePercent, Calculator as CalculatorIcon, Check, History, Pencil, Plus, RotateCcw, Tag, Ticket, X } from 'lucide-react'
 import TicketTypeDialog from './TicketTypeDialog'
 import SaveSheetDialog from './SaveSheetDialog'
 import PriceHistory from './PriceHistory'
-import { buildMatrix, calculate, diffSheets, MAX_ONLINE_FEE_CENTS, MAX_TICKET_PRICE_CENTS, overCap, overwrittenBy, toPrices, type Calculator, type MatrixRow } from './priceMatrix'
+import { buildMatrix, calculate, diffSheets, fieldsFor, MAX_ONLINE_FEE_CENTS, MAX_TICKET_PRICE_CENTS, overCap, overwrittenBy, toPrices, type Calculator, type MatrixRow } from './priceMatrix'
 import { keys, usePriceSheet, useRooms, useTicketTypes } from '@/app/queries'
 import { useServices } from '@/app/services'
 import { useSession } from '@/app/stores/session'
@@ -25,6 +25,9 @@ import { plural } from '@/shared/lib/text'
 import './PricesView.css'
 
 const defaultPercent = (type: TicketType) => type.name === 'General' ? 100 : type.name === 'Niño' ? 75 : type.name.startsWith('Adulto') ? 80 : 100
+const keyOf = (row: MatrixRow) => `${row.roomType.code}|${row.projection.code}`
+/** «Admisión General Puff Super» → «Puff Super»: dentro del grupo de asientos especiales el prefijo sobra. */
+const seatName = (name: string) => name.replace(/^admisión general\s+/i, '') || name
 
 export default function PricesView() {
   const store = useSession()
@@ -36,7 +39,12 @@ export default function PricesView() {
   const sheet = usePriceSheet(complexId)
   const rooms = useRooms(complexId)
   const ticketTypes = useTicketTypes()
+  /** Boletos que se capturan en esta hoja: los que no tienen precio fijo. */
   const rateTypes = useMemo(() => (ticketTypes.data ?? []).filter(type => type.fixedPriceCents === null), [ticketTypes.data])
+  /** Asientos especiales (puffs, camastros): su precio va en la zona del asiento y se muestran aparte. */
+  const special = useMemo(() => new Set(sheet.data?.zoneOnlyTicketTypeIds ?? []), [sheet.data])
+  /** Boletos agregados a mano a una fila, por `sala|proyección` (por ejemplo, empezar a vender INAPAM en VIP 2D). */
+  const [added, setAdded] = useState<Record<string, string[]>>({})
   const fixedTypes = (ticketTypes.data ?? []).filter(type => type.fixedPriceCents !== null)
   const reference = store.reference
   const canManage = store.can('prices.manage')
@@ -57,22 +65,40 @@ export default function PricesView() {
   const blockedReason = tooHigh.size > 0
     ? `${plural(tooHigh.size, 'precio pasa', 'precios pasan')} del tope (boleto ${formatMoney(MAX_TICKET_PRICE_CENTS)}, cargo en línea ${formatMoney(MAX_ONLINE_FEE_CENTS)}). ¿Un cero de más?`
     : missingFee ? 'Falta el cargo en línea en alguna fila con precios.' : undefined
-  const empty = rows.filter(row => row.inUse).reduce((n, row) => n + Object.values(row.prices).filter(v => v === null).length, 0)
+  /** Boletos de cada fila: solo los que aplican a esa sala y proyección. Los demás no se muestran. */
+  const fieldsOf = useMemo(() => new Map(rows.map(row => {
+    const fields = sheet.data ? fieldsFor(row, rateTypes, sheet.data, added[keyOf(row)], special) : rateTypes
+    return [keyOf(row), {
+      regular: fields.filter(type => !special.has(type.id)),
+      seats: fields.filter(type => special.has(type.id)),
+      addable: rateTypes.filter(type => !fields.includes(type) && !special.has(type.id))
+    }]
+  })), [rows, sheet.data, rateTypes, added, special])
+  const fieldsOfRow = (row: MatrixRow) => fieldsOf.get(keyOf(row)) ?? { regular: [], seats: [], addable: [] }
+  const empty = rows.filter(row => row.inUse).reduce((n, row) => {
+    const { regular, seats } = fieldsOfRow(row)
+    return n + [...regular, ...seats].filter(type => (row.prices[type.id] ?? null) === null).length
+  }, 0)
 
   /** Filas agrupadas por tipo de sala, como secciones. */
   const sections = useMemo(() => {
-    const groups = new Map<string, { name: string; rows: { row: MatrixRow; index: number }[] }>()
+    const groups = new Map<string, { code: string; name: string; rows: { row: MatrixRow; index: number }[] }>()
     rows.forEach((row, index) => {
-      const group = groups.get(row.roomType.code) ?? { name: row.roomType.name, rows: [] }
+      const group = groups.get(row.roomType.code) ?? { code: row.roomType.code, name: row.roomType.name, rows: [] }
       group.rows.push({ row, index })
       groups.set(row.roomType.code, group)
     })
-    return [...groups].map(([code, group]) => ({ code, ...group }))
+    return [...groups.values()]
   }, [rows])
+  /** Boletos normales que salen en alguna fila: los que lleva la calculadora. Los asientos especiales no, porque cuestan más que la General. */
+  const shownTypes = rateTypes.filter(type => [...fieldsOf.values()].some(fields => fields.regular.includes(type)))
+  const addType = (row: MatrixRow, typeId: string) => setAdded(current => ({ ...current, [keyOf(row)]: [...(current[keyOf(row)] ?? []), typeId] }))
+  const removeType = (row: MatrixRow, typeId: string) => setAdded(current => ({ ...current, [keyOf(row)]: (current[keyOf(row)] ?? []).filter(id => id !== typeId) }))
 
   async function changeComplex(next: string) {
     if (dirty && !await confirmAction({ title: 'Descartar cambios', text: `Hay ${plural(diff.changes.length, 'precio', 'precios')} sin guardar en ${complexName}. Si cambias de complejo, se pierden.`, confirmLabel: 'Descartar', danger: true })) return
     setComplexId(next)
+    setAdded({})
   }
 
   async function undo() {
@@ -85,7 +111,7 @@ export default function PricesView() {
   const [roomSurcharge, setRoomSurcharge] = useState<Record<string, number | null>>({ 'traditional': 0, 'junior': 1000, 'macro-xe': 3000, 'imax': 4500, '4dx': 6000, 'vip': 7000 })
   const [projectionSurcharge, setProjectionSurcharge] = useState<Record<string, number | null>>({ '2d': 0, '3d': 2500 })
   const [percentEdits, setPercentEdits] = useState<Record<string, number>>({})
-  const percents = Object.fromEntries(rateTypes.map(type => [type.id, percentEdits[type.id] ?? defaultPercent(type)]))
+  const percents = Object.fromEntries(shownTypes.map(type => [type.id, percentEdits[type.id] ?? defaultPercent(type)]))
   const calcValid = calc.base !== null && calc.base > 0 && calc.fee !== null &&
     Object.values(roomSurcharge).every(v => v !== null) && Object.values(projectionSurcharge).every(v => v !== null) &&
     Object.values(percents).every(v => Number.isFinite(v) && v > 0 && v <= 100)
@@ -97,7 +123,13 @@ export default function PricesView() {
       roomSurcharges: Object.fromEntries(Object.entries(roomSurcharge).map(([k, v]) => [k, v ?? 0])),
       projectionSurcharges: Object.fromEntries(Object.entries(projectionSurcharge).map(([k, v]) => [k, v ?? 0]))
     }
-    const filled = rows.map(row => row.inUse ? calculate(row, settings) : row)
+    // Solo llena los boletos normales que se ven en cada fila; los asientos especiales se quedan como están.
+    const filled = rows.map(row => {
+      if (!row.inUse) return row
+      const visible = new Set(fieldsOfRow(row).regular.map(type => type.id))
+      const result = calculate(row, settings)
+      return { ...result, prices: Object.fromEntries(Object.entries(result.prices).map(([id, v]) => [id, visible.has(id) ? v : row.prices[id] ?? null])) }
+    })
     const replaced = overwrittenBy(rows, filled)
     if (replaced > 0 && !await confirmAction({
       title: 'Reemplazar precios capturados',
@@ -215,7 +247,7 @@ export default function PricesView() {
                 </fieldset>
                 <fieldset>
                   <legend>Porcentaje que paga cada boleto</legend>
-                  {rateTypes.map(type => (
+                  {shownTypes.map(type => (
                     <div key={type.id} className="field">
                       <label htmlFor={`calc-pct-${type.id}`}>{type.name} (%)</label>
                       <input id={`calc-pct-${type.id}`} value={numberValue(percents[type.id]!)} onChange={e => setPercentEdits({ ...percentEdits, [type.id]: e.target.valueAsNumber })} className="input" type="number" min={1} max={100} />
@@ -239,41 +271,70 @@ export default function PricesView() {
               {sections.map(section => (
                 <section key={section.code} aria-labelledby={`tarifa-${section.code}`}>
                   <h2 id={`tarifa-${section.code}`} className="tar-section-title">{section.name} <span>{plural(section.rows.length, 'proyección', 'proyecciones')}</span></h2>
-                  <div className="panel table-wrap">
-                    <table className="data tar-matrix">
-                      <thead>
-                        <tr><th>Proyección</th>{rateTypes.map(type => <th key={type.id}>{type.name}</th>)}<th>Cargo en línea</th></tr>
-                      </thead>
-                      <tbody>
-                        {section.rows.map(({ row, index }) => {
-                          const rowKey = `${row.roomType.code}|${row.projection.code}`
-                          const original = built[index]
-                          return (
-                            <tr key={rowKey} className={row.inUse ? undefined : 'row-off'}>
-                              <td><span className="stack"><strong className="tar-projection">{row.projection.name}</strong>{!row.inUse && <small>Ninguna sala la ofrece hoy</small>}</span></td>
-                              {rateTypes.map(type => {
-                                const changed = changedKeys.has(`${rowKey}|${type.id}`)
-                                const before = original?.prices[type.id] ?? null
-                                const over = tooHigh.has(`${rowKey}|${type.id}`)
-                                return (
-                                  <td key={type.id} className={changed ? 'tar-changed' : undefined}>
-                                    <MoneyInput value={row.prices[type.id] ?? null} onChange={v => updateRow(index, r => ({ ...r, prices: { ...r.prices, [type.id]: v } }))}
-                                      label={`${type.name}, ${row.roomType.name} ${row.projection.name}`} placeholder="Sin precio" invalid={over} />
-                                    {over && <small className="tar-over">Pasa del tope</small>}
-                                    {changed && <small className="tar-before">antes {before === null ? 'sin precio' : formatMoney(before)}</small>}
-                                  </td>
-                                )
-                              })}
-                              <td className={changedKeys.has(`${rowKey}|fee`) ? 'tar-changed' : undefined}>
-                                <MoneyInput value={row.onlineFeeCents} onChange={v => updateRow(index, r => ({ ...r, onlineFeeCents: v }))}
-                                  label={`Cargo en línea, ${row.roomType.name} ${row.projection.name}`} invalid={row.onlineFeeCents === null || tooHigh.has(`${rowKey}|fee`)} />
-                                {tooHigh.has(`${rowKey}|fee`) && <small className="tar-over">Pasa del tope</small>}
-                              </td>
-                            </tr>
-                          )
-                        })}
-                      </tbody>
-                    </table>
+                  <div className="panel tar-rows">
+                    {section.rows.map(({ row, index }) => {
+                      const rowKey = keyOf(row)
+                      const original = built[index]
+                      const { regular, seats, addable } = fieldsOfRow(row)
+                      const manual = added[rowKey] ?? []
+                      const field = (type: TicketType, label: string) => {
+                        const key = `${rowKey}|${type.id}`
+                        const changed = changedKeys.has(key)
+                        const before = original?.prices[type.id] ?? null
+                        const over = tooHigh.has(key)
+                        const value = row.prices[type.id] ?? null
+                        return (
+                          <div key={type.id} className={`tar-field${changed ? ' tar-changed' : ''}`}>
+                            <span className="tar-field-label" title={type.name}>
+                              {label}
+                              {manual.includes(type.id) && value === null && (
+                                <button type="button" className="tar-field-remove" aria-label={`Quitar ${type.name} de ${row.roomType.name} ${row.projection.name}`} onClick={() => removeType(row, type.id)}><X size={12} /></button>
+                              )}
+                            </span>
+                            <MoneyInput value={value} onChange={v => updateRow(index, r => ({ ...r, prices: { ...r.prices, [type.id]: v } }))}
+                              label={`${type.name}, ${row.roomType.name} ${row.projection.name}`} placeholder="Sin precio" invalid={over} />
+                            {over && <small className="tar-over">Pasa del tope</small>}
+                            {changed && <small className="tar-before">antes {before === null ? 'sin precio' : formatMoney(before)}</small>}
+                          </div>
+                        )
+                      }
+                      return (
+                        <div key={rowKey} className={`tar-row${row.inUse ? '' : ' row-off'}`}>
+                          <div className="tar-row-head">
+                            <strong className="tar-projection">{row.projection.name}</strong>
+                            {!row.inUse && <small>Ninguna sala la ofrece hoy</small>}
+                          </div>
+                          <div className="tar-row-body">
+                            <div className="tar-fields">
+                              {regular.map(type => field(type, type.name))}
+                              {canManage && addable.length > 0 && (
+                                <label className="tar-add">
+                                  <span className="visually-hidden">Agregar un tipo de boleto a {row.roomType.name} {row.projection.name}</span>
+                                  <Plus size={14} aria-hidden="true" />
+                                  <select value="" onChange={e => { if (e.target.value) addType(row, e.target.value) }}>
+                                    <option value="">Boleto</option>
+                                    {addable.map(type => <option key={type.id} value={type.id}>{type.name}</option>)}
+                                  </select>
+                                </label>
+                              )}
+                            </div>
+                            {seats.length > 0 && (
+                              <div className="tar-seats" role="group" aria-labelledby={`tarifa-asientos-${rowKey}`}>
+                                <p id={`tarifa-asientos-${rowKey}`} className="tar-seats-title"><Armchair size={15} aria-hidden="true" /> Asientos especiales <small>Se cobran según el asiento que elija el cliente</small></p>
+                                <div className="tar-fields">{seats.map(type => field(type, seatName(type.name)))}</div>
+                              </div>
+                            )}
+                          </div>
+                          <div className={`tar-field tar-fee${changedKeys.has(`${rowKey}|fee`) ? ' tar-changed' : ''}`}>
+                            <span className="tar-field-label">Cargo en línea</span>
+                            <MoneyInput value={row.onlineFeeCents} onChange={v => updateRow(index, r => ({ ...r, onlineFeeCents: v }))}
+                              label={`Cargo en línea, ${row.roomType.name} ${row.projection.name}`} invalid={(row.onlineFeeCents === null && Object.values(row.prices).some(v => v !== null)) || tooHigh.has(`${rowKey}|fee`)} />
+                            {tooHigh.has(`${rowKey}|fee`) && <small className="tar-over">Pasa del tope</small>}
+                            <small className="tar-fee-hint">Por boleto, igual para todos</small>
+                          </div>
+                        </div>
+                      )
+                    })}
                   </div>
                 </section>
               ))}

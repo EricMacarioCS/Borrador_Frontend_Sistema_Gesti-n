@@ -14,6 +14,7 @@ import { toast, toastError } from '@/shared/hooks/feedback'
 import { formatMoney } from '@/shared/lib/money'
 import { STRUCTURE_LABELS } from '@/domain/labels'
 import { ProductArt } from './ProductCards'
+import { ruleLabel } from './ruleGroups'
 import './CatalogEntryDialog.css'
 
 interface Props { open: boolean; complexId: string; entry: CatalogEntry | null; candidates: Product[]; onClose: () => void; onRemove?: (entry: CatalogEntry) => void }
@@ -43,7 +44,8 @@ export default function CatalogEntryDialog({ open, complexId, entry, candidates,
   const updateSetting = (optionId: string, patch: Partial<OptionSetting>) =>
     setDraft(current => ({ ...current, settings: current.settings.map(s => (s.optionId === optionId ? { ...s, ...patch } : s)) }))
   const ruleProblem = product?.rules.find(rule =>
-    rule.options.filter(option => setting(option.id)?.active).length < Math.max(rule.min, 1))?.title ?? null
+    rule.options.filter(option => setting(option.id)?.active).length < Math.max(rule.min, 1))
+  const ruleProblemLabel = ruleProblem ? ruleLabel(ruleProblem) : null
   const valid = Boolean(product) && draft.price !== null && draft.price > 0 && draft.settings.every(s => s.extraCents !== null) && !ruleProblem
 
   const save = useMutation({
@@ -119,7 +121,7 @@ export default function CatalogEntryDialog({ open, complexId, entry, candidates,
               return (
                 <fieldset key={rule.id} className="full dul-rule">
                   <legend>
-                    {rule.title}
+                    {ruleLabel(rule)}
                     <small>{!rule.min ? `opcional, hasta ${rule.max}` : rule.min === rule.max ? `obligatorio, elige ${rule.min}` : `obligatorio, elige de ${rule.min} a ${rule.max}`}</small>
                     <small>· {activeCount} de {rule.options.length} a la venta</small>
                     <button type="button" className="action" onClick={() => rule.options.forEach(option => updateSetting(option.id, { active: !all }))}>
@@ -147,7 +149,7 @@ export default function CatalogEntryDialog({ open, complexId, entry, candidates,
                 </fieldset>
               )
             })}
-            {ruleProblem && <p className="notice danger full" role="alert">{ruleProblem}: deja suficientes opciones a la venta para que el cliente pueda elegir.</p>}
+            {ruleProblemLabel && <p className="notice danger full" role="alert">{ruleProblemLabel}: deja suficientes opciones a la venta para que el cliente pueda elegir.</p>}
           </>
         )}
       </form>

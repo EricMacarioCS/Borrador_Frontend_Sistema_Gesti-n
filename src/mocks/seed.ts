@@ -63,7 +63,10 @@ function priceSheet(complexId: string, complexRooms: RoomRec[]): { version: numb
   const prices = [...combos].flatMap(combo => {
     const [roomType, projection] = combo.split('|') as [string, string]
     const full = base + F.ROOM_TYPES.find(type => type.code === roomType)!.surchargeCents + F.PROJECTIONS.find(p => p.code === projection)!.surchargeCents
-    return F.TICKET_TYPE_SEEDS.filter(type => type.fixedPriceCents === null).map(type => ({
+    // Como en la base real: en VIP solo se cobra la admisión general y los puffs y camastros solo existen en Junior 2D.
+    const zone = (id: string) => F.ZONE_TICKET_TYPE_IDS.includes(id)
+    return F.TICKET_TYPE_SEEDS.filter(type => type.fixedPriceCents === null && (roomType !== 'vip' || type.id === 'tt-general') &&
+      (!zone(type.id) || (roomType === 'junior' && projection === '2d'))).map(type => ({
       roomType, projection, ticketTypeId: type.id,
       // Los precios se guardan al peso entero, como en la tarifa publicada.
       priceCents: Math.round(full * type.percent / 100 / 100) * 100,
@@ -78,7 +81,7 @@ function products(): ProductRec[] {
     id: seed.id, version: 1, apiId: seed.apiId, name: seed.name, description: seed.description, imageUrl: null,
     categoryId: seed.categoryId, structure: seed.structure,
     rules: seed.rules.map((rule, r) => ({
-      id: `${seed.id}-g${r + 1}`, title: rule.title, kind: rule.kind, min: rule.min, max: rule.max,
+      id: `${seed.id}-g${r + 1}`, title: rule.title, kind: rule.kind, min: rule.min, max: rule.max, group: rule.group ?? null, groupOrder: rule.groupOrder ?? 0,
       options: rule.options.map((option, o) => ({
         id: `${seed.id}-g${r + 1}-o${o + 1}`, apiId: String(16500 + hash(`${seed.id}${r}${o}`) % 1000), name: option.name,
         extraCents: option.extraCents ?? 0, isDefault: option.isDefault ?? false

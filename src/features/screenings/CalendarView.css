@@ -2,20 +2,49 @@
 .calendar-view .page-head { margin-bottom: 0; }
 .calendar-view .btn.disabled { opacity: .5; pointer-events: none; }
 
-/* Barra: complejo, día y título del día */
-.calendar-view .toolbar { padding: 12px 16px; display: flex; flex-wrap: wrap; align-items: end; gap: 12px 16px; }
-.calendar-view .toolbar .field { width: 260px; }
-.calendar-view .day-nav { display: flex; align-items: center; gap: 0; border: 1px solid var(--field-border); border-radius: var(--radius-s); background: var(--surface); overflow: hidden; }
-.calendar-view .day-nav .icon-btn { width: 36px; height: 38px; border-radius: 0; }
-.calendar-view .day-nav .input { width: 150px; min-height: 38px; border: 0; border-left: 1px solid var(--line); border-right: 1px solid var(--line); border-radius: 0; box-shadow: none; text-align: center; }
-.calendar-view .day-nav .btn { border-radius: 0; }
-.calendar-view .day-title { margin-left: auto; display: flex; align-items: baseline; gap: 8px; font-size: 15px; color: var(--muted); }
-.calendar-view .day-title strong { display: inline-block; color: var(--ink); font: 600 18px var(--font-title); }
-.calendar-view .day-title strong::first-letter { text-transform: uppercase; }
-.calendar-view .day-title .pill { align-self: center; background: var(--selection); color: var(--blue); }
+/* Barra: complejo y semana de cartelera, como los filtros de Dulcería. */
+.calendar-view .cal-bar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 14px; }
+.calendar-view .cal-complex { width: 240px; }
+.calendar-view .cal-week { display: flex; align-items: center; gap: 4px; padding: 4px; border: 1px solid var(--card-line); border-radius: 999px; background: var(--surface); }
+.calendar-view .cal-arrow { width: 34px; height: 34px; display: grid; place-items: center; border: 0; border-radius: 50%; background: transparent; color: var(--muted); }
+.calendar-view .cal-arrow:hover { background: var(--surface-soft); color: var(--ink); }
+.calendar-view .cal-day { position: relative; width: 44px; height: 44px; display: grid; place-content: center; gap: 0; border: 0; border-radius: 50%; background: transparent; color: var(--ink); line-height: 1.05; transition: background .2s, color .2s; }
+.calendar-view .cal-day small { color: var(--muted); font-size: 10px; font-weight: 600; text-transform: uppercase; }
+.calendar-view .cal-day strong { font: 700 16px var(--font-title); font-variant-numeric: tabular-nums; }
+.calendar-view .cal-day:hover { background: var(--brand-soft); }
+.calendar-view .cal-day.past { color: var(--muted); }
+.calendar-view .cal-day.today::after { content: ''; position: absolute; bottom: 4px; left: 50%; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: var(--danger); }
+.calendar-view .cal-day[aria-pressed='true'] { background: var(--brand); color: #fff; box-shadow: 0 6px 14px rgba(43, 58, 159, .3); }
+.calendar-view .cal-day[aria-pressed='true'] small { color: rgba(255, 255, 255, .75); }
+.calendar-view .cal-day[aria-pressed='true'].today::after { background: #fff; }
+.calendar-view .cal-pick { position: relative; width: 44px; height: 44px; display: grid; place-items: center; border: 1px solid var(--card-line); border-radius: 50%; background: var(--surface); color: var(--muted); cursor: pointer; }
+.calendar-view .cal-pick:hover, .calendar-view .cal-pick:focus-within { border-color: var(--brand); color: var(--brand); }
+.calendar-view .cal-pick input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.calendar-view .cal-pick input::-webkit-calendar-picker-indicator { position: absolute; inset: 0; width: 100%; height: 100%; cursor: pointer; }
+.calendar-view .cal-bar .fun-chip { min-height: 44px; }
+
+/* Encabezado del día: título de cartelera, cifras en píldoras y acciones. */
+.calendar-view .cal-day-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
+.calendar-view .cal-day-title { display: flex; align-items: center; gap: 10px; font: 800 26px/1.05 var(--font-display); letter-spacing: .02em; text-transform: uppercase; }
+.calendar-view .cal-day-title .pill { background: var(--danger); color: #fff; font: 600 12px var(--font-body); letter-spacing: 0; text-transform: none; }
+.calendar-view .cal-stats { display: flex; flex-wrap: wrap; gap: 8px; }
+.calendar-view .cal-stat { min-height: 32px; padding: 0 12px; display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--muted); font-size: 13px; }
+.calendar-view .cal-stat strong { color: var(--ink); font: 700 15px var(--font-title); }
+.calendar-view .cal-stat.off strong { color: var(--danger); }
+.calendar-view .cal-day-head .mode-actions { margin-left: auto; }
+.calendar-view .cal-day-head .mode-actions .btn { border-radius: 999px; }
+
+/* Películas del día: tocar una resalta sus funciones. */
+.calendar-view .cal-movies { display: flex; flex-wrap: wrap; gap: 8px; }
+.calendar-view .cal-movie { min-height: 34px; padding: 0 12px 0 10px; display: inline-flex; align-items: center; gap: 8px; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--surface); color: var(--ink); font: 500 13px var(--font-body); transition: border-color .2s, background .2s, color .2s; }
+.calendar-view .cal-movie small { padding: 0 6px; border-radius: 999px; background: hsl(var(--hue) 70% 94%); color: hsl(var(--hue) 55% 30%); font-size: 12px; font-weight: 600; }
+.calendar-view .cal-movie:hover { border-color: hsl(var(--hue) 55% 45%); }
+.calendar-view .cal-movie[aria-pressed='true'] { border-color: hsl(var(--hue) 55% 42%); background: hsl(var(--hue) 55% 42%); color: #fff; }
+.calendar-view .cal-movie[aria-pressed='true'] .swatch { background: #fff; }
+.calendar-view .cal-movie[aria-pressed='true'] small { background: rgba(255, 255, 255, .2); color: #fff; }
 
 /* Tablero */
-.calendar-view .board { padding: 0; overflow: hidden; transition: opacity .15s; }
+.calendar-view .board { padding: 0; overflow: hidden; border-color: var(--card-line); border-radius: var(--radius-m); box-shadow: 0 1px 2px rgba(17, 24, 39, .04), 0 10px 24px rgba(17, 24, 39, .05); transition: opacity .15s; }
 .calendar-view .board.refreshing { opacity: .6; }
 .calendar-view .scroll { max-height: 72vh; overflow: auto; overscroll-behavior: contain; }
 /* 96 px por hora; la columna de salas y la fila de horas se quedan fijas al desplazar. */
@@ -23,8 +52,8 @@
 .calendar-view .corner, .calendar-view .room-head { position: sticky; left: 0; z-index: 4; background: var(--surface); border-right: 1px solid var(--line); }
 .calendar-view .corner, .calendar-view .hours { position: sticky; top: 0; z-index: 5; background: var(--surface); border-bottom: 1px solid var(--line); }
 .calendar-view .corner { left: 0; z-index: 6; padding: 0 14px; display: flex; align-items: center; color: var(--muted); font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .08em; }
-.calendar-view .hours { height: 38px; }
-.calendar-view .hours .hour { position: absolute; top: 50%; transform: translate(-50%, -50%); padding: 0 4px; color: var(--muted); font-size: 12px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.calendar-view .hours { height: 42px; }
+.calendar-view .hours .hour { position: absolute; top: 50%; transform: translate(-50%, -50%); padding: 0 4px; color: var(--ink); font: 700 15px var(--font-display); letter-spacing: .03em; font-variant-numeric: tabular-nums; }
 .calendar-view .hours .hour.first { transform: translate(0, -50%); }
 .calendar-view .hours .next-day { position: absolute; top: 0; bottom: 0; padding: 0 8px; display: flex; align-items: flex-start; justify-content: flex-end; background: rgba(15, 28, 58, .04); color: var(--muted); font-size: 10px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
 .calendar-view .hours .now-label { position: absolute; bottom: 3px; z-index: 2; transform: translateX(-50%); padding: 1px 6px; border-radius: 999px; background: var(--danger); color: #fff; font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; }
@@ -32,12 +61,14 @@
 /* Filas de salas */
 .calendar-view .row { display: contents; }
 .calendar-view .room-head { padding: 10px 14px; display: flex; align-items: center; gap: 10px; border-bottom: 1px solid var(--line); }
-.calendar-view .room-num { width: 28px; height: 28px; flex: none; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 7px; background: var(--surface-soft); color: var(--ink); font: 600 13px var(--font-title); }
-.calendar-view .room-info { min-width: 0; display: grid; gap: 1px; }
-.calendar-view .room-info strong { font-size: 14px; font-weight: 600; }
+.calendar-view .room-num { width: 34px; height: 34px; flex: none; display: grid; place-items: center; border-radius: 10px; background: var(--brand); color: #fff; font: 800 19px var(--font-display); }
+.calendar-view .room-info { min-width: 0; flex: 1; display: grid; gap: 1px; }
+.calendar-view .room-info strong { font: 800 17px/1.05 var(--font-display); letter-spacing: .02em; text-transform: uppercase; }
+.calendar-view .occupancy { margin-top: 4px; height: 4px; overflow: hidden; border-radius: 999px; background: var(--line); }
+.calendar-view .occupancy i { display: block; height: 100%; border-radius: inherit; background: var(--brand); }
 .calendar-view .room-head small { overflow: hidden; color: var(--muted); font-size: 12px; line-height: 1.3; text-overflow: ellipsis; white-space: nowrap; }
 .calendar-view .room-head .free { color: var(--muted); }
-.calendar-view .room-head .new-count { color: var(--blue); font-weight: 700; }
+.calendar-view .room-head .new-count { color: var(--brand); font-weight: 700; }
 .calendar-view .room-head .no-plan { color: var(--danger); font-weight: 700; }
 .calendar-view .track { position: relative; height: 72px; border-bottom: 1px solid var(--line); background: var(--surface); }
 .calendar-view .row:hover .track, .calendar-view .row:hover .room-head { background: var(--surface-soft); }
@@ -47,16 +78,17 @@
 
 /* Funciones */
 .calendar-view .block {
-  position: absolute; top: 8px; bottom: 8px; z-index: 1; padding: 6px 10px; display: grid; align-content: center; gap: 2px; overflow: hidden;
-  border: 0; border-left: 3px solid hsl(var(--hue) 55% 45%); border-radius: 6px;
-  background: hsl(var(--hue) 70% 95%);
-  color: hsl(var(--hue) 50% 18%); font: inherit; text-align: left; white-space: nowrap;
-  transition: box-shadow .12s, background .12s;
+  position: absolute; top: 9px; bottom: 9px; z-index: 1; padding: 6px 10px 6px 12px; display: grid; align-content: center; gap: 2px; overflow: hidden;
+  border: 1px solid hsl(var(--hue) 55% 85%); border-left: 4px solid hsl(var(--hue) 60% 45%); border-radius: 10px;
+  background: linear-gradient(135deg, hsl(var(--hue) 80% 96%), hsl(var(--hue) 70% 92%));
+  color: hsl(var(--hue) 55% 18%); font: inherit; text-align: left; white-space: nowrap;
+  transition: box-shadow .2s, background .2s, transform .2s cubic-bezier(.22, 1, .36, 1), opacity .2s, filter .2s;
 }
-.calendar-view .block strong { overflow: hidden; font-size: 13px; font-weight: 600; text-overflow: ellipsis; }
+.calendar-view .block.dim { opacity: .28; filter: grayscale(.7); }
+.calendar-view .block strong { overflow: hidden; font-size: 13px; font-weight: 700; text-overflow: ellipsis; }
 .calendar-view .block small { overflow: hidden; font-size: 11px; text-overflow: ellipsis; opacity: .72; font-variant-numeric: tabular-nums; }
 .calendar-view button.block { cursor: pointer; }
-.calendar-view button.block:hover, .calendar-view button.block:focus-visible { z-index: 3; background: hsl(var(--hue) 70% 92%); box-shadow: 0 0 0 1px hsl(var(--hue) 55% 45%), 0 4px 12px rgba(15, 28, 58, .10); outline: none; }
+.calendar-view button.block:hover, .calendar-view button.block:focus-visible { z-index: 3; transform: translateY(-2px); border-color: hsl(var(--hue) 55% 60%); box-shadow: 0 8px 18px hsl(var(--hue) 50% 30% / .18); outline: none; opacity: 1; filter: none; }
 .calendar-view .block.inactive { border: 1px dashed var(--line-strong); border-left: 3px dashed #9aa4b2; background: var(--surface-soft); color: var(--muted); }
 /* Limpieza: una línea discreta a media altura, después de la función. */
 .calendar-view .cleaning { position: absolute; top: calc(50% - 1px); height: 2px; border-radius: 1px; background: rgba(100, 116, 139, .28); }
@@ -71,10 +103,11 @@
 .calendar-view .block.selected { z-index: 3; border-color: var(--danger); outline: 2px solid var(--danger); outline-offset: 1px; background: var(--danger-soft); color: var(--danger); }
 
 /* Leyenda */
-.calendar-view .legend { margin: 0; padding: 0 4px; display: flex; flex-wrap: wrap; gap: 6px 18px; list-style: none; font-size: 13px; }
+.calendar-view .legend { margin: 0; padding: 0 4px; display: flex; flex-wrap: wrap; gap: 6px 18px; list-style: none; color: var(--muted); font-size: 12px; }
 .calendar-view .legend li { display: flex; align-items: center; gap: 7px; }
 .calendar-view .legend small { color: var(--muted); }
 .calendar-view .swatch { width: 8px; height: 8px; flex: none; border-radius: 50%; background: hsl(var(--hue) 55% 45%); }
+.calendar-view .swatch.now-swatch { width: 2px; height: 12px; border-radius: 1px; background: var(--danger); }
 .calendar-view .cleaning-swatch { width: 14px; height: 2px; border-radius: 1px; background: rgba(100, 116, 139, .45); }
 
 /* Eliminar */
@@ -83,12 +116,16 @@
 .calendar-view .delete-bar .spacer { flex: 1; }
 
 @media (max-width: 720px) {
-  .calendar-view .day-title { margin-left: 0; }
+  .calendar-view .cal-complex { width: 100%; }
+  .calendar-view .cal-week { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+  .calendar-view .cal-day { width: 40px; height: 40px; flex: none; }
+  .calendar-view .cal-day-head .mode-actions { margin-left: 0; }
   .calendar-view .grid { grid-template-columns: 140px minmax(0, 1fr); min-width: calc(140px + var(--hours) * 72px); }
   .calendar-view .room-num { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .calendar-view .block { transition: none; }
+  .calendar-view .block, .calendar-view .cal-day { transition: none; }
+  .calendar-view button.block:hover { transform: none; }
 }
 
 /* Cancelar funciones */

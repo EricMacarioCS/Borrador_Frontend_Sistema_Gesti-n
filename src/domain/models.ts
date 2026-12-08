@@ -156,9 +156,18 @@ export interface Movie extends Versioned {
   cast: CastMember[]
   /** Funciones vigentes: impiden retirarla o cambiar su duración. */
   upcomingScreenings: number
+  /**
+   * En cartelera: tiene funciones por venir, tuvo alguna en los últimos 30 días o se registró hace menos de 30 días.
+   * Las demás se ocultan del catálogo hasta que se pidan con el filtro. Lo calcula el servidor; no es un dato guardado.
+   */
+  inShowing: boolean
+  /** Fecha (`AAAA-MM-DD`) de la última función activa, pasada o futura; `null` si nunca ha tenido. */
+  lastScreeningDate: string | null
 }
 
-export type MovieInput = Omit<Movie, 'id' | 'version' | 'upcomingScreenings'>
+/** Datos que calcula el servidor: no se capturan. */
+export type MovieComputed = 'id' | 'version' | 'upcomingScreenings' | 'inShowing' | 'lastScreeningDate'
+export type MovieInput = Omit<Movie, MovieComputed>
 
 /* Funciones */
 
@@ -277,6 +286,10 @@ export interface ModifierRule {
   min: number
   max: number
   options: ModifierOption[]
+  /** Componente del combo al que pertenece (`grupo_titulo`), por ejemplo «Selecciona tu bebida». */
+  group: string | null
+  /** Orden del componente (`grupo_orden`). Dos componentes pueden llamarse igual si su orden es distinto. */
+  groupOrder: number
 }
 
 export interface ProductCategory {
@@ -356,6 +369,10 @@ export interface TicketPrice {
 export interface PriceSheet extends Versioned {
   complexId: Id
   prices: TicketPrice[]
+  /** Boletos que la cadena cobra en cada tipo de sala y proyección (en algún complejo). Vacío: sin datos, se muestran todos. */
+  usage: { roomType: string; projection: string; ticketTypeId: Id }[]
+  /** Boletos que solo tienen precio en zonas especiales de asientos (camastros, puffs): no van en esta hoja. */
+  zoneOnlyTicketTypeIds: Id[]
 }
 
 /** Un precio que cambió en un guardado de la tarifa. Sala, proyección y boleto vienen como texto para mostrarse tal cual. */

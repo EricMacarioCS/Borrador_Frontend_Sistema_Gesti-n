@@ -6,3 +6,12 @@
 .product-form .options td { padding: 6px 8px; }
 .product-form .options td input[type='checkbox'] { width: 17px; height: 17px; accent-color: var(--blue); }
 .product-form .problems { padding-left: 30px; }
+.product-form .combo-hint { display: flex; gap: 8px; align-items: flex-start; }
+.product-form .combo-hint svg { flex: none; margin-top: 2px; color: var(--blue); }
+.product-form .combo-part { display: grid; gap: 10px; padding: 14px; border: 1px solid var(--line); border-left: 3px solid var(--blue); border-radius: var(--radius-l); background: var(--surface); }
+.product-form .combo-part-head { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; }
+.product-form .combo-part-head .grow { flex: 1 1 260px; }
+.product-form .combo-part-num { flex: none; display: grid; place-items: center; width: 30px; height: 30px; margin-bottom: 4px; border-radius: 50%; background: var(--blue); color: #fff; font-weight: 700; font-size: 0.9rem; }
+.product-form .combo-part .rule { background: var(--surface-soft); }
+.product-form .danger-text { color: var(--danger); }
+.product-form .danger-text:hover { background: var(--danger-soft); }

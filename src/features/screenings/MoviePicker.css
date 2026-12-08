@@ -6,8 +6,8 @@
 .movie-picker .menu { position: absolute; z-index: 30; top: calc(100% + 4px); left: 0; right: 0; min-width: 300px; border: 1px solid var(--line); border-radius: var(--radius-s); background: var(--surface); box-shadow: var(--shadow-float, 0 10px 30px rgba(17, 24, 39, .12)); }
 .movie-picker .list { max-height: 320px; margin: 0; padding: 4px; overflow-y: auto; list-style: none; }
 .movie-picker .option { padding: 6px 8px; display: flex; align-items: center; gap: 10px; border-radius: 6px; cursor: pointer; }
-.movie-picker .option.active { background: var(--selection); }
-.movie-picker .option.chosen strong { color: var(--blue); }
+.movie-picker .option.active { background: var(--brand-soft); }
+.movie-picker .option.chosen strong { color: var(--brand); }
 .movie-picker .poster { width: 28px; height: 40px; flex: none; border-radius: 4px; object-fit: cover; background: var(--surface-soft); }
 .movie-picker .poster.empty { display: grid; place-items: center; color: var(--muted); }
 .movie-picker .text { min-width: 0; flex: 1; display: grid; gap: 1px; }

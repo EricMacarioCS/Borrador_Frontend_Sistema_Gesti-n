@@ -2,7 +2,7 @@
  * Matriz de precios de un complejo. En la base de datos cada precio es explícito (`precio_boleto`):
  * complejo + tipo de sala + proyección + tipo de boleto. La calculadora solo ayuda a llenarla.
  */
-import type { Labeled, Room, TicketPrice, TicketType } from '@/domain/models'
+import type { Labeled, PriceSheet, Room, TicketPrice, TicketType } from '@/domain/models'
 
 export interface MatrixRow {
   roomType: Labeled
@@ -41,6 +41,25 @@ export function toPrices(rows: MatrixRow[]): TicketPrice[] {
   return rows.flatMap(row => Object.entries(row.prices)
     .filter((entry): entry is [string, number] => entry[1] !== null)
     .map(([ticketTypeId, priceCents]) => ({ roomType: row.roomType.code, projection: row.projection.code, ticketTypeId, priceCents, onlineFeeCents: row.onlineFeeCents ?? 0 })))
+}
+
+/**
+ * Boletos que se capturan en una fila (tipo de sala + proyección): los que la cadena cobra en esa combinación,
+ * los que el complejo ya tiene con precio y los que se agregaron a mano. Así cada fila muestra solo lo que aplica
+ * (en VIP solo General, en 3D los boletos 3D, los puffs solo en Junior).
+ * Si nadie cobra esa combinación todavía, toma los de Tradicional en la misma proyección; sin datos de uso salen todos.
+ * Los de `special` (asientos especiales) solo salen donde ya se cobran o se agregaron.
+ */
+export function fieldsFor(row: MatrixRow, types: TicketType[], sheet: Pick<PriceSheet, 'usage' | 'prices'>, added: string[] = [], special: ReadonlySet<string> = new Set()): TicketType[] {
+  const regular = types.filter(type => !special.has(type.id))
+  if (!sheet.usage.length) return regular
+  const idsOf = (roomType: string, projection: string) => new Set([...sheet.usage, ...sheet.prices]
+    .filter(u => u.roomType === roomType && u.projection === projection).map(u => u.ticketTypeId))
+  let ids = idsOf(row.roomType.code, row.projection.code)
+  if (!ids.size) ids = new Set([...idsOf('traditional', row.projection.code)].filter(id => !special.has(id)))
+  if (!ids.size) ids = new Set(regular.map(type => type.id))
+  for (const id of added) ids.add(id)
+  return types.filter(type => ids.has(type.id))
 }
 
 export interface Calculator {

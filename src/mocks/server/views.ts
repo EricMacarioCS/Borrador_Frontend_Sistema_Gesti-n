@@ -4,7 +4,7 @@ import type {
   SeatTemplateJson
 } from '@/adapters/http/schemas'
 import { endTime } from '@/domain/rules'
-import { dateInZone, formatTime } from '@/shared/lib/datetime'
+import { addDays, dateInZone, formatTime } from '@/shared/lib/datetime'
 import { CITIES, LANGUAGES, PROJECTIONS, ROOM_TYPES, SEAT_SHAPES, TIME_ZONE } from '../fixtures'
 import type { CatalogRec, EmployeeRec, MockState, MovieRec, ProductRec, RoomRec, ScreeningRec, TemplateRec } from '../store'
 import { money } from './core'
@@ -71,13 +71,24 @@ export function upcoming(state: MockState, now: number, filter: (s: ScreeningRec
   return state.screenings.filter(s => filter(s) && (s.date > date || (s.date === date && s.startTime > time)))
 }
 
+/** Igual que el servidor: en cartelera si está en preventa, tiene funciones por venir o tuvo alguna en los últimos 30 días. */
+const SHOWING_WINDOW_DAYS = 30
+function showing(state: MockState, movie: MovieRec, now: number) {
+  const dates = state.screenings.filter(s => s.movieId === movie.id).map(s => s.date).sort()
+  const last = dates.at(-1) ?? null
+  const since = addDays(nowLocal(now).date, -SHOWING_WINDOW_DAYS)
+  const recent = (date: string | null | undefined) => !!date && date >= since
+  return { inShowing: movie.category === 'preventa' || recent(last) || recent(movie.addedOn), lastScreeningDate: last }
+}
+
 export function movieJson(state: MockState, movie: MovieRec, now: number): MovieJson {
   return {
     id: movie.id, version: movie.version, title: movie.title, slug: movie.slug, rating: movie.rating, genres: movie.genres,
     durationMinutes: movie.durationMinutes, synopsis: movie.synopsis, category: movie.category, isSpecialEvent: movie.isSpecialEvent,
     media: { posterUrl: movie.posterUrl, bannerUrl: movie.bannerUrl, trailerUrl: movie.trailerUrl }, vistaId: movie.vistaId,
     cast: movie.cast,
-    upcomingScreenings: upcoming(state, now, s => s.movieId === movie.id).length
+    upcomingScreenings: upcoming(state, now, s => s.movieId === movie.id).length,
+    ...showing(state, movie, now)
   }
 }
 
@@ -107,7 +118,7 @@ export function productJson(state: MockState, product: ProductRec): ProductJson 
     category: state.categories.find(c => c.id === product.categoryId) ?? { id: product.categoryId, name: 'Sin categoría' },
     structure: product.structure,
     rules: product.rules.map(rule => ({
-      id: rule.id, title: rule.title, kind: rule.kind, min: rule.min, max: rule.max,
+      id: rule.id, title: rule.title, kind: rule.kind, min: rule.min, max: rule.max, group: rule.group, groupOrder: rule.groupOrder,
       options: rule.options.map(option => ({ id: option.id, apiId: option.apiId, name: option.name, extra: money(option.extraCents), isDefault: option.isDefault }))
     })),
     complexCount: Object.values(state.catalogs).filter(entries => entries.some(entry => entry.productId === product.id)).length

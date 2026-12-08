@@ -158,7 +158,7 @@ describe('películas', () => {
     const a = await signedIn('admin-c')
     const b = await signedIn('admin-d')
     const movie = (await a.movies.list()).find(m => m.id === 'm-105')!
-    const { id: _id, version, upcomingScreenings: _u, ...input } = movie
+    const { id: _id, version, upcomingScreenings: _u, inShowing: _s, lastScreeningDate: _l, ...input } = movie
     await a.movies.update(movie.id, { ...input, synopsis: 'Primera edición.', version })
     const error = await rejection(b.movies.update(movie.id, { ...input, synopsis: 'Edición sobre la versión vieja.', version }))
     expect(error.status).toBe(409)
@@ -169,7 +169,7 @@ describe('películas', () => {
     const ports = await signedIn('admin-e')
     const movie = (await ports.movies.list()).find(m => m.id === 'm-101')!
     expect((await rejection(ports.movies.remove(movie.id, movie.version))).code).toBe('RESOURCE_IN_USE')
-    const { id: _id, version: _v, upcomingScreenings: _u, ...input } = movie
+    const { id: _id, version: _v, upcomingScreenings: _u, inShowing: _s, lastScreeningDate: _l, ...input } = movie
     expect((await rejection(ports.movies.create({ ...input, title: 'Otra' }))).code).toBe('DUPLICATE')
   })
 })

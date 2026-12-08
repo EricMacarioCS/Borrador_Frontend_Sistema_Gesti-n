@@ -26,6 +26,8 @@ public sealed class MovieRepository(DbSession db) : Repository(db), IMovieReposi
         public string? VistaId { get; set; }
         public string CastJson { get; set; } = "[]";
         public int UpcomingScreenings { get; set; }
+        public DateOnly? LastScreening { get; set; }
+        public DateOnly? AddedOn { get; set; }
     }
 
     public async Task<IReadOnlyList<MovieRecord>> ListAsync(DateOnly today, TimeOnly now, int? movieId, CancellationToken ct) =>
@@ -37,7 +39,11 @@ public sealed class MovieRepository(DbSession db) : Repository(db), IMovieReposi
                    coalesce((select json_agg(json_build_object('name', pe.nombre, 'role', pp.rol) order by pp.rol desc, pe.nombre)
                              from pelicula_persona pp join persona pe on pe.persona_id = pp.persona_id
                              where pp.pelicula_id = p.pelicula_id), '[]')::text as CastJson,
-                   coalesce(u.total, 0) as UpcomingScreenings
+                   coalesce(u.total, 0) as UpcomingScreenings,
+                   (select max(f.fecha_funcion) from funcion f where f.pelicula_id = p.pelicula_id and f.activa) as LastScreening,
+                   -- La fecha de alta sale de la bitácora: pelicula no guarda cuándo se registró.
+                   (select max(a.fecha_evento)::date from auditoria_cambio a
+                    where a.tabla_afectada = 'pelicula' and a.accion = 'INSERT' and a.registro_id = p.pelicula_id::text) as AddedOn
             from pelicula p
             left join (
                 select pelicula_id, count(*)::int as total
@@ -51,7 +57,7 @@ public sealed class MovieRepository(DbSession db) : Repository(db), IMovieReposi
             """, new { today, now, movieId }, ct))
         .Select(r => new MovieRecord(r.Id, r.Version, r.Title, r.Slug, r.Rating, r.Genre, r.DurationMinutes, r.Synopsis, r.Category,
             r.IsSpecialEvent, r.PosterUrl, r.BannerUrl, r.TrailerUrl, r.VistaId,
-            JsonSerializer.Deserialize<List<CastDto>>(r.CastJson, Json) ?? [], r.UpcomingScreenings))
+            JsonSerializer.Deserialize<List<CastDto>>(r.CastJson, Json) ?? [], r.UpcomingScreenings, r.LastScreening, r.AddedOn))
         .ToList();
 
     public Task<long?> LockAsync(int movieId, CancellationToken ct) => LockRowAsync("pelicula", "pelicula_id", movieId, ct);

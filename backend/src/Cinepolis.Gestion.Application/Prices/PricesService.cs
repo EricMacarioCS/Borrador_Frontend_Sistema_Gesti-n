@@ -11,7 +11,16 @@ public sealed record TicketTypeDto(string Id, long Version, string Name, string 
 public sealed record TicketTypeInput(long? Version, string? Name, string? Description, bool? IsPromotional, MoneyInput? FixedPrice);
 
 public sealed record PriceDto(string RoomType, string Projection, string TicketTypeId, MoneyDto Price, MoneyDto OnlineFee);
-public sealed record PriceSheetDto(string ComplexId, long Version, IReadOnlyList<PriceDto> Prices);
+/// <summary>Un tipo de boleto que la cadena cobra en un tipo de sala y proyección (en algún complejo).</summary>
+public sealed record TicketTypeUseDto(string RoomType, string Projection, string TicketTypeId);
+/// <summary>
+/// Hoja del complejo. <see cref="Usage"/> dice qué boletos se usan en cada tipo de sala y proyección en toda la cadena,
+/// para mostrar solo los boletos que aplican. <see cref="ZoneOnlyTicketTypeIds"/>: boletos de asientos especiales
+/// (camastros, puffs), cuyo precio va en la zona del asiento; vienen en <see cref="Prices"/> como los demás.
+/// </summary>
+public sealed record PriceSheetDto(string ComplexId, long Version, IReadOnlyList<PriceDto> Prices,
+    IReadOnlyList<TicketTypeUseDto> Usage, IReadOnlyList<string> ZoneOnlyTicketTypeIds);
+public sealed record TicketTypeUse(string RoomType, int FormatId, int TicketTypeId);
 public sealed record PriceInput(string? RoomType, string? Projection, string? TicketTypeId, MoneyInput? Price, MoneyInput? OnlineFee);
 public sealed record PriceSheetInput(long? Version, IReadOnlyList<PriceInput>? Prices);
 
@@ -40,7 +49,12 @@ public interface IPriceRepository
     /// <summary>Bloquea el complejo para serializar cambios a su hoja; <c>false</c> si no existe.</summary>
     Task<bool> LockComplexAsync(int complexId, CancellationToken ct);
     Task<PriceSheetRecord> SheetAsync(int complexId, CancellationToken ct);
-    Task ReplaceSheetAsync(int complexId, IReadOnlyList<PriceRow> rows, CancellationToken ct);
+    /// <summary>Combinaciones tipo de sala + proyección + boleto con precio estándar en algún complejo.</summary>
+    Task<IReadOnlyList<TicketTypeUse>> TicketTypeUsageAsync(CancellationToken ct);
+    /// <summary>Boletos de asientos especiales: los que solo tienen precio en una zona (<c>area_category_code</c>), con esa zona.</summary>
+    Task<IReadOnlyDictionary<int, string>> ZoneAreasAsync(CancellationToken ct);
+    /// <summary>Reemplaza la hoja: los boletos de <paramref name="zoneAreas"/> se guardan en su zona; los demás, en el área estándar.</summary>
+    Task ReplaceSheetAsync(int complexId, IReadOnlyList<PriceRow> rows, IReadOnlyDictionary<int, string> zoneAreas, CancellationToken ct);
 }
 
 /// <summary>Tipos de boleto y precios explícitos por complejo (regla 4 del contrato).</summary>
@@ -129,7 +143,8 @@ public sealed class PricesService(
             if (!await prices.LockComplexAsync(id, token)) throw Fail.NotFound();
             var current = await prices.SheetAsync(id, token);
             if (current.Version != version) throw Fail.VersionConflict(current.Version);
-            await prices.ReplaceSheetAsync(id, rows, token);
+            // La zona de cada asiento especial se lee antes de borrar: si este complejo era el único que la cobraba, se perdería.
+            await prices.ReplaceSheetAsync(id, rows, await prices.ZoneAreasAsync(token), token);
             // Las filas de boletos con precio fijo no se editan aquí: no cuentan como quitadas.
             var rateRows = current.Rows.Where(r => ticketTypes.TryGetValue(r.TicketTypeId, out var t) && t.FixedPrice is null).ToList();
             var (summary, changes) = Diff(rateRows, rows, formatNames, typeNames);
@@ -205,7 +220,15 @@ public sealed class PricesService(
             items.Add(new PriceDto(Codes.RoomTypes.ToCode(row.RoomType), format.Code, row.TicketTypeId.ToString(),
                 MoneyDto.FromPesos(row.Price), MoneyDto.FromPesos(row.OnlineFee)));
         }
-        return new PriceSheetDto(complexId.ToString(), sheet.Version, items);
+        var usage = new List<TicketTypeUseDto>();
+        foreach (var use in await prices.TicketTypeUsageAsync(ct))
+        {
+            var format = await projections.ByIdAsync(use.FormatId, ct);
+            if (format is null) continue;
+            usage.Add(new TicketTypeUseDto(Codes.RoomTypes.ToCode(use.RoomType), format.Code, use.TicketTypeId.ToString()));
+        }
+        var zoneOnly = (await prices.ZoneAreasAsync(ct)).Keys.Order().Select(id => id.ToString()).ToList();
+        return new PriceSheetDto(complexId.ToString(), sheet.Version, items, usage, zoneOnly);
     }
 
     private static TicketTypeDto ToDto(TicketTypeRecord t) => new(

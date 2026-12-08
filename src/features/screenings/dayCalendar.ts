@@ -78,9 +78,12 @@ export function clock(minutes: number): string {
   return day > 0 ? `${text} (+1)` : text
 }
 
-/** Color estable por película, para reconocerla en todas las salas. */
+/**
+ * Color estable por película, para reconocerla en todas las salas. Se reparte con el ángulo áureo:
+ * ids seguidos (123, 124…) caen en colores muy distintos en lugar de tonos casi iguales.
+ */
 export function movieHue(movieId: string): number {
   let hash = 0
   for (const char of movieId) hash = (hash * 31 + char.charCodeAt(0)) >>> 0
-  return hash % 360
+  return Math.round((hash * 137.508) % 360)
 }
