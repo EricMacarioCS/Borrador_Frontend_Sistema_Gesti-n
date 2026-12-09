@@ -182,8 +182,17 @@ export const ClubLevelDto = z.object({
 
 export const BannerDto = z.object({
   id: z.string(), version: Version, title: z.string(), imageUrl: z.string(), targetUrl: z.string(),
-  startsOn: BusinessDate, endsOn: BusinessDate.nullable(), active: z.boolean(), appliesToAll: z.boolean(), complexIds: z.array(z.string())
+  startsOn: BusinessDate, endsOn: BusinessDate.nullable(), active: z.boolean(), appliesToAll: z.boolean(), complexIds: z.array(z.string()),
+  promotionId: z.string().nullable()
 })
+
+export const FolioDto = z.object({
+  id: z.string(), version: Version, code: z.string(), kind: z.enum(['promotional', 'corporate', 'cinepass', 'mastercard-2x1']),
+  use: z.enum(['tickets', 'concessions', 'both']), status: z.enum(['active', 'used', 'expired']),
+  promotionId: z.string().nullable(), promotionName: z.string().nullable(), expiresOn: BusinessDate.nullable(),
+  maxUses: z.number().int().nullable(), uses: z.number().int()
+})
+export const FolioListDto = z.object({ items: z.array(FolioDto), total: z.number().int(), shown: z.number().int() })
 
 /* Empleados y bitácora */
 
@@ -234,7 +243,12 @@ export const StatsDto = z.object({
   refunds: z.object({ sales: z.number().int(), amount: MoneyDto }),
   complexes: z.array(z.object({
     complexId: z.string(), name: z.string(), sales: z.number().int(), tickets: z.number().int(), revenue: MoneyDto, occupancy: OccupancyDto
-  }))
+  })),
+  discounts: z.object({
+    total: MoneyDto, salesWithDiscount: z.number().int(),
+    promotions: z.array(z.object({ promotionId: z.string(), name: z.string(), sales: z.number().int(), discount: MoneyDto })),
+    foliosIssued: z.number().int(), foliosUsed: z.number().int(), folioRedemptions: z.number().int()
+  })
 })
 
 export type MoneyJson = z.input<typeof MoneyDto>

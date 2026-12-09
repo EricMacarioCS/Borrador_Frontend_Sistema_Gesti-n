@@ -7,7 +7,7 @@ import { useId, useState, type FormEvent, type ReactNode } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Check, Gift, Info, Percent, Save, Tag, Ticket, TicketPercent } from 'lucide-react'
 import ActionButton, { actionStatus, DONE_PAUSE_MS } from '@/shared/ui/ActionButton'
-import { keys, useClubLevels, useProducts, usePromotionKinds } from '@/app/queries'
+import { keys, useBanners, useClubLevels, useProducts, usePromotionKinds } from '@/app/queries'
 import { useServices } from '@/app/services'
 import { useSession } from '@/app/stores/session'
 import type { Promotion, PromotionBenefit, PromotionInput, PromotionRules } from '@/domain/models'
@@ -19,7 +19,7 @@ import BaseDialog from '@/shared/ui/BaseDialog'
 import MoneyInput from '@/shared/ui/MoneyInput'
 import MultiSelect from '@/shared/ui/MultiSelect'
 import { useDraft } from '@/shared/hooks/draft'
-import { toast, toastError } from '@/shared/hooks/feedback'
+import { confirmAction, toast, toastError } from '@/shared/hooks/feedback'
 import { clone } from '@/shared/lib/clone'
 import { addDays } from '@/shared/lib/datetime'
 import { formatMoney } from '@/shared/lib/money'
@@ -34,7 +34,8 @@ const intOrNull = (text: string) => (text.trim() === '' ? null : Number.parseInt
 
 export default function PromotionDialog({ mode, onClose }: { mode: PromotionDialogMode | null; onClose: () => void }) {
   const store = useSession()
-  const { promotions } = useServices()
+  const { promotions, content } = useServices()
+  const banners = useBanners()
   const levels = useClubLevels()
   const kinds = usePromotionKinds()
   const queryClient = useQueryClient()
@@ -83,12 +84,29 @@ export default function PromotionDialog({ mode, onClose }: { mode: PromotionDial
       const input: PromotionInput = { ...d, name: d.name.trim(), complexIds: d.appliesToAll ? [] : d.complexIds, validTo: d.validTo || null, rules }
       return editing ? promotions.update(editing.id, { ...input, version: editing.version }) : promotions.create(input)
     },
-    onSuccess: saved => {
+    onSuccess: async saved => {
       void queryClient.invalidateQueries({ queryKey: keys.promotions() })
       void queryClient.invalidateQueries({ queryKey: keys.activity() })
-      toast(saved.rules.requiresCode
-        ? `${saved.name} se guardó. Pide folio: todavía no se pueden dar de alta folios desde gestión, así que nadie podrá usarla aún.`
-        : `${saved.name} se guardó.`, saved.rules.requiresCode ? 'info' : 'success')
+      toast(`${saved.name} se guardó.`)
+      // Duplicar crea otro id: los banners de la original seguirían llevando a ella. Se ofrece pasarlos en el mismo paso.
+      const original = mode?.copy ? mode.promotion : null
+      const linked = original ? (banners.data ?? []).filter(b => b.promotionId === original.id) : []
+      if (original && linked.length && await confirmAction({
+        title: 'Pasar los banners a la copia',
+        text: `${linked.length === 1 ? 'Un banner lleva' : `${linked.length} banners llevan`} a «${original.name}». La copia es otra promoción: si no los pasas, seguirán llevando a la original.`,
+        confirmLabel: linked.length === 1 ? 'Sí, pasarlo' : 'Sí, pasarlos'
+      })) {
+        try {
+          const moved = await content.relinkBanners(original.id, saved.id)
+          void queryClient.invalidateQueries({ queryKey: keys.banners() })
+          toast(`${moved === 1 ? 'Un banner ahora lleva' : `${moved} banners ahora llevan`} a ${saved.name}.`)
+        } catch (error) { toastError(error) }
+      }
+      // Pide folio y todavía no tiene: nadie la podrá usar hasta dar de alta sus folios.
+      if (saved.rules.requiresCode) {
+        const folios = await promotions.listFolios({ promotionId: saved.id, status: 'active' }).catch(() => null)
+        if (folios && folios.total === 0) toast(`${saved.name} pide folio y todavía no tiene ninguno activo: créalos en la pestaña Folios.`, 'info')
+      }
       setTimeout(() => { onClose(); save.reset() }, DONE_PAUSE_MS)
     },
     onError: toastError
@@ -355,7 +373,7 @@ export default function PromotionDialog({ mode, onClose }: { mode: PromotionDial
                   <Toggle checked={r.requiresCode} onChange={requiresCode => setRules({ requiresCode })} label="Pide folio (cupón)"
                     hint="Solo se aplica si el cliente captura un folio válido." />
                 </div>
-                {r.requiresCode && <p className="notice small warning">Todavía no se pueden dar de alta folios desde gestión: hasta que exista ese módulo, nadie podrá usar esta promoción.</p>}
+                {r.requiresCode && <p className="notice small">Solo se aplica con un folio válido: dalos de alta en la pestaña Folios después de guardar.</p>}
               </Section>
             </>
           )}

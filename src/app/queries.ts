@@ -4,6 +4,7 @@
  */
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import type { ScreeningQuery, StatsQuery } from '@/domain/ports'
+import type { FolioQuery } from '@/domain/models'
 import { useServices } from './services'
 
 export const keys = {
@@ -23,6 +24,7 @@ export const keys = {
   promotions: () => ['promotions'] as const,
   clubLevels: () => ['club-levels'] as const,
   promotionKinds: () => ['promotion-kinds'] as const,
+  folios: (query?: FolioQuery) => (query ? ['folios', query] as const : ['folios'] as const),
   banners: () => ['content', 'banners'] as const,
   employees: () => ['employees'] as const,
   roles: () => ['roles'] as const,
@@ -123,6 +125,11 @@ export function usePriceHistory(complexId: string | null, enabled: boolean) {
 export function usePromotions() {
   const { promotions } = useServices()
   return useQuery({ queryKey: keys.promotions(), queryFn: ({ signal }) => promotions.list(signal) })
+}
+
+export function useFolios(query: FolioQuery, enabled = true) {
+  const { promotions } = useServices()
+  return useQuery({ queryKey: keys.folios(query), queryFn: ({ signal }) => promotions.listFolios(query, signal), enabled, placeholderData: previous => previous })
 }
 
 /** Los tipos casi no cambian: se piden una vez por sesión. */

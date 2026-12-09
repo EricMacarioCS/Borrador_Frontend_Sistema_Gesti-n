@@ -1,6 +1,6 @@
 /** Tarifas, dulcería, promociones y Club. */
 import { PROJECTIONS, PROMOTION_KINDS, ROOM_TYPES, emptyPromotionRules } from '../fixtures'
-import type { CatalogRec, PriceRec, ProductRec, PromotionRec, PromotionRulesRec, RuleRec, TicketPriceHistoryRec } from '../store'
+import type { CatalogRec, FolioRec, PriceRec, ProductRec, PromotionRec, PromotionRulesRec, RuleRec, TicketPriceHistoryRec } from '../store'
 import {
   body, cents, checkVersion, fail, integer, invalid, isoDate, list, logActivity, money, nextId, noContent, nullableText, ok,
   inScope, requireChain, requireScope, route, strings, text, type Context
@@ -458,6 +458,100 @@ route('PUT', '/promotions/:id', 'promotions.manage', ctx => {
   Object.assign(promotion, readPromotion(ctx, promotion), { version: promotion.version + 1 })
   logActivity(ctx, 'Promociones', `Actualizó la promoción ${promotion.name}.`)
   return ok(promotion)
+})
+
+/* Folios (cupones): igual que el servidor, nunca los comprobantes WEB- ni el tipo Compra. */
+
+const FOLIO_KINDS = ['promotional', 'corporate', 'cinepass', 'mastercard-2x1']
+const FOLIO_USES = ['tickets', 'concessions', 'both']
+const CODE_ALPHABET = '23456789ABCDEFGHJKMNPQRSTUVWXYZ'
+const newCode = (prefix: string | null) => {
+  const body = Array.from({ length: 8 }, () => CODE_ALPHABET[Math.floor(Math.random() * CODE_ALPHABET.length)]).join('')
+  return prefix ? `${prefix}-${body}` : body
+}
+const todayOf = (ctx: Context) => new Date(ctx.now).toISOString().slice(0, 10)
+const folioStatus = (ctx: Context, f: FolioRec) => (f.status === 'active' && f.expiresOn && f.expiresOn < todayOf(ctx) ? 'expired' : f.status)
+const folioJson = (ctx: Context, f: FolioRec) => ({ ...f, status: folioStatus(ctx, f) })
+
+route('GET', '/folios', 'promotions.manage', ctx => {
+  const promotionId = ctx.request.query.get('promotionId')
+  const status = ctx.request.query.get('status')
+  const search = ctx.request.query.get('search')?.toUpperCase()
+  const all = ctx.state.folios.filter(f => !f.code.startsWith('WEB-'))
+    .filter(f => !promotionId || f.promotionId === promotionId)
+    .filter(f => !search || f.code.includes(search))
+    .filter(f => !status || folioStatus(ctx, f) === status)
+  const items = all.slice(0, 300).map(f => folioJson(ctx, f))
+  return ok({ items, total: all.length, shown: items.length })
+})
+
+function readFolio(ctx: Context, input: Record<string, unknown>) {
+  const kind = typeof input.kind === 'string' ? input.kind : ''
+  if (!FOLIO_KINDS.includes(kind)) invalid('Tipo de folio desconocido.', 'kind')
+  const use = typeof input.use === 'string' ? input.use : 'tickets'
+  if (!FOLIO_USES.includes(use)) invalid('Uso del folio desconocido.', 'use')
+  const promotion = ctx.state.promotions.find(p => p.id === input.promotionId) ?? invalid('La promoción no existe.', 'promotionId')
+  if (promotion.validTo && promotion.validTo < todayOf(ctx)) invalid(`La promoción ${promotion.name} ya terminó.`, 'promotionId')
+  const expiresOn = isoDate(input, 'expiresOn', 'Vencimiento', true)
+  if (expiresOn && expiresOn < todayOf(ctx)) invalid('El vencimiento ya pasó.', 'expiresOn')
+  const maxUses = input.unlimited === true ? null : integer({ maxUses: input.maxUses ?? 1 }, 'maxUses', 'Los usos por folio', 1, 100_000)
+  return { kind, use, promotionId: promotion.id, promotionName: promotion.name, expiresOn, maxUses }
+}
+
+route('POST', '/folios', 'promotions.manage', ctx => {
+  requireChain(ctx, 'los folios')
+  const input = body(ctx)
+  const typed = typeof input.code === 'string' ? input.code.trim().toUpperCase() : ''
+  if (typed && !/^[A-Z0-9-]{4,30}$/.test(typed)) invalid('El código lleva de 4 a 30 letras, números o guiones.', 'code')
+  if (typed.startsWith('WEB-')) invalid('Los códigos WEB- son de las compras de la página web.', 'code')
+  const code = typed || newCode(null)
+  if (ctx.state.folios.some(f => f.code === code)) fail(409, 'DUPLICATE', `Ya existe un folio con el código ${code}.`)
+  const folio: FolioRec = { id: nextId(ctx.state, 'fol'), version: 1, code, status: 'active', uses: 0, ...readFolio(ctx, input) }
+  ctx.state.folios.unshift(folio)
+  logActivity(ctx, 'Promociones', `Dio de alta el folio ${code} de ${folio.promotionName}.`)
+  return ok(folioJson(ctx, folio), 201)
+})
+
+route('POST', '/folios/batch', 'promotions.manage', ctx => {
+  requireChain(ctx, 'los folios')
+  const input = body(ctx)
+  const count = integer(input, 'count', 'La cantidad de folios', 1, 1000)
+  const prefix = typeof input.prefix === 'string' && input.prefix.trim() ? input.prefix.trim().toUpperCase().replace(/-+$/, '') : null
+  if (prefix && !/^[A-Z0-9]{1,12}$/.test(prefix)) invalid('El prefijo lleva de 1 a 12 letras o números.', 'prefix')
+  if (prefix === 'WEB') invalid('El prefijo WEB es de las compras de la página web.', 'prefix')
+  const values = readFolio(ctx, input)
+  const taken = new Set(ctx.state.folios.map(f => f.code))
+  const codes: string[] = []
+  while (codes.length < count) {
+    const code = newCode(prefix)
+    if (!taken.has(code)) { taken.add(code); codes.push(code) }
+  }
+  ctx.state.folios.unshift(...codes.map(code => ({ id: nextId(ctx.state, 'fol'), version: 1, code, status: 'active' as const, uses: 0, ...values })))
+  logActivity(ctx, 'Promociones', `Dio de alta ${count} ${count === 1 ? 'folio' : 'folios'} de ${values.promotionName}.`)
+  return ok({ codes }, 201)
+})
+
+route('PUT', '/folios/:id', 'promotions.manage', ctx => {
+  requireChain(ctx, 'los folios')
+  const folio = ctx.state.folios.find(f => f.id === ctx.params[0] && !f.code.startsWith('WEB-')) ?? fail(404, 'NOT_FOUND')
+  const input = body(ctx)
+  checkVersion(folio, input.version)
+  const expiresOn = isoDate(input, 'expiresOn', 'Vencimiento', true)
+  const maxUses = input.unlimited === true ? null : integer({ maxUses: input.maxUses ?? 1 }, 'maxUses', 'Los usos por folio', 1, 100_000)
+  if (maxUses !== null && maxUses < folio.uses) invalid(`Ya se usó ${folio.uses} ${folio.uses === 1 ? 'vez' : 'veces'}: el máximo no puede ser menor.`, 'maxUses')
+  Object.assign(folio, { expiresOn, maxUses, status: folio.status === 'active' && maxUses !== null && folio.uses >= maxUses ? 'used' : folio.status, version: folio.version + 1 })
+  logActivity(ctx, 'Promociones', `Cambió el folio ${folio.code}.`)
+  return ok(folioJson(ctx, folio))
+})
+
+route('PUT', '/folios/:id/cancel', 'promotions.manage', ctx => {
+  requireChain(ctx, 'los folios')
+  const folio = ctx.state.folios.find(f => f.id === ctx.params[0] && !f.code.startsWith('WEB-')) ?? fail(404, 'NOT_FOUND')
+  checkVersion(folio, body(ctx).version)
+  if (folioStatus(ctx, folio) !== 'active') fail(409, 'RESOURCE_IN_USE', 'Solo se cancela un folio activo.')
+  Object.assign(folio, { status: 'expired', version: folio.version + 1 })
+  logActivity(ctx, 'Promociones', `Canceló el folio ${folio.code}.`)
+  return ok(folioJson(ctx, folio))
 })
 
 /** Pausar o reanudar: no toca la vigencia. */

@@ -162,6 +162,8 @@ export const fromPromotionInput = (input: M.PromotionInput) => {
 
 export const toPromotionKind = (dto: Out<typeof S.PromotionKindDto>): M.PromotionKind => dto
 
+export const toFolio = (dto: Out<typeof S.FolioDto>): M.Folio => dto
+
 export const toClubLevel = (dto: Out<typeof S.ClubLevelDto>): M.ClubLevel => dto
 
 export const toBanner = (dto: Out<typeof S.BannerDto>): M.Banner => dto
@@ -224,5 +226,10 @@ export const toStats = (dto: Out<typeof S.StatsDto>): M.Stats => ({
   refunds: { sales: dto.refunds.sales, amountCents: cents(dto.refunds.amount) },
   complexes: dto.complexes.map(c => ({
     id: c.complexId, name: c.name, sales: c.sales, tickets: c.tickets, revenueCents: cents(c.revenue), occupancy: toOccupancy(c.occupancy)
-  }))
+  })),
+  discounts: {
+    totalCents: cents(dto.discounts.total), salesWithDiscount: dto.discounts.salesWithDiscount,
+    promotions: dto.discounts.promotions.map(p => ({ id: p.promotionId, name: p.name, sales: p.sales, discountCents: cents(p.discount) })),
+    foliosIssued: dto.discounts.foliosIssued, foliosUsed: dto.discounts.foliosUsed, folioRedemptions: dto.discounts.folioRedemptions
+  }
 })

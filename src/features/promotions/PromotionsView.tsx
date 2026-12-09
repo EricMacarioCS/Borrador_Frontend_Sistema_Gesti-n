@@ -7,6 +7,7 @@ import { useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { CalendarX, Check, Copy, Info, Pause, Pencil, Play, Plus } from 'lucide-react'
 import ClubLevels from './ClubLevels'
+import FoliosPanel from './FoliosPanel'
 import PromotionDialog, { type PromotionDialogMode } from './PromotionDialog'
 import { keys, useClubLevels, usePromotionKinds, usePromotions } from '@/app/queries'
 import { useServices } from '@/app/services'
@@ -41,7 +42,7 @@ export default function PromotionsView() {
     projectionName: (code: string) => store.reference?.projections.find(p => p.code === code)?.name ?? code,
     productName: () => 'un producto', formatMoney
   }
-  const [tab, setTab] = useState<'promotions' | 'club'>('promotions')
+  const [tab, setTab] = useState<'promotions' | 'folios' | 'club'>('promotions')
   const [filter, setFilter] = useState<Status>('active')
   const [dialog, setDialog] = useState<PromotionDialogMode | null>(null)
   const today = store.today()
@@ -109,7 +110,7 @@ export default function PromotionsView() {
       <div className="page-head">
         <div>
           <p className="eyebrow">Comercial</p>
-          <h1>{tab === 'promotions' ? 'Promociones' : 'Niveles del Club'}</h1>
+          <h1>{tab === 'promotions' ? 'Promociones' : tab === 'folios' ? 'Folios' : 'Niveles del Club'}</h1>
         </div>
         {tab === 'promotions' && canEdit && (
           <div className="page-actions">
@@ -120,6 +121,7 @@ export default function PromotionsView() {
 
       <div className="tabs" role="tablist" aria-label="Secciones">
         <button type="button" role="tab" aria-selected={tab === 'promotions'} onClick={() => setTab('promotions')}>Promociones</button>
+        <button type="button" role="tab" aria-selected={tab === 'folios'} onClick={() => setTab('folios')}>Folios</button>
         <button type="button" role="tab" aria-selected={tab === 'club'} onClick={() => setTab('club')}>Niveles del Club</button>
       </div>
 
@@ -185,7 +187,7 @@ export default function PromotionsView() {
             </div>
           </StateView>
         </>
-      ) : <ClubLevels />}
+      ) : tab === 'folios' ? <FoliosPanel canEdit={canEdit} /> : <ClubLevels />}
 
       <PromotionDialog mode={dialog} onClose={() => setDialog(null)} />
     </section>

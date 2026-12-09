@@ -378,6 +378,45 @@ describe('promociones con reglas', () => {
   })
 })
 
+describe('folios y banners ligados', () => {
+  it('un lote de folios da códigos únicos con prefijo; cancelar deja el folio vencido', async () => {
+    const ports = await signedIn('admin-s')
+    const before = await ports.promotions.listFolios({ promotionId: 'promo-imax' })
+    const codes = await ports.promotions.createFolios({ count: 20, prefix: 'navi', kind: 'promotional', use: 'tickets', promotionId: 'promo-imax', expiresOn: null, maxUses: 1 })
+    expect(new Set(codes).size).toBe(20)
+    expect(codes.every(c => /^NAVI-[2-9A-HJKMNP-Z]{8}$/.test(c))).toBe(true)
+    expect((await ports.promotions.listFolios({ promotionId: 'promo-imax' })).total).toBe(before.total + 20)
+    expect((await rejection(ports.promotions.createFolio({ code: 'WEB-1234', kind: 'promotional', use: 'tickets', promotionId: 'promo-imax', expiresOn: null, maxUses: 1 }))).code)
+      .toBe('VALIDATION_FAILED')
+
+    const folio = await ports.promotions.createFolio({ code: null, kind: 'corporate', use: 'both', promotionId: 'promo-imax', expiresOn: null, maxUses: null })
+    const cancelled = await ports.promotions.cancelFolio(folio.id, folio.version)
+    expect(cancelled.status).toBe('expired')
+    expect((await rejection(ports.promotions.cancelFolio(folio.id, cancelled.version))).code).toBe('RESOURCE_IN_USE')
+  })
+
+  it('un banner ligado lleva a la tarjeta de su promoción y pasa a la copia', async () => {
+    const ports = await signedIn('admin-t')
+    const banner = await ports.content.createBanner({
+      title: 'Jueves IMAX', imageUrl: '/banners/imax.jpg', targetUrl: '/lo-que-sea', startsOn: today(), endsOn: null, active: true, appliesToAll: true,
+      complexIds: [], promotionId: 'promo-imax'
+    })
+    expect(banner.targetUrl).toBe('/promociones#promo-promo-imax')
+    expect(await ports.content.relinkBanners('promo-imax', 'promo-martes')).toBe(1)
+    const moved = (await ports.content.listBanners()).find(b => b.id === banner.id)!
+    expect(moved).toMatchObject({ promotionId: 'promo-martes', targetUrl: '/promociones#promo-promo-martes' })
+  })
+
+  it('las estadísticas reparten el descuento entre las promociones aplicadas', async () => {
+    const admin = await signedIn('admin')
+    const stats = await admin.stats.get({ from: addDays(today(), -6), to: today() })
+    const d = stats.discounts
+    expect(d.promotions.reduce((sum, p) => sum + p.discountCents, 0)).toBe(d.totalCents)
+    expect(d.salesWithDiscount).toBeLessThanOrEqual(stats.sales.sales)
+    expect(d.foliosUsed).toBeLessThanOrEqual(d.foliosIssued)
+  })
+})
+
 describe('dulcería', () => {
   it('marcar un producto como no disponible solo cambia ese complejo y queda en la bitácora', async () => {
     const ports = await signedIn('admin-o')

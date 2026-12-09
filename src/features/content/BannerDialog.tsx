@@ -1,13 +1,14 @@
 /**
  * Crear o editar un banner en un formulario corto con vista previa en vivo. Lo común ya viene lleno
  * (empieza hoy, dura un mes, publicado, toda la cadena) y el enlace y la vigencia se eligen con un clic.
+ * Puede llevar a una promoción: se liga por su id y el enlace a su tarjeta lo pone el servidor.
  */
 import { useId, useState, type FormEvent } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Check, Save } from 'lucide-react'
 import BannerPreview from './BannerPreview'
 import { pageInsteadOfImage } from './bannerImage'
-import { keys } from '@/app/queries'
+import { keys, usePromotions } from '@/app/queries'
 import { useServices } from '@/app/services'
 import { useSession } from '@/app/stores/session'
 import type { Banner, BannerInput } from '@/domain/models'
@@ -34,20 +35,39 @@ export default function BannerDialog({ open, banner, onClose }: { open: boolean;
   const queryClient = useQueryClient()
   const id = useId()
 
+  const promotions = usePromotions()
   const { draft: d, update, dirty, touched, setTouched } = useDraft<BannerInput>(open, () => {
     if (!banner) {
       const today = store.today()
-      return { title: '', imageUrl: '', targetUrl: '/promociones', startsOn: today, endsOn: addDays(today, 29), active: true, appliesToAll: true, complexIds: [] }
+      return { title: '', imageUrl: '', targetUrl: '/promociones', startsOn: today, endsOn: addDays(today, 29), active: true, appliesToAll: true, complexIds: [], promotionId: null }
     }
     const { id: _i, version: _v, ...rest } = banner
     return { ...rest, complexIds: [...rest.complexIds] }
   })
 
+  // Lleva a una promoción o a otra página; al abrir, según lo que ya tenía.
+  const today = store.today()
+  const [linkToPromotion, setLinkToPromotion] = useState(false)
+  const [wasOpen, setWasOpen] = useState(open)
+  if (open !== wasOpen) { setWasOpen(open); if (open) setLinkToPromotion(!!banner?.promotionId) }
+
   const problem = !d.title.trim() ? 'Escribe el título.'
     : !isSafeLink(d.imageUrl.trim()) ? 'La imagen debe empezar con / o https:// y no llevar espacios.'
-      : !isSafeLink(d.targetUrl.trim()) ? 'El enlace debe empezar con / o https:// y no llevar espacios.'
+      : d.promotionId === null && !isSafeLink(d.targetUrl.trim()) ? 'El enlace debe empezar con / o https:// y no llevar espacios.'
+        : linkToPromotion && !d.promotionId ? 'Elige la promoción a la que lleva.'
         : d.endsOn && d.endsOn < d.startsOn ? 'El banner termina antes de empezar.'
           : !d.appliesToAll && !d.complexIds.length ? 'Elige al menos un complejo.' : null
+
+  /* Lleva a una promoción: se ofrecen las que no han terminado (y la que ya tenía, aunque haya terminado). */
+  const promotionOptions = (promotions.data ?? [])
+    .filter(p => !p.validTo || p.validTo >= today || p.id === d.promotionId)
+    .sort((a, b) => a.name.localeCompare(b.name, 'es'))
+  const linked = promotions.data?.find(p => p.id === d.promotionId)
+  function pickPromotion(promotionId: string) {
+    const promotion = promotions.data?.find(p => p.id === promotionId)
+    // Sin título todavía, se propone el de la promoción.
+    update({ promotionId: promotionId || null, ...(promotion && !d.title.trim() ? { title: promotion.name } : {}) })
+  }
 
   /* La página web oculta los banners cuya imagen no carga: se avisa aquí, antes de guardar. */
   const [imageCheck, setImageCheck] = useState<{ src: string; loaded: boolean } | null>(null)
@@ -58,7 +78,7 @@ export default function BannerDialog({ open, banner, onClose }: { open: boolean;
   const save = useMutation({
     mutationFn: () => {
       const input: BannerInput = {
-        ...d, title: d.title.trim(), imageUrl: d.imageUrl.trim(), targetUrl: d.targetUrl.trim(),
+        ...d, title: d.title.trim(), imageUrl: d.imageUrl.trim(), targetUrl: d.targetUrl.trim(), promotionId: linkToPromotion ? d.promotionId : null,
         endsOn: d.endsOn || null, complexIds: d.appliesToAll ? [] : d.complexIds
       }
       return banner ? content.updateBanner(banner.id, { ...input, version: banner.version }) : content.createBanner(input)
@@ -113,14 +133,37 @@ export default function BannerDialog({ open, banner, onClose }: { open: boolean;
 
         <fieldset className="full ban-fieldset">
           <legend>Al pulsarlo lleva a</legend>
-          <div className="chips" role="group" aria-label="Enlaces rápidos">
-            {LINKS.map(link => (
-              <button key={link.url} type="button" className="chip" aria-pressed={d.targetUrl === link.url} onClick={() => update({ targetUrl: link.url })}>
-                {d.targetUrl === link.url && <Check size={14} aria-hidden="true" />}{link.label}
-              </button>
-            ))}
+          <div className="ban-segmented" role="radiogroup" aria-label="A dónde lleva">
+            <button type="button" role="radio" aria-checked={linkToPromotion} onClick={() => setLinkToPromotion(true)}>Una promoción</button>
+            <button type="button" role="radio" aria-checked={!linkToPromotion} onClick={() => setLinkToPromotion(false)}>Otra página</button>
           </div>
-          <input aria-label="Enlace" value={d.targetUrl} onChange={e => update({ targetUrl: e.target.value })} className="input" maxLength={500} placeholder="/peliculas/ciudad-de-sombras o https://…" />
+          {linkToPromotion ? (
+            <>
+              <select aria-label="Promoción" className="select" value={d.promotionId ?? ''} onChange={e => pickPromotion(e.target.value)}>
+                <option value="">{promotions.isPending ? 'Cargando promociones…' : 'Elige la promoción'}</option>
+                {promotionOptions.map(p => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}{p.validTo && p.validTo < today ? ' (ya terminó)' : p.validFrom > today ? ' (próxima)' : !p.active ? ' (en pausa)' : ''}
+                  </option>
+                ))}
+              </select>
+              <p className="field-hint">
+                {linked ? <>Lleva a la tarjeta de la promoción: <code>/promociones#promo-{linked.id}</code>.</> : 'El enlace a su tarjeta se pone solo.'}
+                {linked && !linked.active && ' Está en pausa: no se verá en el sitio hasta reanudarla.'}
+              </p>
+            </>
+          ) : (
+            <>
+              <div className="chips" role="group" aria-label="Enlaces rápidos">
+                {LINKS.map(link => (
+                  <button key={link.url} type="button" className="chip" aria-pressed={d.targetUrl === link.url} onClick={() => update({ targetUrl: link.url })}>
+                    {d.targetUrl === link.url && <Check size={14} aria-hidden="true" />}{link.label}
+                  </button>
+                ))}
+              </div>
+              <input aria-label="Enlace" value={d.targetUrl} onChange={e => update({ targetUrl: e.target.value })} className="input" maxLength={500} placeholder="/peliculas/ciudad-de-sombras o https://…" />
+            </>
+          )}
         </fieldset>
 
         <fieldset className="full ban-fieldset">

@@ -35,6 +35,7 @@ public static class DependencyInjection
         services.AddScoped<ProductsService>();
         services.AddScoped<CatalogService>();
         services.AddScoped<PromotionsService>();
+        services.AddScoped<FoliosService>();
         services.AddScoped<ContentService>();
         services.AddScoped<EmployeesService>();
         services.AddScoped<ActivityService>();

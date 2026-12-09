@@ -54,7 +54,12 @@ export interface PromotionRec {
 export interface ClubLevelRec { id: string; version: number; name: string; minVisits: number; maxVisits: number | null; pointsPercent: number; benefits: string }
 export interface BannerRec {
   id: string; version: number; title: string; imageUrl: string; targetUrl: string; startsOn: string; endsOn: string | null
-  active: boolean; appliesToAll: boolean; complexIds: string[]
+  active: boolean; appliesToAll: boolean; complexIds: string[]; promotionId: string | null
+}
+/** Folio en la forma del contrato del API. */
+export interface FolioRec {
+  id: string; version: number; code: string; kind: string; use: string; status: 'active' | 'used' | 'expired'
+  promotionId: string | null; promotionName: string | null; expiresOn: string | null; maxUses: number | null; uses: number
 }
 export interface RoleRec {
   id: string; version: number; name: string; isManager: boolean; responsibilities: string; area: string
@@ -111,6 +116,7 @@ export interface MockState {
   /** Boletos vendidos por función. Los registra el sitio web; la gestión solo los consulta para proteger la función. */
   ticketSales: Record<string, number>
   banners: BannerRec[]
+  folios: FolioRec[]
   roles: RoleRec[]
   employees: EmployeeRec[]
   activity: ActivityRec[]

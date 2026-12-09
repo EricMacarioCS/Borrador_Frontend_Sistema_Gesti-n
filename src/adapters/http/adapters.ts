@@ -220,6 +220,26 @@ export function createHttpAdapters(options: HttpAdapterOptions): Omit<Services, 
         const body = { ...M.fromPromotionInput(input), version }
         return M.toPromotion(M.parse(S.PromotionDto, await http.put(path('/promotions/{id}', id), { body }), 'promotion'))
       },
+      async listFolios(query, signal) {
+        const body = await http.get('/folios', { query: { promotionId: query.promotionId, status: query.status, search: query.search }, signal })
+        const parsed = M.parse(S.FolioListDto, body, 'folios')
+        return { items: parsed.items.map(M.toFolio), total: parsed.total, shown: parsed.shown }
+      },
+      async createFolio({ maxUses, ...input }) {
+        const body = await http.post('/folios', { body: { ...input, maxUses, unlimited: maxUses === null } })
+        return M.toFolio(M.parse(S.FolioDto, body, 'folio'))
+      },
+      async createFolios({ maxUses, ...input }) {
+        const body = await http.post('/folios/batch', { body: { ...input, maxUses, unlimited: maxUses === null } })
+        return M.parse(z.object({ codes: z.array(z.string()) }), body, 'folios-batch').codes
+      },
+      async updateFolio(id, { maxUses, ...input }) {
+        const body = await http.put(path('/folios/{id}', id), { body: { ...input, maxUses, unlimited: maxUses === null } })
+        return M.toFolio(M.parse(S.FolioDto, body, 'folio'))
+      },
+      async cancelFolio(id, version) {
+        return M.toFolio(M.parse(S.FolioDto, await http.put(path('/folios/{id}/cancel', id), { body: { version } }), 'folio'))
+      },
       async setActive(id, active, version) {
         return M.toPromotion(M.parse(S.PromotionDto, await http.put(path('/promotions/{id}/active', id), { body: { version, active } }), 'promotion'))
       },
@@ -239,6 +259,10 @@ export function createHttpAdapters(options: HttpAdapterOptions): Omit<Services, 
       },
       async removeBanner(id, version) {
         await http.delete(path('/banners/{id}', id), { query: { version } })
+      },
+      async relinkBanners(fromPromotionId, toPromotionId) {
+        const body = await http.post('/banners/relink', { body: { fromPromotionId, toPromotionId } })
+        return M.parse(z.object({ moved: z.number().int() }), body, 'banners-relink').moved
       }
     },
 

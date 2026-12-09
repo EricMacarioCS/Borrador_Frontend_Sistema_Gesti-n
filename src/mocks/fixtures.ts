@@ -4,8 +4,10 @@
  * productos de la cadena con reglas de personalización y catálogo propio por complejo.
  * Usan los mismos complejos y películas que el borrador del sitio web.
  */
+
 import { dateInZone, DEFAULT_TIME_ZONE } from '@/shared/lib/datetime'
 import type { Permission } from '@/domain/models'
+import type { FolioRec } from './store'
 
 export const TIME_ZONE = DEFAULT_TIME_ZONE
 export const CLEANING_MINUTES = 20
@@ -250,9 +252,9 @@ export const PROMOTION_SEEDS = [
   { id: 'promo-martes', name: '2×1 todos los martes', kind: '2x1', description: 'Dos boletos al precio de uno en salas tradicionales 2D.', restrictions: 'En cada par no se cobra el boleto de menor precio. No es acumulable.',
     validFrom: -30, validTo: 120, appliesToAll: true, complexIds: [] as string[], clubLevelId: null as string | null, active: true,
     rules: { ...emptyPromotionRules(), benefit: '2x1', weekdays: [2], roomTypes: ['traditional'], projections: ['2d'], minTickets: 2 } },
-  { id: 'promo-imax', name: 'Jueves IMAX', kind: 'descuento', description: '20 % menos en boletos IMAX.', restrictions: 'Solo funciones de jueves. No es acumulable.',
+  { id: 'promo-imax', name: 'Jueves IMAX', kind: 'descuento', description: '20 % menos en boletos IMAX con tu código.', restrictions: 'Solo funciones de jueves. Necesitas un folio. No es acumulable.',
     validFrom: -30, validTo: 60, appliesToAll: true, complexIds: [], clubLevelId: null, active: true,
-    rules: { ...emptyPromotionRules(), benefit: 'percent', percent: 20, weekdays: [4], roomTypes: ['imax'], maxTickets: 4 } },
+    rules: { ...emptyPromotionRules(), benefit: 'percent', percent: 20, weekdays: [4], roomTypes: ['imax'], maxTickets: 4, requiresCode: true } },
   { id: 'promo-puntos', name: 'Puntos dobles', kind: 'beneficio_nivel', description: 'El doble de puntos de viernes a domingo.', restrictions: 'Solo socios del Club. Solo cuenta para boletos.',
     validFrom: -30, validTo: 90, appliesToAll: false, complexIds: ['xal-centro', 'ver-boulevard', 'boca-costa'], clubLevelId: 'lvl-fanatico', active: true,
     rules: emptyPromotionRules() },
@@ -269,9 +271,9 @@ export const CLUB_LEVEL_SEEDS = [
 /* Contenido */
 
 export const BANNER_SEEDS = [
-  { id: 'ban-1', title: '2×1 los martes', imageUrl: '/banners/martes-2x1.jpg', targetUrl: '/promociones', startsOn: -10, endsOn: 60 as number | null, active: true, appliesToAll: true, complexIds: [] as string[] },
-  { id: 'ban-2', title: 'Pide tu dulcería en línea', imageUrl: '/banners/dulceria.jpg', targetUrl: '/dulceria', startsOn: -30, endsOn: null, active: true, appliesToAll: true, complexIds: [] },
-  { id: 'ban-3', title: 'Preventa Ciudad de sombras', imageUrl: '/banners/ciudad-de-sombras.jpg', targetUrl: '/peliculas/ciudad-de-sombras', startsOn: -2, endsOn: 9, active: true, appliesToAll: false, complexIds: ['xal-centro', 'boca-costa'] }
+  { id: 'ban-1', title: '2×1 los martes', imageUrl: '/banners/martes-2x1.jpg', targetUrl: '/promociones#promo-promo-martes', startsOn: -10, endsOn: 60 as number | null, active: true, appliesToAll: true, complexIds: [] as string[], promotionId: 'promo-martes' as string | null },
+  { id: 'ban-2', title: 'Pide tu dulcería en línea', imageUrl: '/banners/dulceria.jpg', targetUrl: '/dulceria', startsOn: -30, endsOn: null, active: true, appliesToAll: true, complexIds: [], promotionId: null },
+  { id: 'ban-3', title: 'Preventa Ciudad de sombras', imageUrl: '/banners/ciudad-de-sombras.jpg', targetUrl: '/peliculas/ciudad-de-sombras', startsOn: -2, endsOn: 9, active: true, appliesToAll: false, complexIds: ['xal-centro', 'boca-costa'], promotionId: null }
 ]
 
 /* Empleados */
@@ -308,3 +310,9 @@ export function employeeSeeds() {
     }
   }))
 }
+
+/** Folios de ejemplo para «Jueves IMAX», que pide uno; algunos ya se usaron. Los WEB- son comprobantes de compra y no se listan. */
+export const FOLIO_SEEDS = ['IMAX-3KQ7MZ2P', 'IMAX-8WXR4T6N', 'IMAX-C5HJ9VQ2', 'IMAX-G2MN7XKD', 'IMAX-P9TR3WYB', 'IMAX-V4DZ8HQM'].map((code, i): Omit<FolioRec, 'version'> => ({
+  id: `fol-${i + 1}`, code, kind: 'promotional', use: 'tickets', status: i < 2 ? 'used' : 'active',
+  promotionId: 'promo-imax', promotionName: 'Jueves IMAX', expiresOn: null, maxUses: 1, uses: i < 2 ? 1 : 0
+}))

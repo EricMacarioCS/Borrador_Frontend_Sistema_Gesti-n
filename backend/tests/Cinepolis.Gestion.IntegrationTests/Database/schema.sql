@@ -5089,3 +5089,20 @@ CREATE TABLE public.promocion_formato (
 );
 
 ALTER TABLE public.banner_promo ADD COLUMN promocion_id integer REFERENCES public.promocion(promocion_id) ON DELETE SET NULL;
+
+-- Folios y descuentos de la misma migración de promociones v1.
+ALTER TABLE public.folio DROP CONSTRAINT folio_tipo_folio_check;
+ALTER TABLE public.folio DROP CONSTRAINT folio_tipo_uso_check;
+ALTER TABLE public.folio
+    ALTER COLUMN tipo_uso TYPE character varying(10),
+    ADD COLUMN promocion_id integer REFERENCES public.promocion(promocion_id) ON UPDATE CASCADE ON DELETE RESTRICT,
+    ADD COLUMN fecha_vencimiento date,
+    ADD COLUMN usos_max integer DEFAULT 1,
+    ADD COLUMN usos integer DEFAULT 0 NOT NULL,
+    ADD CONSTRAINT folio_tipo_folio_check CHECK (tipo_folio IN ('Compra', 'Corporativo', 'Mastercard2x1', 'Cinepass', 'Promocional')),
+    ADD CONSTRAINT folio_tipo_uso_check CHECK (tipo_uso IN ('boletos', 'alimentos', 'ambos')),
+    ADD CONSTRAINT folio_usos_check CHECK (usos >= 0 AND (usos_max IS NULL OR (usos_max > 0 AND usos <= usos_max)));
+ALTER TABLE public.venta ADD COLUMN descuento_total numeric(10,2) DEFAULT 0.00 NOT NULL CHECK (descuento_total >= 0);
+ALTER TABLE public.detalle_venta_promocion
+    ADD COLUMN monto_descuento numeric(10,2) DEFAULT 0.00 NOT NULL CHECK (monto_descuento >= 0),
+    ADD COLUMN folio_id integer REFERENCES public.folio(folio_id) ON UPDATE CASCADE ON DELETE RESTRICT;

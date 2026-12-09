@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   ArrowDownRight, ArrowUpRight, Building2, CalendarClock, ChartColumn, Clapperboard, CreditCard, Crown, Grid3x3, LayoutGrid, MonitorPlay,
-  Package, PieChart, Popcorn, Receipt, Store, Ticket, TicketPercent, TicketX, Users, Wallet
+  Package, PieChart, Popcorn, Receipt, Store, Tag, Ticket, TicketPercent, TicketX, Users, Wallet
 } from 'lucide-react'
 import { useStats } from '@/app/queries'
 import { useSession } from '@/app/stores/session'
@@ -110,7 +110,8 @@ function StatsBody({ stats, refreshing }: { stats: Stats; refreshing: boolean })
     { id: 'st-clientes', label: 'Clientes' },
     ...(stats.complexes.length > 1 ? [{ id: 'st-complejos', label: 'Complejos' }] : []),
     { id: 'st-funciones', label: 'Funciones' },
-    { id: 'st-dulceria', label: 'Dulcería' }
+    { id: 'st-dulceria', label: 'Dulcería' },
+    { id: 'st-promociones', label: 'Promociones' }
   ]
 
   return (
@@ -145,6 +146,10 @@ function StatsBody({ stats, refreshing }: { stats: Stats; refreshing: boolean })
       <Section id="st-dulceria" title="Dulcería" note={salesNote}>
         <Concessions stats={stats} />
       </Section>
+
+      <Section id="st-promociones" title="Promociones" note={salesNote}>
+        <Discounts stats={stats} />
+      </Section>
     </div>
   )
 }
@@ -167,14 +172,20 @@ function SectionNav({ sections }: { sections: { id: string; label: string }[] })
       if (visible) setCurrent(visible.target.id)
     }, { rootMargin: '-140px 0px -60% 0px' })
     nodes.forEach(n => observer.observe(n))
-    return () => observer.disconnect()
+    // Al final de la página la última sección ya no sube hasta arriba: se marca al llegar al fondo.
+    const atBottom = () => {
+      const root = document.documentElement
+      if (window.innerHeight + window.scrollY >= root.scrollHeight - 4) setCurrent(ids.split('|').at(-1)!)
+    }
+    window.addEventListener('scroll', atBottom, { passive: true })
+    return () => { observer.disconnect(); window.removeEventListener('scroll', atBottom) }
   }, [ids])
 
   return (
     <nav className="st-nav" ref={nav} aria-label="Secciones de estadísticas">
       {sections.map(s => (
         <button key={s.id} type="button" aria-current={current === s.id ? 'true' : undefined}
-          onClick={() => document.getElementById(s.id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>{s.label}</button>
+          onClick={() => { setCurrent(s.id); document.getElementById(s.id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }}>{s.label}</button>
       ))}
     </nav>
   )
@@ -687,5 +698,34 @@ function Concessions({ stats }: { stats: Stats }) {
         </Panel>
       </div>
     </div>
+  )
+}
+
+/* Promociones: lo que descontó la página web al cobrar (venta.descuento_total y detalle_venta_promocion) */
+
+function Discounts({ stats }: { stats: Stats }) {
+  const d = stats.discounts
+  const max = Math.max(0, ...d.promotions.map(p => p.discountCents))
+  return (
+    <>
+      <Metrics items={[
+        { label: 'Descuentos otorgados', value: pesos(d.totalCents), hint: 'Ya restados de los ingresos' },
+        { label: 'Ventas con descuento', value: formatCount(d.salesWithDiscount), hint: `${formatPercent(ratio(d.salesWithDiscount, stats.sales.sales))} de las ventas` },
+        { label: 'Folios emitidos', value: formatCount(d.foliosIssued), hint: 'En total, no solo del periodo' },
+        { label: 'Folios usados', value: formatCount(d.foliosUsed), hint: `${formatCount(d.folioRedemptions)} ${d.folioRedemptions === 1 ? 'uso' : 'usos'} en total` }
+      ]} />
+      <Panel Icon={Tag} title="Descuento por promoción" note="Lo que restó cada promoción al cobrar">
+        {d.promotions.length === 0
+          ? <Empty>Ninguna venta del periodo tiene promociones aplicadas. Las registra la página web al cobrar.</Empty>
+          : (
+            <ul className="st-bars" role="list">
+              {d.promotions.map(p => (
+                <BarRow key={p.id} name={p.name} detail={`${formatCount(p.sales)} ${p.sales === 1 ? 'venta' : 'ventas'}`} value={p.discountCents} max={max}
+                  figure={pesos(p.discountCents)} share={formatPercent(ratio(p.discountCents, d.totalCents))} label={pesos(p.discountCents)} />
+              ))}
+            </ul>
+          )}
+      </Panel>
+    </>
   )
 }

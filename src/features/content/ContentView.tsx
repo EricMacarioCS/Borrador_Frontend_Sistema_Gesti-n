@@ -5,11 +5,11 @@
  */
 import { useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { Check, ExternalLink, Pause, Pencil, Play, Plus, Trash2 } from 'lucide-react'
+import { Check, ExternalLink, Pause, Pencil, Play, Plus, TicketPercent, Trash2 } from 'lucide-react'
 import BannerDialog from './BannerDialog'
 import BannerPreview from './BannerPreview'
 import CardCarousel from '@/shared/ui/CardCarousel'
-import { keys, useBanners } from '@/app/queries'
+import { keys, useBanners, usePromotions } from '@/app/queries'
 import { useServices } from '@/app/services'
 import { useSession } from '@/app/stores/session'
 import type { Banner } from '@/domain/models'
@@ -27,6 +27,8 @@ export default function ContentView() {
   const { content } = useServices()
   const queryClient = useQueryClient()
   const banners = useBanners()
+  const promotions = usePromotions()
+  const promotionName = (id: string) => `Promoción: ${promotions.data?.find(p => p.id === id)?.name ?? '…'}`
   const [filter, setFilter] = useState<Status>('live')
   const [dialog, setDialog] = useState<{ banner: Banner | null } | null>(null)
   const today = store.today()
@@ -131,7 +133,9 @@ export default function ContentView() {
                 <div className="ban-card-body">
                   <h3>{b.title}</h3>
                   <p className="ban-meta">{where(b)} · <strong>{when(b)}</strong></p>
-                  <p className="ban-link"><ExternalLink size={13} aria-hidden="true" /> {b.targetUrl}</p>
+                  {b.promotionId
+                    ? <p className="ban-link is-promotion"><TicketPercent size={13} aria-hidden="true" /> {promotionName(b.promotionId)}</p>
+                    : <p className="ban-link"><ExternalLink size={13} aria-hidden="true" /> {b.targetUrl}</p>}
                 </div>
                 {canEdit && (
                   <div className="ban-card-actions">

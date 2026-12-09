@@ -33,7 +33,7 @@ public sealed class StatsRepository(DbSession db) : Repository(db), IStatsReposi
     private const string Sales = $"""
         with s as (
             select v.venta_id, v.fecha_venta::date as day, v.importe_total - v.monto_reembolsado as net, v.cargo_servicio as fee,
-                   v.tipo_venta as channel, v.forma_pago as payment, v.socio_id as member_id,
+                   v.tipo_venta as channel, v.forma_pago as payment, v.socio_id as member_id, v.descuento_total as discount,
                    lower(nullif(trim(v.correo_comprador), '')) as email,
                    {ComplexOfSale} as complex_id
             from venta v
@@ -215,7 +215,15 @@ public sealed class StatsRepository(DbSession db) : Repository(db), IStatsReposi
         public decimal MemberRevenue { get; set; }
         public int RefundSales { get; set; }
         public decimal Refunded { get; set; }
+        public decimal Discount { get; set; }
+        public int DiscountSales { get; set; }
+        public string Promotions { get; set; } = "[]";
+        public int FoliosIssued { get; set; }
+        public int FoliosUsed { get; set; }
+        public int FolioRedemptions { get; set; }
     }
+
+    private sealed record PromotionJson(int Id, string Name, int Sales, decimal Discount);
 
     private sealed record ShareJson(string Name, int Sales, decimal Revenue);
     private sealed record AdvanceJson(int Bucket, int Tickets);
@@ -263,14 +271,29 @@ public sealed class StatsRepository(DbSession db) : Repository(db), IStatsReposi
                 (select count(*) from scoped where member_id is not null)::int as MemberSales,
                 (select coalesce(sum(net), 0) from scoped where member_id is not null) as MemberRevenue,
                 (select count(*) from refunds where @complexIds::int[] is null or complex_id = any(@complexIds))::int as RefundSales,
-                (select coalesce(sum(amount), 0) from refunds where @complexIds::int[] is null or complex_id = any(@complexIds)) as Refunded
+                (select coalesce(sum(amount), 0) from refunds where @complexIds::int[] is null or complex_id = any(@complexIds)) as Refunded,
+                (select coalesce(sum(discount), 0) from scoped) as Discount,
+                (select count(*) from scoped where discount > 0)::int as DiscountSales,
+                coalesce((select json_agg(json_build_object('id', x.id, 'name', x.name, 'sales', x.n, 'discount', x.amt) order by x.amt desc, x.name)
+                          from (select p.promocion_id as id, p.nombre_promocion as name, count(distinct d.venta_id)::int as n, sum(d.monto_descuento) as amt
+                                from detalle_venta_promocion d
+                                join scoped sc on sc.venta_id = d.venta_id
+                                join promocion p on p.promocion_id = d.promocion_id
+                                group by p.promocion_id, p.nombre_promocion) x), '[]')::text as Promotions,
+                -- Folios de gestión (sin comprobantes de compra de la web); no tienen fecha de alta: son del total.
+                (select count(*) from folio where tipo_folio <> 'Compra' and codigo not like 'WEB-%')::int as FoliosIssued,
+                (select count(*) from folio where tipo_folio <> 'Compra' and codigo not like 'WEB-%' and usos > 0)::int as FoliosUsed,
+                (select coalesce(sum(usos), 0) from folio where tipo_folio <> 'Compra' and codigo not like 'WEB-%')::int as FolioRedemptions
             """, Args(query), ct)).Single();
 
         var shares = (string json) => (JsonSerializer.Deserialize<List<ShareJson>>(json, Json) ?? [])
             .Select(x => new ShareRecord(x.Name, x.Sales, x.Revenue)).ToList();
         var advance = (JsonSerializer.Deserialize<List<AdvanceJson>>(row.Advance, Json) ?? []).ToDictionary(a => a.Bucket, a => a.Tickets);
+        var promotions = (JsonSerializer.Deserialize<List<PromotionJson>>(row.Promotions, Json) ?? [])
+            .Select(p => new PromotionStatRecord(p.Id, p.Name, p.Sales, p.Discount)).ToList();
         return new SalesExtrasRecord(shares(row.Channels), shares(row.Payments), row.Buyers, row.BuyersRevenue, row.ReturningBuyers,
-            row.MemberSales, row.MemberRevenue, advance, row.RefundSales, row.Refunded);
+            row.MemberSales, row.MemberRevenue, advance, row.RefundSales, row.Refunded, row.Discount, row.DiscountSales, promotions,
+            row.FoliosIssued, row.FoliosUsed, row.FolioRedemptions);
     }
 
     private sealed class ComplexRow

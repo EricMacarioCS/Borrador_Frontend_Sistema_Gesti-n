@@ -260,6 +260,20 @@ route('GET', '/stats', 'dashboard.view', ctx => {
     },
     advance: { sameDay: current.advance[0]!, upToTwoDays: current.advance[1]!, upToSixDays: current.advance[2]!, weekOrMore: current.advance[3]! },
     refunds: { sales: refundSales, amount: money(Math.round(refundSales * averageSale)) },
+    // Descuentos de ejemplo: las promociones con beneficio restan una parte pequeña de algunas ventas.
+    discounts: (() => {
+      const applied = ctx.state.promotions.filter(p => p.active && p.rules.benefit !== null)
+      const salesWithDiscount = Math.round(total.sales * 0.08)
+      const shares = split(salesWithDiscount, applied.map((_, i) => applied.length - i))
+      const promotions = applied.map((p, i) => ({
+        promotionId: p.id, name: p.name, sales: shares[i]!, discount: money(Math.round(shares[i]! * averageSale * 0.22))
+      })).filter(p => p.sales > 0).sort((a, b) => b.discount.amount - a.discount.amount)
+      const folios = ctx.state.folios.filter(f => !f.code.startsWith('WEB-'))
+      return {
+        total: money(promotions.reduce((sum, p) => sum + p.discount.amount, 0)), salesWithDiscount, promotions,
+        foliosIssued: folios.length, foliosUsed: folios.filter(f => f.uses > 0).length, folioRedemptions: folios.reduce((sum, f) => sum + f.uses, 0)
+      }
+    })(),
     complexes: compare
       ? [...new Set(rooms.map(r => r.complexId))].map(id => {
           const f = current.complexes.get(id) ?? emptyFigures()

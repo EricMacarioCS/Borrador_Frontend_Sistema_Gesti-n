@@ -5,7 +5,7 @@
 import type {
   AccountIssued, Activity, Banner, BannerInput, CatalogEntry, CatalogEntryInput, ClubLevel, Employee, EmployeeInput,
   Id, Movie, MovieInput, NewRoom, PriceChange, PriceSheet, Product, ProductCategory, ProductInput,
-  Promotion, PromotionInput, PromotionKind, ReferenceData, Role, Room, Complex, Screening, ScreeningItem, ScreeningUpdate, CancellationSummary,
+  Folio, FolioInput, FolioList, FolioQuery, Promotion, PromotionInput, PromotionKind, ReferenceData, Role, Room, Complex, Screening, ScreeningItem, ScreeningUpdate, CancellationSummary,
   ScheduleRequest, SchedulePlan, SeatTemplate, Session, Stats, StatusSummary, TicketPrice, TicketPriceHistoryEntry, TicketType
 } from './models'
 
@@ -107,6 +107,15 @@ export interface PromotionsPort {
   listKinds(signal?: AbortSignal): Promise<PromotionKind[]>
   /** Pausa o reanuda sin tocar la vigencia. */
   setActive(id: Id, active: boolean, version: number): Promise<Promotion>
+  /** Folios de gestión (nunca los comprobantes de compra de la página web); hasta 300 por consulta. */
+  listFolios(query: FolioQuery, signal?: AbortSignal): Promise<FolioList>
+  /** Un folio; sin código se genera uno. */
+  createFolio(input: FolioInput & { code: string | null }): Promise<Folio>
+  /** Varios folios con códigos generados; devuelve los códigos. */
+  createFolios(input: FolioInput & { count: number; prefix: string | null }): Promise<string[]>
+  updateFolio(id: Id, input: { version: number; expiresOn: string | null; maxUses: number | null }): Promise<Folio>
+  /** Lo deja vencido: la base no tiene estado «cancelado». */
+  cancelFolio(id: Id, version: number): Promise<Folio>
   create(input: PromotionInput): Promise<Promotion>
   update(id: Id, input: PromotionInput & { version: number }): Promise<Promotion>
   listClubLevels(signal?: AbortSignal): Promise<ClubLevel[]>
@@ -119,6 +128,8 @@ export interface ContentPort {
   createBanner(input: BannerInput): Promise<Banner>
   updateBanner(id: Id, input: BannerInput & { version: number }): Promise<Banner>
   removeBanner(id: Id, version: number): Promise<void>
+  /** Pasa los banners de una promoción a otra (al duplicar); devuelve cuántos. */
+  relinkBanners(fromPromotionId: Id, toPromotionId: Id): Promise<number>
 }
 
 export interface EmployeesPort {

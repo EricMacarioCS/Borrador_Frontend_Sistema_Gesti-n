@@ -177,12 +177,20 @@ public sealed class ContentRepository(DbSession db) : Repository(db), IContentRe
         public bool Active { get; set; }
         public bool AppliesToAll { get; set; }
         public int[] ComplexIds { get; set; } = [];
+        public int? PromotionId { get; set; }
+    }
+
+    private sealed class LinkedRow
+    {
+        public int Id { get; set; }
+        public string Name { get; set; } = "";
+        public DateOnly? ValidTo { get; set; }
     }
 
     public async Task<IReadOnlyList<BannerRecord>> BannersAsync(int? bannerId, CancellationToken ct) =>
         (await QueryAsync<BannerRow>($"""
             select b.banner_id as Id, b.{Version} as Version, b.titulo as Title, b.imagen_url as ImageUrl, b.url_destino as TargetUrl,
-                   b.fecha_inicio as StartsOn, b.fecha_fin as EndsOn, b.activo as Active, b.aplica_todos as AppliesToAll,
+                   b.fecha_inicio as StartsOn, b.fecha_fin as EndsOn, b.activo as Active, b.aplica_todos as AppliesToAll, b.promocion_id as PromotionId,
                    coalesce(array_agg(bc.complejo_id order by bc.complejo_id) filter (where bc.complejo_id is not null), array[]::int[]) as ComplexIds
             from banner_promo b
             left join banner_promo_complejo bc on bc.banner_id = b.banner_id
@@ -190,23 +198,23 @@ public sealed class ContentRepository(DbSession db) : Repository(db), IContentRe
             group by b.banner_id
             order by b.fecha_inicio desc, b.banner_id desc
             """, new { bannerId }, ct))
-        .Select(b => new BannerRecord(b.Id, b.Version, b.Title, b.ImageUrl, b.TargetUrl, b.StartsOn, b.EndsOn, b.Active, b.AppliesToAll, b.ComplexIds))
+        .Select(b => new BannerRecord(b.Id, b.Version, b.Title, b.ImageUrl, b.TargetUrl, b.StartsOn, b.EndsOn, b.Active, b.AppliesToAll, b.ComplexIds, b.PromotionId))
         .ToList();
 
     public Task<long?> LockBannerAsync(int bannerId, CancellationToken ct) => LockRowAsync("banner_promo", "banner_id", bannerId, ct);
 
     public Task<int> InsertBannerAsync(BannerWrite b, CancellationToken ct) =>
         ScalarAsync<int>("""
-            insert into banner_promo (titulo, imagen_url, url_destino, fecha_inicio, fecha_fin, activo, aplica_todos)
-            values (@Title, @ImageUrl, @TargetUrl, @StartsOn, @EndsOn, @Active, @AppliesToAll) returning banner_id
+            insert into banner_promo (titulo, imagen_url, url_destino, fecha_inicio, fecha_fin, activo, aplica_todos, promocion_id)
+            values (@Title, @ImageUrl, @TargetUrl, @StartsOn, @EndsOn, @Active, @AppliesToAll, @PromotionId) returning banner_id
             """, b, ct);
 
     public Task UpdateBannerAsync(int bannerId, BannerWrite b, CancellationToken ct) =>
         ExecuteAsync("""
             update banner_promo set titulo = @Title, imagen_url = @ImageUrl, url_destino = @TargetUrl, fecha_inicio = @StartsOn,
-                   fecha_fin = @EndsOn, activo = @Active, aplica_todos = @AppliesToAll
+                   fecha_fin = @EndsOn, activo = @Active, aplica_todos = @AppliesToAll, promocion_id = @PromotionId
             where banner_id = @bannerId
-            """, new { bannerId, b.Title, b.ImageUrl, b.TargetUrl, b.StartsOn, b.EndsOn, b.Active, b.AppliesToAll }, ct);
+            """, new { bannerId, b.Title, b.ImageUrl, b.TargetUrl, b.StartsOn, b.EndsOn, b.Active, b.AppliesToAll, b.PromotionId }, ct);
 
     public async Task ReplaceBannerComplexesAsync(int bannerId, IReadOnlyList<int> complexIds, CancellationToken ct)
     {
@@ -217,6 +225,21 @@ public sealed class ContentRepository(DbSession db) : Repository(db), IContentRe
 
     public Task DeleteBannerAsync(int bannerId, CancellationToken ct) =>
         ExecuteAsync("delete from banner_promo where banner_id = @bannerId", new { bannerId }, ct);
+
+    public async Task<LinkedPromotion?> PromotionAsync(int promotionId, CancellationToken ct)
+    {
+        var row = await SingleOrDefaultAsync<LinkedRow>("""
+            select promocion_id as Id, nombre_promocion as Name, fecha_fin_vigencia as ValidTo from promocion where promocion_id = @promotionId
+            """, new { promotionId }, ct);
+        return row is null ? null : new LinkedPromotion(row.Id, row.Name, row.ValidTo);
+    }
+
+    public async Task<IReadOnlyList<int>> RelinkBannersAsync(int fromId, int toId, string targetUrl, CancellationToken ct) =>
+        await QueryAsync<int>("""
+            update banner_promo set promocion_id = @toId, url_destino = @targetUrl
+            where promocion_id = @fromId
+            returning banner_id
+            """, new { fromId, toId, targetUrl }, ct);
 }
 
 public sealed class EmployeeRepository(DbSession db) : Repository(db), IEmployeeRepository

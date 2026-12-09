@@ -493,9 +493,44 @@ export interface Banner extends Versioned {
   active: boolean
   appliesToAll: boolean
   complexIds: Id[]
+  /** Promoción a la que lleva; entonces `targetUrl` es `/promociones#promo-{id}` y lo pone el servidor. */
+  promotionId: Id | null
 }
 
 export type BannerInput = Omit<Banner, 'id' | 'version'>
+
+/* Folios (cupones) */
+
+export type FolioKind = 'promotional' | 'corporate' | 'cinepass' | 'mastercard-2x1'
+export type FolioUse = 'tickets' | 'concessions' | 'both'
+/** Un folio activo con la fecha ya pasada se informa como vencido; cancelar también lo deja vencido. */
+export type FolioStatus = 'active' | 'used' | 'expired'
+
+export interface Folio extends Versioned {
+  id: Id
+  code: string
+  kind: FolioKind
+  use: FolioUse
+  status: FolioStatus
+  promotionId: Id | null
+  promotionName: string | null
+  expiresOn: string | null
+  /** `null`: usos ilimitados. */
+  maxUses: number | null
+  uses: number
+}
+
+export interface FolioQuery { promotionId?: Id; status?: FolioStatus; search?: string }
+export interface FolioList { items: Folio[]; total: number; shown: number }
+
+/** Lo común al dar de alta uno o varios folios. */
+export interface FolioInput {
+  kind: FolioKind
+  use: FolioUse
+  promotionId: Id
+  expiresOn: string | null
+  maxUses: number | null
+}
 
 export interface ClubLevel extends Versioned {
   id: Id
@@ -626,4 +661,13 @@ export interface Stats {
   refunds: { sales: number; amountCents: Cents }
   /** Ranking por complejo; vacío si solo se ve uno. */
   complexes: { id: Id; name: string; sales: number; tickets: number; revenueCents: Cents; occupancy: Occupancy }[]
+  /** Descuentos del periodo y folios de gestión (los folios no tienen fecha: son del total). */
+  discounts: {
+    totalCents: Cents
+    salesWithDiscount: number
+    promotions: { id: Id; name: string; sales: number; discountCents: Cents }[]
+    foliosIssued: number
+    foliosUsed: number
+    folioRedemptions: number
+  }
 }

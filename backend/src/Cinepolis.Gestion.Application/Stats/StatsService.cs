@@ -42,6 +42,16 @@ public sealed record AdvanceDto(int SameDay, int UpToTwoDays, int UpToSixDays, i
 /// <summary>Ventas con reembolso registrado en el periodo (por fecha de cancelación) y cuánto se devolvió.</summary>
 public sealed record RefundsDto(int Sales, MoneyDto Amount);
 
+/// <summary>Una promoción aplicada al cobro: en cuántas ventas y cuánto se descontó (<c>detalle_venta_promocion</c>).</summary>
+public sealed record PromotionStatDto(string PromotionId, string Name, int Sales, MoneyDto Discount);
+
+/// <summary>
+/// Descuentos del periodo (<c>venta.descuento_total</c>) y folios de gestión. Los folios no tienen fecha de alta:
+/// sus cifras son del total, no del periodo.
+/// </summary>
+public sealed record DiscountsDto(MoneyDto Total, int SalesWithDiscount, IReadOnlyList<PromotionStatDto> Promotions,
+    int FoliosIssued, int FoliosUsed, int FolioRedemptions);
+
 /// <summary>Un complejo: ventas del periodo y ocupación de sus funciones.</summary>
 public sealed record ComplexStatDto(string ComplexId, string Name, int Sales, int Tickets, MoneyDto Revenue, OccupancyDto Occupancy);
 
@@ -63,7 +73,8 @@ public sealed record StatsDto(
     CustomersDto Customers,
     AdvanceDto Advance,
     RefundsDto Refunds,
-    IReadOnlyList<ComplexStatDto> Complexes);
+    IReadOnlyList<ComplexStatDto> Complexes,
+    DiscountsDto Discounts);
 
 // ---- Puerto ----
 
@@ -82,7 +93,11 @@ public sealed record ShareRecord(string Name, int Sales, decimal Revenue);
 public sealed record SalesExtrasRecord(
     IReadOnlyList<ShareRecord> Channels, IReadOnlyList<ShareRecord> Payments,
     int Buyers, decimal BuyersRevenue, int ReturningBuyers, int MemberSales, decimal MemberRevenue,
-    IReadOnlyDictionary<int, int> Advance, int RefundSales, decimal Refunded);
+    IReadOnlyDictionary<int, int> Advance, int RefundSales, decimal Refunded,
+    decimal Discount = 0, int DiscountSales = 0, IReadOnlyList<PromotionStatRecord>? Promotions = null,
+    int FoliosIssued = 0, int FoliosUsed = 0, int FolioRedemptions = 0);
+
+public sealed record PromotionStatRecord(int PromotionId, string Name, int Sales, decimal Discount);
 
 public sealed record ComplexSalesRecord(int ComplexId, string Name, int Sales, int Tickets, decimal Revenue);
 
@@ -189,7 +204,10 @@ public sealed class StatsService(IStatsRepository stats, ICurrentUser user, IBus
                 .Select(c => new ComplexStatDto(c.ComplexId.ToString(), c.Name, c.Sales, c.Tickets, MoneyDto.FromPesos(c.Revenue),
                     Occupancy(occupancyByComplex.TryGetValue(c.ComplexId.ToString(), out var o) ? [o] : [])))
                 .OrderByDescending(c => c.Revenue.Amount).ThenBy(c => c.Name, StringComparer.Create(new System.Globalization.CultureInfo("es-MX"), true))
-                .ToList());
+                .ToList(),
+            new DiscountsDto(MoneyDto.FromPesos(extras.Discount), extras.DiscountSales,
+                (extras.Promotions ?? []).Select(p => new PromotionStatDto(p.PromotionId.ToString(), p.Name, p.Sales, MoneyDto.FromPesos(p.Discount))).ToList(),
+                extras.FoliosIssued, extras.FoliosUsed, extras.FolioRedemptions));
     }
 
     private static ShareStatDto Share(ShareRecord r) => new(r.Name, r.Sales, MoneyDto.FromPesos(r.Revenue));
