@@ -40,9 +40,16 @@ export interface CatalogRec {
   options: { optionId: string; active: boolean; extraCents: number }[]
 }
 export interface PriceChangeRec { id: string; productId: string; previousCents: number; newCents: number; changedAt: string }
+/** Reglas en la forma del contrato del API (el dinero como `{ amount, currency }`). */
+export interface PromotionRulesRec {
+  appliesTo: string; benefit: string | null; percent: number | null; amount: { amount: number; currency: 'MXN' } | null; giftProductId: string | null
+  weekdays: number[] | null; roomTypes: string[] | null; projections: string[]; startsFrom: string | null; startsUntil: string | null
+  minTickets: number | null; maxTickets: number | null; quotaPerMember: number | null; quotaPeriod: string | null
+  stackable: boolean; online: boolean; requiresCode: boolean
+}
 export interface PromotionRec {
   id: string; version: number; name: string; kind: string; description: string; restrictions: string; validFrom: string; validTo: string | null
-  appliesToAll: boolean; complexIds: string[]; clubLevelId: string | null
+  appliesToAll: boolean; complexIds: string[]; clubLevelId: string | null; active: boolean; rules: PromotionRulesRec
 }
 export interface ClubLevelRec { id: string; version: number; name: string; minVisits: number; maxVisits: number | null; pointsPercent: number; benefits: string }
 export interface BannerRec {

@@ -1,7 +1,7 @@
 /** Sesión, datos de referencia, complejos, salas, películas y funciones. */
 import type { ScheduleRequest } from '@/domain/models'
 import { passwordProblem, slugify } from '@/domain/rules'
-import { CITIES, CLEANING_MINUTES, GENRES, LANGUAGES, LOGIN_LOCK_ATTEMPTS, LOGIN_LOCK_MINUTES, MAX_BATCH, MOVIE_CATEGORIES, PROJECTIONS, PROMOTION_KINDS, RATINGS, ROOM_TYPES } from '../fixtures'
+import { CITIES, CLEANING_MINUTES, GENRES, LANGUAGES, LOGIN_LOCK_ATTEMPTS, LOGIN_LOCK_MINUTES, MAX_BATCH, MOVIE_CATEGORIES, PROJECTIONS, RATINGS, ROOM_TYPES } from '../fixtures'
 import { planScreenings, type PlanScreening } from '../planner'
 import type { MovieRec, ScreeningRec } from '../store'
 import {
@@ -95,7 +95,6 @@ route('GET', '/reference-data', 'any', ctx => ok({
   languages: LANGUAGES,
   ratings: RATINGS,
   movieCategories: MOVIE_CATEGORIES,
-  promotionKinds: PROMOTION_KINDS,
   genres: GENRES,
   limits: { maxScreeningsPerBatch: MAX_BATCH, cleaningMinutes: CLEANING_MINUTES }
 }))

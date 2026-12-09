@@ -87,14 +87,22 @@ export const MOVIE_CATEGORIES = [
   { code: 'contenido-alternativo', name: 'Contenido alternativo' },
   { code: 'festival', name: 'Festival' }
 ]
-/** Los mismos valores que `promocion_tipo_promocion_check`. */
+/** Los mismos tipos que `cat_tipo_promocion` (contrato de promociones v1). */
 export const PROMOTION_KINDS = [
-  { code: 'descuento', name: 'Descuento' },
-  { code: '2x1', name: '2×1' },
-  { code: 'combo', name: 'Combo' },
-  { code: 'beneficio-nivel', name: 'Beneficio de nivel' },
-  { code: 'precio-especial', name: 'Precio especial' }
+  { code: '2x1', name: '2x1', description: 'Dos boletos al precio de uno en funciones elegibles', active: true },
+  { code: 'beneficio_nivel', name: 'Beneficio de nivel', description: 'Beneficio exclusivo por nivel de Club Cinépolis', active: true },
+  { code: 'combo', name: 'Combo promocional', description: 'Beneficio aplicable a paquetes o productos de dulcería', active: true },
+  { code: 'descuento', name: 'Descuento', description: 'Reducción porcentual o de monto fijo sobre el subtotal', active: true },
+  { code: 'precio_especial', name: 'Precio especial', description: 'Tarifa fija preferencial por boleto o producto', active: true }
 ]
+
+/** Reglas vacías: solo informativa, en boletos, sin restricciones; no acumulable, en línea y sin folio. */
+export const emptyPromotionRules = () => ({
+  appliesTo: 'tickets', benefit: null as string | null, percent: null as number | null, amount: null as { amount: number; currency: 'MXN' } | null,
+  giftProductId: null as string | null, weekdays: null as number[] | null, roomTypes: null as string[] | null, projections: [] as string[],
+  startsFrom: null as string | null, startsUntil: null as string | null, minTickets: null as number | null, maxTickets: null as number | null,
+  quotaPerMember: null as number | null, quotaPeriod: null as string | null, stackable: false, online: true, requiresCode: false
+})
 export const RATINGS = [
   { code: 'AA', description: 'Para todo público, comprensible para menores de 7 años' },
   { code: 'A', description: 'Para todo público' },
@@ -240,13 +248,16 @@ export const CATALOG_MARKUP: Record<string, number> = {
 
 export const PROMOTION_SEEDS = [
   { id: 'promo-martes', name: '2×1 todos los martes', kind: '2x1', description: 'Dos boletos al precio de uno en salas tradicionales 2D.', restrictions: 'En cada par no se cobra el boleto de menor precio. No es acumulable.',
-    validFrom: -30, validTo: 120, appliesToAll: true, complexIds: [] as string[], clubLevelId: null as string | null },
+    validFrom: -30, validTo: 120, appliesToAll: true, complexIds: [] as string[], clubLevelId: null as string | null, active: true,
+    rules: { ...emptyPromotionRules(), benefit: '2x1', weekdays: [2], roomTypes: ['traditional'], projections: ['2d'], minTickets: 2 } },
   { id: 'promo-imax', name: 'Jueves IMAX', kind: 'descuento', description: '20 % menos en boletos IMAX.', restrictions: 'Solo funciones de jueves. No es acumulable.',
-    validFrom: -30, validTo: 60, appliesToAll: true, complexIds: [], clubLevelId: null },
-  { id: 'promo-puntos', name: 'Puntos dobles', kind: 'beneficio-nivel', description: 'El doble de puntos de viernes a domingo.', restrictions: 'Solo socios del Club. Solo cuenta para boletos.',
-    validFrom: -30, validTo: 90, appliesToAll: false, complexIds: ['xal-centro', 'ver-boulevard', 'boca-costa'], clubLevelId: 'lvl-fanatico' },
-  { id: 'promo-msi', name: 'Meses sin intereses', kind: 'precio-especial', description: 'Campaña bancaria para compras desde $600.', restrictions: 'Informativa: no se aplica en línea.',
-    validFrom: -10, validTo: null as number | null, appliesToAll: true, complexIds: [], clubLevelId: null }
+    validFrom: -30, validTo: 60, appliesToAll: true, complexIds: [], clubLevelId: null, active: true,
+    rules: { ...emptyPromotionRules(), benefit: 'percent', percent: 20, weekdays: [4], roomTypes: ['imax'], maxTickets: 4 } },
+  { id: 'promo-puntos', name: 'Puntos dobles', kind: 'beneficio_nivel', description: 'El doble de puntos de viernes a domingo.', restrictions: 'Solo socios del Club. Solo cuenta para boletos.',
+    validFrom: -30, validTo: 90, appliesToAll: false, complexIds: ['xal-centro', 'ver-boulevard', 'boca-costa'], clubLevelId: 'lvl-fanatico', active: true,
+    rules: emptyPromotionRules() },
+  { id: 'promo-msi', name: 'Meses sin intereses', kind: 'precio_especial', description: 'Campaña bancaria para compras desde $600.', restrictions: 'Informativa: no se aplica en línea.',
+    validFrom: -10, validTo: null as number | null, appliesToAll: true, complexIds: [], clubLevelId: null, active: false, rules: emptyPromotionRules() }
 ]
 
 export const CLUB_LEVEL_SEEDS = [

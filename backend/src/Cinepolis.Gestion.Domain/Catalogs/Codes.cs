@@ -71,14 +71,34 @@ public static class Codes
         new("choice", "compound", "Elección", "ingredient", "popcorn")
     ]);
 
-    public static readonly CodeMap PromotionKinds = new("Tipo de promoción",
+    // Los tipos de promoción ya no son fijos: se leen de cat_tipo_promocion (contrato de promociones v1).
+
+    /// <summary>A qué se aplica una promoción: <c>promocion_aplica_a_check</c>.</summary>
+    public static readonly CodeMap PromotionTargets = new("A qué aplica",
     [
-        // Los mismos valores que acepta promocion_tipo_promocion_check.
-        new("descuento", "descuento", "Descuento"),
+        new("tickets", "boletos", "Boletos"),
+        new("concessions", "dulceria", "Dulcería"),
+        new("both", "ambos", "Boletos y dulcería")
+    ]);
+
+    /// <summary>Cómo descuenta: <c>promocion_tipo_beneficio_check</c>. Sin beneficio, la promoción es solo informativa.</summary>
+    public static readonly CodeMap PromotionBenefits = new("Beneficio",
+    [
         new("2x1", "2x1", "2×1"),
-        new("combo", "combo", "Combo"),
-        new("beneficio-nivel", "beneficio_nivel", "Beneficio de nivel"),
-        new("precio-especial", "precio_especial", "Precio especial")
+        new("percent", "porcentaje", "Porcentaje de descuento"),
+        new("fixed-price", "precio_fijo", "Precio fijo"),
+        new("fixed-amount", "monto_fijo", "Descuento en pesos"),
+        new("free-product", "producto_gratis", "Producto gratis")
+    ]);
+
+    /// <summary>Ventana del cupo por socio: <c>promocion_cupo_socio_check</c>.</summary>
+    public static readonly CodeMap QuotaPeriods = new("Periodo del cupo",
+    [
+        new("day", "dia", "Por día"),
+        new("week", "semana", "Por semana"),
+        new("month", "mes", "Por mes"),
+        new("semester", "semestre", "Por semestre"),
+        new("validity", "vigencia", "En toda la vigencia")
     ]);
 
     /// <summary>Categorías de película: los mismos valores que acepta <c>pelicula_categoria_check</c>.</summary>

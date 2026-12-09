@@ -22,6 +22,7 @@ export const keys = {
   priceHistory: (complexId: string) => ['price-history', complexId] as const,
   promotions: () => ['promotions'] as const,
   clubLevels: () => ['club-levels'] as const,
+  promotionKinds: () => ['promotion-kinds'] as const,
   banners: () => ['content', 'banners'] as const,
   employees: () => ['employees'] as const,
   roles: () => ['roles'] as const,
@@ -94,9 +95,10 @@ export function useCategories() {
   return useQuery({ queryKey: keys.categories(), queryFn: ({ signal }) => products.listCategories(signal), staleTime: 5 * 60_000 })
 }
 
-export function useProducts() {
+/** `enabled: false` evita pedir la lista (es pesada) hasta que de verdad se necesita. */
+export function useProducts(enabled = true) {
   const { products } = useServices()
-  return useQuery({ queryKey: keys.products(), queryFn: ({ signal }) => products.list(signal) })
+  return useQuery({ queryKey: keys.products(), queryFn: ({ signal }) => products.list(signal), enabled })
 }
 
 export function useCatalog(complexId: string | null) {
@@ -121,6 +123,12 @@ export function usePriceHistory(complexId: string | null, enabled: boolean) {
 export function usePromotions() {
   const { promotions } = useServices()
   return useQuery({ queryKey: keys.promotions(), queryFn: ({ signal }) => promotions.list(signal) })
+}
+
+/** Los tipos casi no cambian: se piden una vez por sesión. */
+export function usePromotionKinds() {
+  const { promotions } = useServices()
+  return useQuery({ queryKey: keys.promotionKinds(), queryFn: ({ signal }) => promotions.listKinds(signal), staleTime: 30 * 60_000 })
 }
 
 export function useClubLevels() {

@@ -5,7 +5,7 @@
 import type {
   AccountIssued, Activity, Banner, BannerInput, CatalogEntry, CatalogEntryInput, ClubLevel, Employee, EmployeeInput,
   Id, Movie, MovieInput, NewRoom, PriceChange, PriceSheet, Product, ProductCategory, ProductInput,
-  Promotion, PromotionInput, ReferenceData, Role, Room, Complex, Screening, ScreeningItem, ScreeningUpdate, CancellationSummary,
+  Promotion, PromotionInput, PromotionKind, ReferenceData, Role, Room, Complex, Screening, ScreeningItem, ScreeningUpdate, CancellationSummary,
   ScheduleRequest, SchedulePlan, SeatTemplate, Session, Stats, StatusSummary, TicketPrice, TicketPriceHistoryEntry, TicketType
 } from './models'
 
@@ -103,6 +103,10 @@ export interface ProductsPort {
 
 export interface PromotionsPort {
   list(signal?: AbortSignal): Promise<Promotion[]>
+  /** Tipos de `cat_tipo_promocion`, activos e inactivos. */
+  listKinds(signal?: AbortSignal): Promise<PromotionKind[]>
+  /** Pausa o reanuda sin tocar la vigencia. */
+  setActive(id: Id, active: boolean, version: number): Promise<Promotion>
   create(input: PromotionInput): Promise<Promotion>
   update(id: Id, input: PromotionInput & { version: number }): Promise<Promotion>
   listClubLevels(signal?: AbortSignal): Promise<ClubLevel[]>

@@ -96,8 +96,6 @@ export interface ReferenceData {
   ratings: Rating[]
   /** Valores de `pelicula.categoria`. */
   movieCategories: Labeled[]
-  /** Valores de `promocion.tipo_promocion`. */
-  promotionKinds: Labeled[]
   genres: string[]
   limits: Limits
 }
@@ -414,25 +412,74 @@ export interface TicketPriceHistoryEntry {
 
 /* Promociones */
 
-/** Valores de `promocion.tipo_promocion`. */
-export type PromotionKind = 'descuento' | '2x1' | 'combo' | 'beneficio-nivel' | 'precio-especial'
+/** Un tipo de `cat_tipo_promocion`. Los inactivos no se ofrecen para promociones nuevas, pero se siguen mostrando. */
+export interface PromotionKind {
+  code: string
+  name: string
+  description: string
+  active: boolean
+}
+
+export type PromotionTarget = 'tickets' | 'concessions' | 'both'
+/** Cómo descuenta al cobrar. `null`: solo informativa, el motor de la página web la ignora. */
+export type PromotionBenefit = '2x1' | 'percent' | 'fixed-price' | 'fixed-amount' | 'free-product'
+export type QuotaPeriod = 'day' | 'week' | 'month' | 'semester' | 'validity'
+
+/**
+ * Reglas estructuradas que el motor de la página web aplica al cobro (contrato de promociones v1).
+ * Una restricción vacía (`null` o lista vacía) significa «sin restricción».
+ */
+export interface PromotionRules {
+  appliesTo: PromotionTarget
+  benefit: PromotionBenefit | null
+  /** Solo con `percent`: más de 0 y hasta 100. */
+  percent: number | null
+  /** Solo con `fixed-price` (precio final) o `fixed-amount` (lo que se descuenta). */
+  amountCents: Cents | null
+  /** Solo con `free-product`. */
+  giftProductId: Id | null
+  /** 0 = domingo … 6 = sábado. `null`: todos los días. */
+  weekdays: number[] | null
+  /** Códigos de tipo de sala. `null`: todas. */
+  roomTypes: string[] | null
+  /** Códigos de proyección. Vacío: todas. */
+  projections: string[]
+  /** Hora de inicio de la función, desde y hasta (HH:mm). No cruza la medianoche. */
+  startsFrom: string | null
+  startsUntil: string | null
+  minTickets: number | null
+  maxTickets: number | null
+  /** Cuántas veces puede usarla cada socio en `quotaPeriod`. Exige sesión de socio. */
+  quotaPerMember: number | null
+  quotaPeriod: QuotaPeriod | null
+  stackable: boolean
+  /** El sitio web la puede cotizar y aplicar en línea. */
+  online: boolean
+  /** Hay que capturar un folio (cupón) válido. */
+  requiresCode: boolean
+}
 
 export interface Promotion extends Versioned {
   id: Id
   name: string
-  kind: PromotionKind
+  /** Código de `cat_tipo_promocion`. */
+  kind: string
   description: string
-  /** Texto libre de la BD (`restricciones`). */
+  /** Texto libre de la BD (`restricciones`): se publica tal cual en el sitio web. */
   restrictions: string
   validFrom: string
   validTo: string | null
   appliesToAll: boolean
   complexIds: Id[]
-  /** Promoción del Club para un nivel. */
+  /** Nivel mínimo del Club: aplica a socios de ese nivel o superior. */
   clubLevelId: Id | null
+  /** Falso: pausada. Conserva su vigencia, pero ni se muestra ni se aplica. */
+  active: boolean
+  rules: PromotionRules
 }
 
-export type PromotionInput = Omit<Promotion, 'id' | 'version'>
+/** Pausar y reanudar van aparte; al guardar no se envía `active`. */
+export type PromotionInput = Omit<Promotion, 'id' | 'version' | 'active'>
 
 /* Contenido del sitio */
 

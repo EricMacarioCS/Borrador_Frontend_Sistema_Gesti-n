@@ -40,7 +40,7 @@ export const ReferenceDto = z.object({
   roomTypes: z.array(LabeledDto),
   projections: z.array(LabeledDto),
   languages: z.array(LabeledDto),
-  movieCategories: z.array(LabeledDto), promotionKinds: z.array(LabeledDto),
+  movieCategories: z.array(LabeledDto),
   ratings: z.array(z.object({ code: z.string(), description: z.string() })),
   genres: z.array(z.string()),
   limits: z.object({ maxScreeningsPerBatch: z.number().int().positive(), cleaningMinutes: z.number().int().min(0) })
@@ -151,12 +151,27 @@ export const TicketPriceHistoryDto = z.object({
   }))
 })
 
+const HourMinute = z.string().regex(/^\d{2}:\d{2}$/)
+
+export const PromotionRulesDto = z.object({
+  appliesTo: z.enum(['tickets', 'concessions', 'both']),
+  benefit: z.enum(['2x1', 'percent', 'fixed-price', 'fixed-amount', 'free-product']).nullable(),
+  percent: z.number().nullable(), amount: MoneyDto.nullable(), giftProductId: z.string().nullable(),
+  weekdays: z.array(z.number().int().min(0).max(6)).nullable(), roomTypes: z.array(z.string()).nullable(), projections: z.array(z.string()),
+  startsFrom: HourMinute.nullable(), startsUntil: HourMinute.nullable(),
+  minTickets: z.number().int().nullable(), maxTickets: z.number().int().nullable(),
+  quotaPerMember: z.number().int().nullable(), quotaPeriod: z.enum(['day', 'week', 'month', 'semester', 'validity']).nullable(),
+  stackable: z.boolean(), online: z.boolean(), requiresCode: z.boolean()
+})
+
 export const PromotionDto = z.object({
-  id: z.string(), version: Version, name: z.string(), kind: z.enum(['descuento', '2x1', 'combo', 'beneficio-nivel', 'precio-especial']),
+  id: z.string(), version: Version, name: z.string(), kind: z.string(),
   description: z.string(), restrictions: z.string(),
   validFrom: BusinessDate, validTo: BusinessDate.nullable(), appliesToAll: z.boolean(), complexIds: z.array(z.string()),
-  clubLevelId: z.string().nullable(),
+  clubLevelId: z.string().nullable(), active: z.boolean(), rules: PromotionRulesDto
 })
+
+export const PromotionKindDto = z.object({ code: z.string(), name: z.string(), description: z.string(), active: z.boolean() })
 
 export const ClubLevelDto = z.object({
   id: z.string(), version: Version, name: z.string(), minVisits: z.number().int().min(0),

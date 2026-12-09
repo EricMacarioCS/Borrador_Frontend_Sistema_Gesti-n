@@ -212,11 +212,16 @@ export function createHttpAdapters(options: HttpAdapterOptions): Omit<Services, 
 
     promotions: {
       list: signal => list('/promotions', S.PromotionDto, M.toPromotion, 'promotions', { signal }),
+      listKinds: signal => list('/promotion-kinds', S.PromotionKindDto, M.toPromotionKind, 'promotion-kinds', { signal }),
       async create(input) {
-        return M.toPromotion(M.parse(S.PromotionDto, await http.post('/promotions', { body: input }), 'promotion'))
+        return M.toPromotion(M.parse(S.PromotionDto, await http.post('/promotions', { body: M.fromPromotionInput(input) }), 'promotion'))
       },
-      async update(id, input) {
-        return M.toPromotion(M.parse(S.PromotionDto, await http.put(path('/promotions/{id}', id), { body: input }), 'promotion'))
+      async update(id, { version, ...input }) {
+        const body = { ...M.fromPromotionInput(input), version }
+        return M.toPromotion(M.parse(S.PromotionDto, await http.put(path('/promotions/{id}', id), { body }), 'promotion'))
+      },
+      async setActive(id, active, version) {
+        return M.toPromotion(M.parse(S.PromotionDto, await http.put(path('/promotions/{id}/active', id), { body: { version, active } }), 'promotion'))
       },
       listClubLevels: signal => list('/club-levels', S.ClubLevelDto, M.toClubLevel, 'club-levels', { signal }),
       async saveClubLevels(levels) {

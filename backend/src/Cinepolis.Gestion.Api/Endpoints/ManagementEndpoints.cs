@@ -147,6 +147,9 @@ public static class ManagementEndpoints
             TypedResults.Created((string?)null, await s.SaveAsync(null, input, ct))).Need(P.PromotionsManage);
         api.MapPut("/promotions/{id}", (string id, PromotionInput input, PromotionsService s, CancellationToken ct) => s.SaveAsync(id, input, ct))
             .Need(P.PromotionsManage);
+        api.MapPut("/promotions/{id}/active", (string id, PromotionStatusInput input, PromotionsService s, CancellationToken ct) =>
+            s.SetActiveAsync(id, input, ct)).Need(P.PromotionsManage);
+        api.MapGet("/promotion-kinds", (PromotionsService s, CancellationToken ct) => s.ListKindsAsync(ct));
         api.MapGet("/club-levels", (PromotionsService s, CancellationToken ct) => s.ListClubLevelsAsync(ct));
         api.MapPut("/club-levels", (ClubLevelsInput input, PromotionsService s, CancellationToken ct) => s.SaveClubLevelsAsync(input, ct))
             .Need(P.PromotionsManage);

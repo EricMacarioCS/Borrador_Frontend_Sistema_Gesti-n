@@ -149,7 +149,18 @@ export const toTicketPriceHistory = (dto: Out<typeof S.TicketPriceHistoryDto>): 
   changes: dto.changes.map(c => ({ roomType: c.roomType, projection: c.projection, ticketType: c.ticketType, beforeCents: c.before ? cents(c.before) : null, afterCents: c.after ? cents(c.after) : null }))
 })
 
-export const toPromotion = (dto: Out<typeof S.PromotionDto>): M.Promotion => dto
+export const toPromotion = (dto: Out<typeof S.PromotionDto>): M.Promotion => {
+  const { amount, ...rules } = dto.rules
+  return { ...dto, rules: { ...rules, amountCents: amount ? cents(amount) : null } }
+}
+
+/** Las reglas como las espera el API: el dinero va como `{ amount, currency }`. */
+export const fromPromotionInput = (input: M.PromotionInput) => {
+  const { amountCents, ...rules } = input.rules
+  return { ...input, rules: { ...rules, amount: amountCents === null ? null : money(amountCents) } }
+}
+
+export const toPromotionKind = (dto: Out<typeof S.PromotionKindDto>): M.PromotionKind => dto
 
 export const toClubLevel = (dto: Out<typeof S.ClubLevelDto>): M.ClubLevel => dto
 

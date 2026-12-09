@@ -4,6 +4,7 @@
  * (sesión, permisos, CSRF, versiones, idempotencia, planeación sin traslapes, cancelación en cascada).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { defaultRules } from '@/domain/promotionRules'
 import { createMockBackend } from '@/mocks'
 import { resetForTests } from '@/mocks/store'
 import { createHttpAdapters } from '@/adapters/http/adapters'
@@ -351,6 +352,29 @@ describe('programación por lote', () => {
     const back = await ports.screenings.setStatus({ ...input, active: true, apply: true })
     expect(back.changed).toBe(before.length - sold)
     expect(await activeOf()).toHaveLength(before.length)
+  })
+})
+
+describe('promociones con reglas', () => {
+  it('guarda las reglas, rechaza un horario que cruza la medianoche y pausa sin tocar la vigencia', async () => {
+    const ports = await signedIn('admin-r')
+    const kinds = await ports.promotions.listKinds()
+    expect(kinds.map(k => k.code)).toContain('beneficio_nivel')
+
+    const rules = { ...defaultRules(), benefit: '2x1' as const, weekdays: [2], roomTypes: ['traditional'], projections: ['2d'], minTickets: 2 }
+    const input = {
+      name: 'Martes de prueba', kind: '2x1', description: 'Dos por uno.', restrictions: 'No es acumulable.', validFrom: today(), validTo: addDays(today(), 30),
+      appliesToAll: true, complexIds: [], clubLevelId: null, rules
+    }
+    const created = await ports.promotions.create(input)
+    expect(created).toMatchObject({ active: true, rules: { benefit: '2x1', weekdays: [2], roomTypes: ['traditional'], projections: ['2d'], minTickets: 2 } })
+
+    const night = { ...rules, benefit: 'percent' as const, percent: 20, startsFrom: '22:00', startsUntil: '01:00' }
+    expect((await rejection(ports.promotions.create({ ...input, rules: night }))).code).toBe('VALIDATION_FAILED')
+
+    const paused = await ports.promotions.setActive(created.id, false, created.version)
+    expect(paused).toMatchObject({ active: false, validTo: created.validTo })
+    expect((await rejection(ports.promotions.setActive(created.id, true, created.version))).code).toBe('VERSION_CONFLICT')
   })
 })
 

@@ -5028,3 +5028,64 @@ ALTER TABLE ONLY public.venta
 -- Al regenerar este archivo con pg_dump después de aplicarlo, quitar este bloque.
 ALTER TABLE public.complejo ADD COLUMN cargo_lentes_3d numeric(8,2) NOT NULL DEFAULT 0
     CONSTRAINT ck_complejo_cargo_lentes_3d CHECK (cargo_lentes_3d >= 0 AND cargo_lentes_3d <= 100);
+
+-- Migración de promociones v1 (migration_promociones_v1.sql), ya aplicada en cinepolis_vision el 9 de diciembre de 2026.
+-- Solo lo que usa gestión, con las mismas reglas que la base. Al regenerar este archivo con pg_dump, quitar este bloque.
+CREATE TABLE public.cat_tipo_promocion (
+    codigo character varying(50) PRIMARY KEY,
+    nombre character varying(80) NOT NULL,
+    descripcion text,
+    activo boolean DEFAULT true NOT NULL
+);
+INSERT INTO public.cat_tipo_promocion (codigo, nombre, descripcion) VALUES
+    ('2x1', '2x1', 'Dos boletos al precio de uno en funciones elegibles'),
+    ('beneficio_nivel', 'Beneficio de nivel', 'Beneficio exclusivo por nivel de Club Cinépolis'),
+    ('combo', 'Combo promocional', 'Beneficio aplicable a paquetes o productos de dulcería'),
+    ('descuento', 'Descuento', 'Reducción porcentual o de monto fijo sobre el subtotal'),
+    ('precio_especial', 'Precio especial', 'Tarifa fija preferencial por boleto o producto');
+
+ALTER TABLE public.promocion DROP CONSTRAINT promocion_tipo_promocion_check;
+ALTER TABLE public.promocion ALTER COLUMN tipo_promocion TYPE character varying(50);
+ALTER TABLE public.promocion
+    ADD COLUMN activo boolean DEFAULT true NOT NULL,
+    ADD COLUMN aplica_a character varying(20) DEFAULT 'boletos' NOT NULL,
+    ADD COLUMN tipo_beneficio character varying(25),
+    ADD COLUMN valor numeric(10,2),
+    ADD COLUMN producto_regalo_id integer,
+    ADD COLUMN dias_semana smallint[],
+    ADD COLUMN tipos_sala character varying(30)[],
+    ADD COLUMN hora_inicio_min time without time zone,
+    ADD COLUMN hora_inicio_max time without time zone,
+    ADD COLUMN boletos_min smallint,
+    ADD COLUMN boletos_max smallint,
+    ADD COLUMN cupo_por_socio integer,
+    ADD COLUMN periodo_cupo character varying(20),
+    ADD COLUMN acumulable boolean DEFAULT false NOT NULL,
+    ADD COLUMN aplica_en_linea boolean DEFAULT true NOT NULL,
+    ADD COLUMN requiere_folio boolean DEFAULT false NOT NULL,
+    ADD CONSTRAINT promocion_tipo_promocion_fkey FOREIGN KEY (tipo_promocion) REFERENCES public.cat_tipo_promocion(codigo) ON UPDATE CASCADE ON DELETE RESTRICT,
+    ADD CONSTRAINT promocion_producto_regalo_id_fkey FOREIGN KEY (producto_regalo_id) REFERENCES public.producto_dulceria(producto_id) ON UPDATE CASCADE ON DELETE RESTRICT,
+    ADD CONSTRAINT promocion_aplica_a_check CHECK (aplica_a IN ('boletos', 'dulceria', 'ambos')),
+    ADD CONSTRAINT promocion_tipo_beneficio_check CHECK (tipo_beneficio IS NULL OR tipo_beneficio IN ('2x1', 'porcentaje', 'precio_fijo', 'monto_fijo', 'producto_gratis')),
+    ADD CONSTRAINT promocion_valor_consistencia_check CHECK (
+        (tipo_beneficio IS NULL AND valor IS NULL AND producto_regalo_id IS NULL)
+        OR (tipo_beneficio = '2x1' AND valor IS NULL AND producto_regalo_id IS NULL)
+        OR (tipo_beneficio = 'porcentaje' AND valor > 0 AND valor <= 100 AND producto_regalo_id IS NULL)
+        OR (tipo_beneficio = 'precio_fijo' AND valor >= 0 AND producto_regalo_id IS NULL)
+        OR (tipo_beneficio = 'monto_fijo' AND valor > 0 AND producto_regalo_id IS NULL)
+        OR (tipo_beneficio = 'producto_gratis' AND producto_regalo_id IS NOT NULL AND (valor IS NULL OR valor = 0))),
+    ADD CONSTRAINT promocion_dias_semana_check CHECK (dias_semana IS NULL OR (cardinality(dias_semana) > 0 AND dias_semana <@ ARRAY[0,1,2,3,4,5,6]::smallint[])),
+    ADD CONSTRAINT promocion_tipos_sala_check CHECK (tipos_sala IS NULL OR cardinality(tipos_sala) > 0),
+    ADD CONSTRAINT promocion_horario_check CHECK (hora_inicio_min IS NULL OR hora_inicio_max IS NULL OR hora_inicio_max > hora_inicio_min),
+    ADD CONSTRAINT promocion_boletos_rango_check CHECK ((boletos_min IS NULL OR boletos_min > 0) AND (boletos_max IS NULL OR boletos_max > 0)
+        AND (boletos_min IS NULL OR boletos_max IS NULL OR boletos_max >= boletos_min)),
+    ADD CONSTRAINT promocion_cupo_socio_check CHECK ((cupo_por_socio IS NULL AND periodo_cupo IS NULL)
+        OR (cupo_por_socio > 0 AND periodo_cupo IN ('dia', 'semana', 'mes', 'semestre', 'vigencia')));
+
+CREATE TABLE public.promocion_formato (
+    promocion_id integer NOT NULL REFERENCES public.promocion(promocion_id) ON UPDATE CASCADE ON DELETE CASCADE,
+    formato_id integer NOT NULL REFERENCES public.formato_sala(formato_id) ON UPDATE CASCADE ON DELETE RESTRICT,
+    CONSTRAINT pk_promocion_formato PRIMARY KEY (promocion_id, formato_id)
+);
+
+ALTER TABLE public.banner_promo ADD COLUMN promocion_id integer REFERENCES public.promocion(promocion_id) ON DELETE SET NULL;

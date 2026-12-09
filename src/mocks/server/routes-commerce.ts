@@ -1,6 +1,6 @@
 /** Tarifas, dulcería, promociones y Club. */
-import { PROJECTIONS, PROMOTION_KINDS, ROOM_TYPES } from '../fixtures'
-import type { CatalogRec, PriceRec, ProductRec, PromotionRec, RuleRec, TicketPriceHistoryRec } from '../store'
+import { PROJECTIONS, PROMOTION_KINDS, ROOM_TYPES, emptyPromotionRules } from '../fixtures'
+import type { CatalogRec, PriceRec, ProductRec, PromotionRec, PromotionRulesRec, RuleRec, TicketPriceHistoryRec } from '../store'
 import {
   body, cents, checkVersion, fail, integer, invalid, isoDate, list, logActivity, money, nextId, noContent, nullableText, ok,
   inScope, requireChain, requireScope, route, strings, text, type Context
@@ -341,11 +341,93 @@ route('PUT', '/complexes/:id/catalog/:productId/availability', 'products.manage'
 /* Promociones y Club */
 
 route('GET', '/promotions', 'any', ctx => ok({ items: ctx.state.promotions }))
+route('GET', '/promotion-kinds', 'any', () => ok({ items: PROMOTION_KINDS }))
 
-function readPromotion(ctx: Context): Omit<PromotionRec, 'id' | 'version'> {
+const BENEFITS = ['2x1', 'percent', 'fixed-price', 'fixed-amount', 'free-product']
+const QUOTA_PERIODS = ['day', 'week', 'month', 'semester', 'validity']
+const HOUR = /^([01]\d|2[0-3]):[0-5]\d$/
+
+/** Igual que el servidor (PromotionRules.Read): repite los CHECK de la base con mensajes claros. */
+function readRules(ctx: Context, raw: unknown): PromotionRulesRec {
+  if (raw === null || raw === undefined) return emptyPromotionRules()
+  const r = raw as Record<string, unknown>
+  const str = (value: unknown) => (typeof value === 'string' ? value : '')
+  const appliesTo = r.appliesTo === undefined ? 'tickets' : str(r.appliesTo)
+  if (!['tickets', 'concessions', 'both'].includes(appliesTo)) invalid('A qué aplica desconocido.', 'rules.appliesTo')
+  const benefit = str(r.benefit) || null
+  if (r.benefit !== null && r.benefit !== undefined && typeof r.benefit !== 'string') invalid('Beneficio desconocido.', 'rules.benefit')
+  if (benefit !== null && !BENEFITS.includes(benefit)) invalid('Beneficio desconocido.', 'rules.benefit')
+  const rules = emptyPromotionRules()
+  rules.appliesTo = appliesTo
+  rules.benefit = benefit
+  const amount = (r.amount as { amount?: unknown } | null)?.amount
+  if (benefit === 'percent') {
+    const percent = Number(r.percent)
+    if (!(percent > 0 && percent <= 100)) invalid('El porcentaje de descuento va de más de 0 a 100.', 'rules.percent')
+    if (Math.round(percent * 100) !== percent * 100) invalid('El porcentaje admite hasta dos decimales.', 'rules.percent')
+    rules.percent = percent
+  }
+  if (benefit === 'fixed-price' || benefit === 'fixed-amount') {
+    const min = benefit === 'fixed-amount' ? 1 : 0
+    if (typeof amount !== 'number' || !Number.isInteger(amount) || amount < min) {
+      invalid(benefit === 'fixed-amount' ? 'El descuento en pesos debe ser mayor que cero.' : 'El precio fijo no puede ser negativo.', 'rules.amount')
+    }
+    rules.amount = { amount: amount as number, currency: 'MXN' }
+  }
+  if (benefit === 'free-product') {
+    const gift = typeof r.giftProductId === 'string' ? r.giftProductId : ''
+    if (!gift) invalid('Elige el producto que se regala.', 'rules.giftProductId')
+    if (!ctx.state.products.some(p => p.id === gift)) invalid('El producto de regalo no existe.', 'rules.giftProductId')
+    rules.giftProductId = gift
+  }
+  if (Array.isArray(r.weekdays)) {
+    const days = [...new Set(r.weekdays as number[])].sort((a, b) => a - b)
+    if (!days.length) invalid('Elige al menos un día, o deja «Todos los días».', 'rules.weekdays')
+    if (days.some(d => !Number.isInteger(d) || d < 0 || d > 6)) invalid('Día de la semana inválido (0 = domingo … 6 = sábado).', 'rules.weekdays')
+    rules.weekdays = days.length === 7 ? null : days
+  }
+  if (Array.isArray(r.roomTypes)) {
+    const types = [...new Set(r.roomTypes as string[])]
+    if (!types.length) invalid('Elige al menos un tipo de sala, o deja «Todas».', 'rules.roomTypes')
+    if (types.some(t => !ROOM_TYPES.some(x => x.code === t))) invalid('Tipo de sala desconocido.', 'rules.roomTypes')
+    rules.roomTypes = types.length === ROOM_TYPES.length ? null : types
+  }
+  const projections = Array.isArray(r.projections) ? [...new Set(r.projections as string[])] : []
+  if (projections.some(code => !PROJECTIONS.some(p => p.code === code))) invalid('Proyección desconocida.', 'rules.projections')
+  rules.projections = projections
+  const hour = (key: 'startsFrom' | 'startsUntil', label: string) => {
+    const value = r[key]
+    if (value === null || value === undefined || value === '') return null
+    if (typeof value !== 'string' || !HOUR.test(value)) invalid(`${label}: hora inválida.`, `rules.${key}`)
+    return value as string
+  }
+  rules.startsFrom = hour('startsFrom', 'Hora inicial')
+  rules.startsUntil = hour('startsUntil', 'Hora final')
+  if (rules.startsFrom && rules.startsUntil && rules.startsUntil <= rules.startsFrom) {
+    invalid('La hora final debe ser después de la inicial. Un horario no puede cruzar la medianoche (por ejemplo, de 22:00 a 01:00): si lo necesitas, crea dos promociones.', 'rules.startsUntil')
+  }
+  rules.minTickets = r.minTickets === null || r.minTickets === undefined ? null : integer(r, 'minTickets', 'El mínimo de boletos', 1, 99)
+  rules.maxTickets = r.maxTickets === null || r.maxTickets === undefined ? null : integer(r, 'maxTickets', 'El máximo de boletos', 1, 99)
+  if (rules.minTickets !== null && rules.maxTickets !== null && rules.maxTickets < rules.minTickets) invalid('El máximo de boletos no puede ser menor que el mínimo.', 'rules.maxTickets')
+  const hasQuota = r.quotaPerMember !== null && r.quotaPerMember !== undefined
+  const hasPeriod = r.quotaPeriod !== null && r.quotaPeriod !== undefined && r.quotaPeriod !== ''
+  if (hasQuota !== hasPeriod) invalid(hasQuota ? 'Indica el periodo del cupo (por día, semana, mes…).' : 'Indica cuántas veces puede usarla cada socio.', hasQuota ? 'rules.quotaPeriod' : 'rules.quotaPerMember')
+  if (hasQuota) {
+    rules.quotaPerMember = integer(r, 'quotaPerMember', 'El cupo por socio', 1, 1000)
+    if (!QUOTA_PERIODS.includes(str(r.quotaPeriod))) invalid('Periodo del cupo desconocido.', 'rules.quotaPeriod')
+    rules.quotaPeriod = str(r.quotaPeriod)
+  }
+  rules.stackable = r.stackable === true
+  rules.online = r.online !== false
+  rules.requiresCode = r.requiresCode === true
+  return rules
+}
+
+function readPromotion(ctx: Context, current: PromotionRec | null): Omit<PromotionRec, 'id' | 'version' | 'active'> {
   const input = body(ctx)
   const kind = String(input.kind)
-  if (!PROMOTION_KINDS.some(k => k.code === kind)) invalid('Tipo de promoción desconocido.', 'kind')
+  const catalog = PROMOTION_KINDS.find(k => k.code === kind) ?? invalid('Tipo de promoción desconocido.', 'kind')
+  if (!catalog.active && current?.kind !== kind) invalid(`El tipo «${catalog.name}» ya no está disponible para promociones nuevas.`, 'kind')
   const validFrom = isoDate(input, 'validFrom', 'Inicio de vigencia')!
   const validTo = isoDate(input, 'validTo', 'Fin de vigencia', true)
   if (validTo && validTo < validFrom) invalid('La vigencia termina antes de empezar.', 'validTo')
@@ -356,13 +438,14 @@ function readPromotion(ctx: Context): Omit<PromotionRec, 'id' | 'version'> {
   if (clubLevelId && !ctx.state.clubLevels.some(level => level.id === clubLevelId)) invalid('Nivel del Club desconocido.', 'clubLevelId')
   return {
     name: text(input, 'name', 'el nombre', { max: 120 }), kind, description: text(input, 'description', 'la descripción', { max: 500 }),
-    restrictions: text(input, 'restrictions', 'las restricciones', { max: 1000 }), validFrom, validTo, appliesToAll, complexIds, clubLevelId
+    restrictions: text(input, 'restrictions', 'las restricciones', { max: 1000 }), validFrom, validTo, appliesToAll, complexIds, clubLevelId,
+    rules: readRules(ctx, input.rules)
   }
 }
 
 route('POST', '/promotions', 'promotions.manage', ctx => {
   requireChain(ctx, 'las promociones')
-  const promotion: PromotionRec = { id: nextId(ctx.state, 'promo'), version: 1, ...readPromotion(ctx) }
+  const promotion: PromotionRec = { id: nextId(ctx.state, 'promo'), version: 1, active: true, ...readPromotion(ctx, null) }
   ctx.state.promotions.unshift(promotion)
   logActivity(ctx, 'Promociones', `Creó la promoción ${promotion.name}.`)
   return ok(promotion, 201)
@@ -372,8 +455,22 @@ route('PUT', '/promotions/:id', 'promotions.manage', ctx => {
   requireChain(ctx, 'las promociones')
   const promotion = ctx.state.promotions.find(p => p.id === ctx.params[0]) ?? fail(404, 'NOT_FOUND')
   checkVersion(promotion, body(ctx).version)
-  Object.assign(promotion, readPromotion(ctx), { version: promotion.version + 1 })
+  Object.assign(promotion, readPromotion(ctx, promotion), { version: promotion.version + 1 })
   logActivity(ctx, 'Promociones', `Actualizó la promoción ${promotion.name}.`)
+  return ok(promotion)
+})
+
+/** Pausar o reanudar: no toca la vigencia. */
+route('PUT', '/promotions/:id/active', 'promotions.manage', ctx => {
+  requireChain(ctx, 'las promociones')
+  const promotion = ctx.state.promotions.find(p => p.id === ctx.params[0]) ?? fail(404, 'NOT_FOUND')
+  const input = body(ctx)
+  checkVersion(promotion, input.version)
+  if (typeof input.active !== 'boolean') invalid('Indica si se pausa o se reanuda.', 'active')
+  if (promotion.active !== input.active) {
+    Object.assign(promotion, { active: input.active, version: promotion.version + 1 })
+    logActivity(ctx, 'Promociones', `${input.active ? 'Reanudó' : 'Pausó'} la promoción ${promotion.name}.`)
+  }
   return ok(promotion)
 })
 
