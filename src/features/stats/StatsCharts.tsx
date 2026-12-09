@@ -125,6 +125,63 @@ export function DailyRevenueChart({ buckets, unit }: { buckets: DayBucket[]; uni
   )
 }
 
+/**
+ * Columnas de una sola medida (ventas por hora del día). Un solo color: la altura es lo que se lee. Al pasar el cursor
+ * se ve la cifra exacta; `tick` decide qué columnas llevan etiqueta abajo.
+ */
+export function CountColumns({ values, label, tick, unit, ariaLabel }: {
+  values: number[]; label: (i: number) => string; tick: (i: number) => boolean; unit: [string, string]; ariaLabel: string
+}) {
+  const [ref, width] = useWidth<HTMLDivElement>()
+  const [hover, setHover] = useState<number | null>(null)
+  const height = 240
+  const margin = { top: 10, right: 8, bottom: 26, left: 44 }
+  const plotW = Math.max(0, width - margin.left - margin.right)
+  const plotH = height - margin.top - margin.bottom
+  const max = niceMax(Math.max(...values, 0))
+  const y = (n: number) => (n / max) * plotH
+  const band = values.length ? plotW / values.length : 0
+  const barW = Math.max(2, Math.min(28, band - 2))
+  const ticks = [0, 0.5, 1].map(t => t * max)
+  const total = values.reduce((sum, n) => sum + n, 0)
+  const active = hover === null ? null : values[hover]!
+
+  return (
+    <div className="st-chart st-chart-short" ref={ref}>
+      {width > 0 && (
+        <svg width={width} height={height} role="img" aria-label={ariaLabel} onMouseLeave={() => setHover(null)}>
+          <g transform={`translate(${margin.left},${margin.top})`}>
+            {ticks.map(t => (
+              <g key={t} transform={`translate(0,${plotH - y(t)})`}>
+                <line x1={0} x2={plotW} className={t === 0 ? 'st-axis' : 'st-gridline'} />
+                <text x={-8} dy="0.32em" textAnchor="end" className="st-tick">{formatCount(Math.round(t))}</text>
+              </g>
+            ))}
+            {values.map((n, i) => {
+              const x = i * band + (band - barW) / 2
+              const h = y(n)
+              return (
+                <g key={i} className={hover !== null && hover !== i ? 'st-dim' : undefined}>
+                  {n > 0 && <path d={topRounded(x, plotH - h, barW, h, Math.min(4, barW / 2))} className="st-fill-tickets" />}
+                  {tick(i) && <text x={x + barW / 2} y={plotH + 18} textAnchor="middle" className="st-tick">{label(i)}</text>}
+                  <rect x={i * band} y={0} width={band} height={plotH} fill="transparent" onMouseEnter={() => setHover(i)} />
+                </g>
+              )
+            })}
+          </g>
+        </svg>
+      )}
+      {active !== null && hover !== null && (
+        <div className="st-tooltip st-tooltip-small" role="status" style={{ left: Math.min(Math.max(margin.left + hover * band + band / 2, 80), width - 80) }}>
+          <strong>{label(hover)}</strong>
+          <span className="st-tip-total">{formatCount(active)} {active === 1 ? unit[0] : unit[1]}</span>
+          <span className="st-tip-row muted">{formatPercent(total ? active / total : null)} del total</span>
+        </div>
+      )}
+    </div>
+  )
+}
+
 export function SeriesLegend() {
   const labels = revenueParts({ sales: 0, tickets: 0, concessionUnits: 0, revenueCents: 0, ticketRevenueCents: 0, concessionsCents: 0, serviceFeesCents: 0, otherCents: 0, discountCents: 0, extraChargesCents: 0, refundsCents: 0 })
   return (

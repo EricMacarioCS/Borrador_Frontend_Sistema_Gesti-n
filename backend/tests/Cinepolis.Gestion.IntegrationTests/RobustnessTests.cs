@@ -209,23 +209,76 @@ public sealed class RobustnessTests(ApiFixture api)
     /* Funciones y salas */
 
     [Fact]
-    public async Task Una_funcion_nueva_a_la_misma_hora_que_una_desactivada_en_la_misma_sala_se_marca_antes_de_crear()
+    public async Task Una_funcion_nueva_a_la_misma_hora_que_una_desactivada_sin_ventas_la_reemplaza()
     {
         using var admin = await api.SignedInAsync(ApiFixture.Admin);
         var movieId = (await TestData.CreateMovieAsync(admin)).Text("id");
         var roomId = (await admin.GetAsync("complexes/1/rooms")).Expect(HttpStatusCode.OK).Items[0].GetProperty("id").GetString();
         var date = TestData.Date(71);
         object Item(string time) => new { movieId, complexId = "1", roomId, date, startTime = time, projection = "2d", language = "es", isPresale = false };
-        (await admin.PostAsync("screening-lists", new { items = new[] { Item("10:00") } }, Guid.NewGuid().ToString())).Expect(HttpStatusCode.Created);
+        var old = (await admin.PostAsync("screening-lists", new { items = new[] { Item("10:00") } }, Guid.NewGuid().ToString()))
+            .Expect(HttpStatusCode.Created).Items[0].GetProperty("id").GetString()!;
         (await admin.PostAsync("screenings/status", new { complexId = "1", from = date, to = date, active = false, apply = true })).Expect(HttpStatusCode.OK);
 
-        // uq_funcion_logica cuenta también las inactivas: la revisión debe avisarlo, no fallar al crear.
+        // uq_funcion_logica cuenta también las inactivas, pero una desactivada sin ventas no estorba: se reemplaza.
         var rows = (await admin.PostAsync("screening-lists/preview", new { items = new[] { Item("10:00") } })).Expect(HttpStatusCode.OK)
             .Body.GetProperty("rows").EnumerateArray().ToList();
-        Assert.Contains("retirada o cancelada", rows[0].GetProperty("problem").GetString());
+        Assert.Equal(JsonValueKind.Null, rows[0].GetProperty("problem").ValueKind);
+        Assert.True(rows[0].GetProperty("replacesInactive").GetBoolean());
         var created = (await admin.PostAsync("screening-lists", new { items = new[] { Item("10:00"), Item("12:30") } }, Guid.NewGuid().ToString()))
             .Expect(HttpStatusCode.Created).Items;
-        Assert.Equal(["12:30"], created.Select(s => s.GetProperty("startTime").GetString()!));
+        Assert.Equal(["10:00", "12:30"], created.Select(s => s.GetProperty("startTime").GetString()!));
+        Assert.Equal(0, await api.ScalarAsync<int>("select count(*) from funcion where funcion_id = @id", new { id = int.Parse(old) }));
+        Assert.True(await api.ScalarAsync<bool>(
+            "select exists(select 1 from auditoria_cambio where datos_nuevos->>'resumen' like 'Reemplazó la función desactivada%' and registro_id = @id)", new { id = old }));
+    }
+
+    [Fact]
+    public async Task Mover_una_funcion_a_la_hora_de_una_desactivada_sin_ventas_la_reemplaza()
+    {
+        using var admin = await api.SignedInAsync(ApiFixture.Admin);
+        var movieId = (await TestData.CreateMovieAsync(admin)).Text("id");
+        var roomId = (await admin.GetAsync("complexes/1/rooms")).Expect(HttpStatusCode.OK).Items[0].GetProperty("id").GetString();
+        var date = TestData.Date(72);
+        object Item(string time) => new { movieId, complexId = "1", roomId, date, startTime = time, projection = "2d", language = "es", isPresale = false };
+        var created = (await admin.PostAsync("screening-lists", new { items = new[] { Item("10:00"), Item("16:00") } }, Guid.NewGuid().ToString()))
+            .Expect(HttpStatusCode.Created).Items;
+        var (inactive, moving) = (created[0], created[1]);
+        (await admin.PutAsync($"screenings/{inactive.GetProperty("id").GetString()}", new
+        {
+            version = inactive.GetProperty("version").GetInt64(), roomId, date, startTime = "10:00", projection = "2d", language = "es", active = false
+        })).Expect(HttpStatusCode.OK);
+
+        (await admin.PutAsync($"screenings/{moving.GetProperty("id").GetString()}", new
+        {
+            version = moving.GetProperty("version").GetInt64(), roomId, date, startTime = "10:00", projection = "2d", language = "es", active = true
+        })).Expect(HttpStatusCode.OK);
+        Assert.Equal(0, await api.ScalarAsync<int>("select count(*) from funcion where funcion_id = @id", new { id = int.Parse(inactive.GetProperty("id").GetString()!) }));
+    }
+
+    [Fact]
+    public async Task Una_cancelada_con_boletos_vendidos_sigue_ocupando_su_hora()
+    {
+        using var admin = await api.SignedInAsync(ApiFixture.Admin);
+        var movieId = (await TestData.CreateMovieAsync(admin)).Text("id");
+        var roomId = (await admin.GetAsync("complexes/1/rooms")).Expect(HttpStatusCode.OK).Items[0].GetProperty("id").GetString();
+        var date = TestData.Date(73);
+        object Item(string time) => new { movieId, complexId = "1", roomId, date, startTime = time, projection = "2d", language = "es", isPresale = false };
+        var id = int.Parse((await admin.PostAsync("screening-lists", new { items = new[] { Item("10:00") } }, Guid.NewGuid().ToString()))
+            .Expect(HttpStatusCode.Created).Items[0].GetProperty("id").GetString()!);
+        // Un boleto vendido y luego la función cancelada.
+        var sale = await api.ScalarAsync<int>(
+            "insert into venta (importe_total, cargo_servicio, forma_pago, tipo_venta, complejo_id) values (80, 0, 'Tarjeta', 'Online', 1) returning venta_id");
+        await api.ExecuteAsync(
+            "with seat as (select asiento_id from asiento where funcion_id = @id order by asiento_id limit 1), " +
+            "sold as (update asiento set estado = 'vendido' where asiento_id in (select asiento_id from seat)) " +
+            "insert into detalle_venta_boleto (tipo_boleto_id, precio_unitario, venta_id, asiento_id) select 1, 80, @sale, asiento_id from seat", new { id, sale });
+        (await admin.PostAsync("screenings/cancellations", new { ids = new[] { id.ToString() }, reason = "Falla" }, Guid.NewGuid().ToString())).Expect(HttpStatusCode.OK);
+
+        var rows = (await admin.PostAsync("screening-lists/preview", new { items = new[] { Item("10:00") } })).Expect(HttpStatusCode.OK)
+            .Body.GetProperty("rows").EnumerateArray().ToList();
+        Assert.Contains("cancelada con boletos vendidos", rows[0].GetProperty("problem").GetString());
+        Assert.Equal(1, await api.ScalarAsync<int>("select count(*) from funcion where funcion_id = @id", new { id }));
     }
 
     [Fact]
@@ -258,9 +311,11 @@ public sealed class RobustnessTests(ApiFixture api)
         using var admin = await api.SignedInAsync(ApiFixture.Admin);
         using var manager = await api.SignedInAsync(ApiFixture.Manager);
         var chain = (await admin.GetAsync($"stats?from={TestData.Date(-6)}&to={TestData.Date(0)}")).Expect(HttpStatusCode.OK).Body;
-        foreach (var section in new[] { "channels", "payments", "customers", "advance", "refunds", "complexes", "discounts" })
+        foreach (var section in new[] { "channels", "payments", "customers", "advance", "refunds", "complexes", "discounts", "roomTypes", "languages", "timing", "carts", "salesWithConcessions" })
             Assert.True(chain.TryGetProperty(section, out _), $"Falta {section}");
         Assert.True(chain.GetProperty("complexes").GetArrayLength() >= 2);
+        Assert.Equal(24, chain.GetProperty("timing").GetProperty("hours").GetArrayLength());
+        Assert.Equal(7, chain.GetProperty("timing").GetProperty("weekdays").GetArrayLength());
 
         var own = (await manager.GetAsync($"stats?from={TestData.Date(-6)}&to={TestData.Date(0)}")).Expect(HttpStatusCode.OK).Body;
         Assert.Equal(0, own.GetProperty("complexes").GetArrayLength());

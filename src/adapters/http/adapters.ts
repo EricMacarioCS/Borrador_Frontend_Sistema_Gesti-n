@@ -299,6 +299,9 @@ export function createHttpAdapters(options: HttpAdapterOptions): Omit<Services, 
       async get(query, signal) {
         const params = query.complexId ? { from: query.from, to: query.to, complexId: query.complexId } : { from: query.from, to: query.to }
         return M.toStats(M.parse(S.StatsDto, await http.get('/stats', { signal, query: params }), 'stats'))
+      },
+      async club(query, signal) {
+        return M.toClubStats(M.parse(S.ClubStatsDto, await http.get('/club/stats', { signal, query: { from: query.from, to: query.to } }), 'club-stats'))
       }
     }
   }

@@ -276,6 +276,8 @@ export interface SchedulePlanRow {
   endsNextDay: boolean
   /** Motivo por el que no se puede crear. */
   problem: string | null
+  /** A esa hora y en esa sala hay una función desactivada sin ventas: se borra al crear esta. */
+  replacesInactive: boolean
 }
 
 export interface SchedulePlan {
@@ -679,4 +681,44 @@ export interface Stats {
     foliosUsed: number
     folioRedemptions: number
   }
+  /** Ocupación por tipo de sala (Tradicional, VIP, IMAX…). */
+  roomTypes: { id: Id; name: string; figures: Occupancy }[]
+  /** Ocupación por idioma (Español, Subtitulada, Doblada). */
+  languages: { id: Id; name: string; figures: Occupancy }[]
+  /** Cuándo se compra: ventas por hora (0–23) y por día de la semana (0 = lunes … 6 = domingo). */
+  timing: { hours: number[]; weekdays: number[] }
+  /** Carritos de la página creados en el periodo. */
+  carts: { created: number; converted: number; abandoned: number; open: number }
+  /** Ventas que incluyeron algo de dulcería. */
+  salesWithConcessions: number
+}
+
+/** Un conteo con nombre (rango de edad, género). */
+export interface NamedCount {
+  name: string
+  count: number
+}
+
+/**
+ * Estadísticas del Club Cinépolis (toda la cadena). Socios, niveles y saldo de puntos son la foto de hoy; altas,
+ * compras y movimientos de puntos son del periodo.
+ */
+export interface ClubStats {
+  from: string
+  to: string
+  members: number
+  newMembers: number
+  /** Socios que compraron en el periodo. */
+  activeMembers: number
+  /** Promedio de visitas del semestre en curso. */
+  averageVisits: number
+  /** `nearNext`: socios a 1 o 2 visitas del mínimo del siguiente nivel. */
+  levels: { id: Id; name: string; minVisits: number; maxVisits: number | null; members: number; nearNext: number }[]
+  points: { balance: number; earned: number; redeemed: number; expiring: number; expiringMembers: number }
+  sales: {
+    memberSales: number; memberRevenueCents: Cents; memberTickets: number
+    otherSales: number; otherRevenueCents: Cents; otherTickets: number
+  }
+  ages: NamedCount[]
+  genders: NamedCount[]
 }

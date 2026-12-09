@@ -108,6 +108,9 @@ public sealed class ScreeningsService(
     /// <param name="rows">Cada función con su marca de preventa (<c>funcion.es_preventa</c>).</param>
     private async Task<IReadOnlyList<int>> InsertRowsAsync(IReadOnlyList<(PlannedRow Row, bool Presale)> rows, CancellationToken ct)
     {
+        // Las funciones desactivadas que nunca vendieron y empiezan a la misma hora en la misma sala se reemplazan.
+        var replaced = rows.Where(r => r.Row.Replaces is not null).Select(r => r.Row.Replaces!.Value).Distinct().ToList();
+        if (replaced.Count > 0) await ReplaceInactiveAsync(replaced, ct);
         var created = new List<NewScreening>();
         foreach (var (row, presale) in rows)
         {
@@ -167,6 +170,12 @@ public sealed class ScreeningsService(
 
             var (end, _) = ClockTime.EndOf(start, screening.MovieDuration);
             if (active) await EnsureRoomIsFreeAsync(id, room, date, start, screening.MovieDuration, token);
+            if (roomId != screening.RoomId || date != screening.Date || start != screening.StartTime)
+            {
+                var inTheWay = (await screenings.InactiveStartsAsync([roomId], date, date, token))
+                    .Where(t => t.StartTime == start && t.ScreeningId != id && t.Replaceable).Select(t => t.ScreeningId).ToList();
+                if (inTheWay.Count > 0) await ReplaceInactiveAsync(inTheWay, token);
+            }
 
             await screenings.UpdateAsync(id, new NewScreening(screening.MovieId, roomId, date, start, end, format.FormatId, language,
                 screening.IsPresale), active, token);
@@ -192,13 +201,7 @@ public sealed class ScreeningsService(
                 if (screening.HasTicketsSold) throw Fail.InUse("Una de las funciones ya tiene boletos vendidos: no se puede retirar.");
                 if (!IsUpcoming(screening.Date, screening.StartTime)) throw Fail.InUse("Una de las funciones ya empezó: se conserva como historial.");
             }
-            // Un carrito activo que no ha vencido es alguien comprando ahora: no se toca.
-            var now = clock.Today.ToDateTime(clock.TimeOfDay);
-            if (await screenings.InLiveCartAsync(ids, now, token))
-                throw Fail.InUse("Una de las funciones tiene asientos en un carrito activo: alguien está comprando. Inténtalo cuando expire.");
-            // Los carritos vencidos o abandonados dejan amarrados los asientos; se liberan antes de borrar.
-            var released = await screenings.ReleaseStaleCartsAsync(ids, now, token);
-            await screenings.DeleteManyAsync(ids, token);
+            var released = await DeleteScreeningsAsync(ids, token);
             var detail = released > 0 ? $" Se quitaron {released} {(released == 1 ? "asiento" : "asientos")} de carritos vencidos." : "";
             await audit.RecordAsync("Funciones", $"Retiró {ids.Count} {(ids.Count == 1 ? "función" : "funciones")}.{detail}",
                 "funcion", string.Join(",", ids.Take(20)), AuditAction.Delete, token);
@@ -280,6 +283,36 @@ public sealed class ScreeningsService(
         }, ct);
     }
 
+    /// <summary>
+    /// Borra funciones sin boletos. Un carrito activo que no ha vencido es alguien comprando ahora: no se toca. Los vencidos
+    /// o abandonados dejan amarrados los asientos; se liberan antes de borrar. Devuelve cuántos asientos se liberaron.
+    /// </summary>
+    private async Task<int> DeleteScreeningsAsync(IReadOnlyList<int> ids, CancellationToken ct)
+    {
+        var now = clock.Today.ToDateTime(clock.TimeOfDay);
+        if (await screenings.InLiveCartAsync(ids, now, ct))
+            throw Fail.InUse("Una de las funciones tiene asientos en un carrito activo: alguien está comprando. Inténtalo cuando expire.");
+        var released = await screenings.ReleaseStaleCartsAsync(ids, now, ct);
+        await screenings.DeleteManyAsync(ids, ct);
+        return released;
+    }
+
+    /// <summary>
+    /// Borra las funciones desactivadas, sin boletos, que ocupan la hora de inicio de una nueva (<c>uq_funcion_logica</c>
+    /// no deja dos en la misma sala, fecha y hora). Se vuelve a revisar con la fila bloqueada: pudo venderse o activarse.
+    /// </summary>
+    private async Task ReplaceInactiveAsync(IReadOnlyList<int> ids, CancellationToken ct)
+    {
+        await screenings.LockManyAsync(ids, ct);
+        var targets = await screenings.GetManyAsync(ids, ct);
+        if (targets.Count != ids.Count || targets.Any(t => t.Active || t.HasTicketsSold))
+            throw Fail.ScheduleConflict("Una función que estaba desactivada a esa hora cambió mientras programabas. Revisa de nuevo.");
+        await DeleteScreeningsAsync(ids, ct);
+        var detail = string.Join(", ", targets.Select(t => $"{t.MovieTitle} del {ClockTime.FormatDate(t.Date)} a las {ClockTime.Format(t.StartTime)}"));
+        await audit.RecordAsync("Funciones", $"Reemplazó {(ids.Count == 1 ? "la función desactivada" : $"{ids.Count} funciones desactivadas")}: {detail}.",
+            "funcion", string.Join(",", ids.Take(20)), AuditAction.Delete, ct);
+    }
+
     private bool IsUpcoming(DateOnly date, TimeOnly start) =>
         date > clock.Today || (date == clock.Today && start > clock.TimeOfDay);
 
@@ -299,9 +332,10 @@ public sealed class ScreeningsService(
         if (clash is not null)
             throw Fail.ScheduleConflict($"La sala {room.Number} está ocupada por {clash.Title} a las {ClockTime.Format(clash.StartTime)}.");
         // uq_funcion_logica cuenta también las inactivas: dos funciones no empiezan a la misma hora en la misma sala.
+        // Las desactivadas sin ventas se reemplazan; una cancelada con boletos vendidos es historial y se queda.
         var taken = await screenings.InactiveStartsAsync([room.Id], date, date, ct);
-        if (taken.Any(t => t.StartTime == start && t.ScreeningId != screeningId))
-            throw Fail.ScheduleConflict($"En la sala {room.Number} hay una función retirada o cancelada que empezaba a las {ClockTime.Format(start)}. Elige otra hora u otra sala.");
+        if (taken.Any(t => t.StartTime == start && t.ScreeningId != screeningId && !t.Replaceable))
+            throw Fail.ScheduleConflict($"En la sala {room.Number} hay una función cancelada con boletos vendidos que empezaba a las {ClockTime.Format(start)}. Elige otra hora u otra sala.");
     }
 
     private async Task<ScheduleRequest> ReadRequestAsync(ScheduleInput input, CancellationToken ct)
@@ -430,7 +464,8 @@ public sealed class ScreeningsService(
                 new LabeledDto(row.RoomType, Codes.RoomTypes.NameOf(row.RoomType)),
                 new LabeledDto(row.Projection, await projections.NameOfCodeAsync(row.Projection, ct)),
                 new LabeledDto(row.Language, Codes.Languages.NameOf(row.Language)),
-                row.Date, ClockTime.Format(row.StartTime), ClockTime.Format(row.EndTime), row.EndsNextDay, row.Problem));
+                row.Date, ClockTime.Format(row.StartTime), ClockTime.Format(row.EndTime), row.EndsNextDay, row.Problem,
+                row.Problem is null && row.Replaces is not null));
         }
         return result;
     }

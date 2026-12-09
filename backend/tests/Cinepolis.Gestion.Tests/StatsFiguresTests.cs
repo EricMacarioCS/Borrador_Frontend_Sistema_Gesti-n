@@ -77,6 +77,9 @@ public class StatsComplexRankingTests
         public Task<IReadOnlyList<ProductStatRecord>> ProductsAsync(StatsQuery q, CancellationToken ct) => Task.FromResult<IReadOnlyList<ProductStatRecord>>([]);
         public Task<IReadOnlyList<GroupedOccupancyRecord>> MoviesAsync(StatsQuery q, CancellationToken ct) => Task.FromResult<IReadOnlyList<GroupedOccupancyRecord>>([]);
         public Task<IReadOnlyList<GroupedOccupancyRecord>> FormatsAsync(StatsQuery q, CancellationToken ct) => Task.FromResult<IReadOnlyList<GroupedOccupancyRecord>>([]);
+        public Task<IReadOnlyList<GroupedOccupancyRecord>> RoomTypesAsync(StatsQuery q, CancellationToken ct) => Task.FromResult<IReadOnlyList<GroupedOccupancyRecord>>([]);
+        public Task<IReadOnlyList<GroupedOccupancyRecord>> LanguagesAsync(StatsQuery q, CancellationToken ct) => Task.FromResult<IReadOnlyList<GroupedOccupancyRecord>>([]);
+        public Task<ClubRecord> ClubAsync(DateOnly from, DateOnly to, DateOnly today, CancellationToken ct) => throw new NotSupportedException();
         public Task<IReadOnlyList<SlotRecord>> SlotsAsync(StatsQuery q, CancellationToken ct) => Task.FromResult<IReadOnlyList<SlotRecord>>([]);
         public Task<SalesExtrasRecord> SalesExtrasAsync(StatsQuery q, CancellationToken ct) =>
             Task.FromResult(new SalesExtrasRecord([new ShareRecord("Online", 3, 300m)], [], 2, 250m, 1, 1, 100m, new Dictionary<int, int> { [0] = 4, [3] = 1 }, 1, 50m));

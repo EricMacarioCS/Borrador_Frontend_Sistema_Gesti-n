@@ -14,7 +14,7 @@ public sealed record PlanRoomDto(string Id, int Number);
 
 public sealed record PlanRowDto(
     string Key, string MovieId, string MovieTitle, string ComplexId, PlanRoomDto? Room, LabeledDto RoomType, LabeledDto Projection,
-    LabeledDto Language, DateOnly Date, string StartTime, string EndTime, bool EndsNextDay, string? Problem);
+    LabeledDto Language, DateOnly Date, string StartTime, string EndTime, bool EndsNextDay, string? Problem, bool ReplacesInactive = false);
 
 public sealed record SchedulePlanDto(bool TooMany, IReadOnlyList<PlanRowDto> Rows);
 
@@ -64,7 +64,10 @@ public interface IScreeningRepository
     /// <summary>Bloquea las salas para que dos lotes simultáneos no se traslapen.</summary>
     Task LockRoomsAsync(IReadOnlyList<int> roomIds, CancellationToken ct);
     Task<IReadOnlyList<BookedScreening>> ActiveInRoomsAsync(IReadOnlyList<int> roomIds, DateOnly from, DateOnly to, CancellationToken ct);
-    /// <summary>Inicios de las funciones inactivas: por <c>uq_funcion_logica</c> no admiten otra función a la misma hora en la misma sala.</summary>
+    /// <summary>
+    /// Inicios de las funciones inactivas: por <c>uq_funcion_logica</c> no admiten otra función a la misma hora en la misma sala.
+    /// Las que nunca vendieron boletos se marcan <c>Replaceable</c>: una función nueva a esa hora las reemplaza.
+    /// </summary>
     Task<IReadOnlyList<PlanTakenStart>> InactiveStartsAsync(IReadOnlyList<int> roomIds, DateOnly from, DateOnly to, CancellationToken ct);
     Task<IReadOnlyList<MovieForPlanning>> MoviesAsync(IReadOnlyList<int> movieIds, CancellationToken ct);
     Task<IReadOnlyList<int>> InsertManyAsync(IReadOnlyList<NewScreening> screenings, CancellationToken ct);

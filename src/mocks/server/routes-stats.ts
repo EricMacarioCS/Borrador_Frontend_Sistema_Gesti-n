@@ -4,16 +4,16 @@
  * Los días sin funciones guardadas usan una programación de ejemplo con las películas del catálogo.
  */
 import { addDays, dateInZone } from '@/shared/lib/datetime'
-import { PROJECTIONS, SERVICE_FEE_CENTS, TIME_ZONE } from '../fixtures'
+import { LANGUAGES, PROJECTIONS, ROOM_TYPES, SERVICE_FEE_CENTS, TIME_ZONE } from '../fixtures'
 import { hash } from '../seed'
 import type { MockState, RoomRec } from '../store'
-import { fail, inScope, invalid, ok, route } from './core'
+import { fail, inScope, invalid, ok, route, type Context } from './core'
 import { capacityOf, templateOf } from './views'
 
 const MAX_RANGE_DAYS = 366
 const ISO = /^\d{4}-\d{2}-\d{2}$/
 
-interface Show { id: string; movieId: string; room: RoomRec; date: string; startTime: string; projection: string }
+interface Show { id: string; movieId: string; room: RoomRec; date: string; startTime: string; projection: string; language: string }
 
 interface Figures {
   sales: number; tickets: number; concessionUnits: number
@@ -25,6 +25,9 @@ interface Share { sales: number; revenue: number }
 /** Reparto de ejemplo, parecido al de la base real: casi todo en línea y con tarjeta. */
 const CHANNELS = [['Online', 72], ['Taquilla', 20], ['Kiosco', 8]] as const
 const PAYMENTS = [['Tarjeta', 60], ['Efectivo', 12], ['PayPal', 8], ['ClickToPay', 7], ['Puntos', 7], ['Aplazo', 6]] as const
+/** Ventas por hora del día (0–23) y por día de la semana (lunes a domingo). */
+const HOURS = [1, 0, 0, 0, 0, 0, 0, 1, 2, 3, 4, 5, 6, 6, 6, 7, 8, 9, 10, 9, 7, 5, 3, 2] as const
+const WEEKDAYS = [10, 10, 11, 13, 18, 20, 18] as const
 /** Boletos por anticipación: mismo día, 1–2 días, 3–6 días, 7 o más. */
 const ADVANCE = [34, 31, 22, 13] as const
 
@@ -81,7 +84,8 @@ function showsOn(state: MockState, date: string, rooms: RoomRec[], stored: Map<s
       return {
         id: `x-${room.id}-${date}-${show}`, movieId: movie.id, room, date,
         startTime: `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`,
-        projection: room.projections.includes('3d') && show % 2 === 1 ? '3d' : '2d'
+        projection: room.projections.includes('3d') && show % 2 === 1 ? '3d' : '2d',
+        language: show === 3 ? 'sub' : 'es'
       }
     })
   })
@@ -157,7 +161,7 @@ route('GET', '/stats', 'dashboard.view', ctx => {
     const room = ctx.state.rooms.find(r => r.id === s.roomId)
     if (!room) continue
     const list = stored.get(s.date) ?? []
-    list.push({ id: s.id, movieId: s.movieId, room, date: s.date, startTime: s.startTime, projection: s.projection })
+    list.push({ id: s.id, movieId: s.movieId, room, date: s.date, startTime: s.startTime, projection: s.projection, language: s.language })
     stored.set(s.date, list)
   }
   const capacity = new Map(rooms.map(room => [room.id, capacityOf(templateOf(ctx.state, room))]))
@@ -170,6 +174,7 @@ route('GET', '/stats', 'dashboard.view', ctx => {
     const types = new Map<string, { name: string; tickets: number; revenue: number }>()
     const products = new Map<string, { units: number; revenue: number }>()
     const movies = new Map<string, Occupancy>(), formats = new Map<string, Occupancy>(), slots = new Map<string, Occupancy>()
+    const roomTypes = new Map<string, Occupancy>(), languages = new Map<string, Occupancy>()
     const channels = new Map<string, Share>(), payments = new Map<string, Share>()
     const advance = [0, 0, 0, 0]
     const complexes = new Map<string, Figures>(), complexOccupancy = new Map<string, Occupancy>()
@@ -202,6 +207,8 @@ route('GET', '/stats', 'dashboard.view', ctx => {
           addOccupancy(complexOccupancy, show.room.complexId, occupancy)
           addOccupancy(movies, show.movieId, occupancy)
           addOccupancy(formats, show.projection, occupancy)
+          addOccupancy(roomTypes, show.room.type, occupancy)
+          addOccupancy(languages, show.language, occupancy)
           addOccupancy(slots, `${weekday(date)}|${Number(show.startTime.slice(0, 2))}`, occupancy)
         }
       }
@@ -209,7 +216,7 @@ route('GET', '/stats', 'dashboard.view', ctx => {
     }
     const total = emptyFigures()
     daily.forEach(d => addFigures(total, d.figures))
-    return { daily, total, types, products, movies, formats, slots, channels, payments, advance, complexes, complexOccupancy }
+    return { daily, total, types, products, movies, formats, roomTypes, languages, slots, channels, payments, advance, complexes, complexOccupancy }
   }
 
   const current = run(from, to, true)
@@ -258,6 +265,21 @@ route('GET', '/stats', 'dashboard.view', ctx => {
     formats: [...current.formats].map(([code, o]) => ({
       formatId: code, name: PROJECTIONS.find(p => p.code === code)?.name ?? code, figures: occupancyJson(o)
     })).sort(bySold),
+    roomTypes: [...current.roomTypes].map(([code, o]) => ({
+      formatId: code, name: ROOM_TYPES.find(t => t.code === code)?.name ?? code, figures: occupancyJson(o)
+    })).sort(bySold),
+    languages: [...current.languages].map(([code, o]) => ({
+      formatId: code, name: LANGUAGES.find(l => l.code === code)?.name ?? code, figures: occupancyJson(o)
+    })).sort(bySold),
+    // Cuándo se compra: poco en la mañana, más a mediodía y sobre todo en la tarde y noche; más el fin de semana.
+    timing: { hours: split(total.sales, HOURS), weekdays: split(total.sales, WEEKDAYS) },
+    carts: (() => {
+      const converted = Math.round(total.sales * 0.7)
+      const abandoned = Math.round(converted * 3.6)
+      const open = total.sales ? 2 : 0
+      return { created: converted + abandoned + open, converted, abandoned, open }
+    })(),
+    salesWithConcessions: Math.min(total.sales, Math.round(total.sales * 0.48)),
     channels: shares(current.channels),
     payments: shares(current.payments),
     customers: {
@@ -291,5 +313,46 @@ route('GET', '/stats', 'dashboard.view', ctx => {
           }
         }).sort((a, b) => b.revenue.amount - a.revenue.amount || a.name.localeCompare(b.name, 'es'))
       : []
+  })
+})
+
+/**
+ * Club Cinépolis de ejemplo: socios repartidos en los niveles guardados, con edades, géneros y puntos fijos para el
+ * mismo periodo. Las compras de socios salen de un porcentaje fijo de ventas de ejemplo.
+ */
+route('GET', '/club/stats', 'promotions.manage', (ctx: Context) => {
+  if (ctx.user.complexId !== null) fail(403, 'FORBIDDEN', 'Las estadísticas del Club son de toda la cadena: solo las ve el administrador.')
+  const from = ctx.request.query.get('from') ?? fail(400, 'MALFORMED_REQUEST', 'Falta from.')
+  const to = ctx.request.query.get('to') ?? fail(400, 'MALFORMED_REQUEST', 'Falta to.')
+  if (!ISO.test(from)) invalid('Desde: fecha inválida.', 'from')
+  if (!ISO.test(to)) invalid('Hasta: fecha inválida.', 'to')
+  if (to < from) invalid('La fecha final es anterior a la inicial.', 'to')
+  const days = Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000) + 1
+  if (days > MAX_RANGE_DAYS) invalid(`El rango puede ser de hasta ${MAX_RANGE_DAYS} días.`, 'to')
+
+  const levels = [...ctx.state.clubLevels].sort((a, b) => a.minVisits - b.minVisits)
+  const members = 1840
+  const counts = split(members, levels.map((_, i) => [70, 22, 8][i] ?? 4))
+  const sales = Math.round(days * 46)
+  const memberSales = Math.round(sales * 0.18)
+  const average = 21_500
+  const earned = Math.round(memberSales * 14.5)
+  return ok({
+    from, to, members,
+    newMembers: Math.min(members, Math.round(days * 3.2)),
+    activeMembers: Math.min(members, Math.round(memberSales * 0.74)),
+    averageVisits: 4.6,
+    levels: levels.map((l, i) => ({
+      levelId: l.id, name: l.name, minVisits: l.minVisits, maxVisits: l.maxVisits, members: counts[i]!,
+      nearNext: i < levels.length - 1 ? Math.round(counts[i]! * 0.07) : 0
+    })),
+    points: { balance: members * 236, earned, redeemed: Math.round(earned * 0.38), expiring: 18_450, expiringMembers: 61 },
+    sales: {
+      memberSales, memberRevenue: money(Math.round(memberSales * average * 1.12)), memberTickets: Math.round(memberSales * 2.6),
+      otherSales: sales - memberSales, otherRevenue: money((sales - memberSales) * average), otherTickets: Math.round((sales - memberSales) * 2.3)
+    },
+    ages: [['Menores de 18', 3], ['18 a 24', 24], ['25 a 34', 33], ['35 a 44', 21], ['45 a 54', 12], ['55 o más', 7]]
+      .map(([name, w]) => ({ name: name as string, count: Math.round(members * (w as number) / 100) })),
+    genders: [{ name: 'Mujer', count: 951 }, { name: 'Hombre', count: 812 }, { name: 'Prefiero no responder', count: 77 }]
   })
 })

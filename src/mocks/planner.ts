@@ -27,6 +27,8 @@ export interface PlannedRow {
   endsNextDay: boolean
   room: PlanRoom | null
   problem: string | null
+  /** Función desactivada sin ventas que esta reemplaza (misma sala, fecha y hora). */
+  replaces?: string
 }
 
 export interface PlanInput {
@@ -34,8 +36,11 @@ export interface PlanInput {
   movies: PlanMovie[]
   rooms: PlanRoom[]
   existing: PlanScreening[]
-  /** Inicios de funciones inactivas: como uq_funcion_logica, no admiten otra función a la misma hora en la misma sala. */
-  takenStarts?: { roomId: string; date: string; startTime: string }[]
+  /**
+   * Inicios de funciones inactivas: como uq_funcion_logica, no admiten otra función a la misma hora en la misma sala.
+   * Las `replaceable` (desactivadas sin ventas) no estorban: la nueva las reemplaza.
+   */
+  takenStarts?: { id: string; roomId: string; date: string; startTime: string; replaceable?: boolean }[]
   now: { date: string; time: string }
   cleaningMinutes: number
   maxBatch: number
@@ -103,9 +108,10 @@ export function planScreenings(input: PlanInput): { rows: PlannedRow[]; tooMany:
 
     const start = toMinutes(c.date, c.time)
     const finish = start + c.movie.durationMinutes + cleaningMinutes
-    const taken = (room: PlanRoom) => input.takenStarts?.some(t => t.roomId === room.id && t.date === c.date && t.startTime === c.time)
+    const at = (room: PlanRoom) => input.takenStarts?.filter(t => t.roomId === room.id && t.date === c.date && t.startTime === c.time) ?? []
+    const taken = (room: PlanRoom) => at(room).some(t => !t.replaceable)
     const clash = (room: PlanRoom) => taken(room)
-      ? { start, end: start, title: `una función retirada o cancelada que empezaba a las ${c.time}` }
+      ? { start, end: start, title: `una función cancelada con boletos vendidos que empezaba a las ${c.time}` }
       : busy.get(room.id)?.find(b => start < b.end && b.start < finish)
     const free = c.matching.filter(room => !clash(room))
     const room = c.fixed ?? free[0]
@@ -121,6 +127,7 @@ export function planScreenings(input: PlanInput): { rows: PlannedRow[]; tooMany:
       continue
     }
     row.room = room
+    row.replaces = at(room).find(t => t.replaceable)?.id
     occupy(room.id, start, c.movie.durationMinutes, c.movie.title)
   }
   return { rows: candidates.map(c => planned.get(c.key)!), tooMany: false }

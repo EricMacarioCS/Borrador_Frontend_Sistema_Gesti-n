@@ -6,7 +6,7 @@ import type {
   AccountIssued, Activity, Banner, BannerInput, CatalogEntry, CatalogEntryInput, ClubLevel, Employee, EmployeeInput,
   Id, Movie, MovieInput, NewRoom, PriceChange, PriceSheet, Product, ProductCategory, ProductInput,
   Folio, FolioInput, FolioList, FolioQuery, Promotion, PromotionInput, PromotionKind, ReferenceData, Role, Room, Complex, Screening, ScreeningItem, ScreeningUpdate, CancellationSummary,
-  ScheduleRequest, SchedulePlan, SeatTemplate, Session, Stats, StatusSummary, TicketPrice, TicketPriceHistoryEntry, TicketType
+  ScheduleRequest, SchedulePlan, SeatTemplate, Session, Stats, ClubStats, StatusSummary, TicketPrice, TicketPriceHistoryEntry, TicketType
 } from './models'
 
 export interface AuthPort {
@@ -161,6 +161,8 @@ export interface StatsQuery {
 export interface StatsPort {
   /** Ventas pagadas por fecha de venta y ocupación de las funciones del rango (hasta hoy). */
   get(query: StatsQuery, signal?: AbortSignal): Promise<Stats>
+  /** Club Cinépolis de toda la cadena (solo el administrador de la cadena). */
+  club(query: { from: string; to: string }, signal?: AbortSignal): Promise<ClubStats>
 }
 
 export interface Services {

@@ -22,9 +22,23 @@ public sealed class SchedulePlannerTests
             code => code, code => code);
 
     [Fact]
-    public void Una_funcion_inactiva_no_ocupa_la_sala_pero_su_hora_de_inicio_si()
+    public void Una_desactivada_sin_ventas_no_estorba_y_la_nueva_la_reemplaza()
     {
-        // uq_funcion_logica (sala, fecha, hora) cuenta también las inactivas.
+        var inactive = new PlanTakenStart(99, Room2D.Id, Tomorrow, new TimeOnly(18, 0), Replaceable: true);
+        var row = Planner.Plan(Context(roomIds: [Room2D.Id]) with { TakenStarts = [inactive] }).Rows.Single();
+        Assert.Null(row.Problem);
+        Assert.Equal(Room2D.Id, row.Room!.Id);
+        Assert.Equal(99, row.Replaces);
+
+        // En otra sala o a otra hora no reemplaza nada.
+        Assert.Null(Planner.Plan(Context(roomIds: [Room3D.Id]) with { TakenStarts = [inactive] }).Rows.Single().Replaces);
+        Assert.Null(Planner.Plan(Context(times: ["18:05"], roomIds: [Room2D.Id]) with { TakenStarts = [inactive] }).Rows.Single().Replaces);
+    }
+
+    [Fact]
+    public void Una_cancelada_con_boletos_no_ocupa_la_sala_pero_su_hora_de_inicio_si()
+    {
+        // uq_funcion_logica (sala, fecha, hora) cuenta también las inactivas, y una con ventas es historial: no se borra.
         var taken = new PlanTakenStart(99, Room2D.Id, Tomorrow, new TimeOnly(18, 0));
         var row = Planner.Plan(Context() with { TakenStarts = [taken] }).Rows.Single();
         Assert.Null(row.Problem);
@@ -35,11 +49,11 @@ public sealed class SchedulePlannerTests
     }
 
     [Fact]
-    public void Elegir_a_mano_la_hora_de_una_funcion_inactiva_da_problema()
+    public void Elegir_a_mano_la_hora_de_una_cancelada_con_boletos_da_problema()
     {
         var taken = new PlanTakenStart(99, Room2D.Id, Tomorrow, new TimeOnly(18, 0));
         var row = Planner.Plan(Context(roomIds: [Room2D.Id]) with { TakenStarts = [taken] }).Rows.Single();
-        Assert.Contains("retirada o cancelada", row.Problem);
+        Assert.Contains("cancelada con boletos vendidos", row.Problem);
         Assert.Contains("Libres: 2", row.Problem);
     }
 

@@ -265,3 +265,20 @@
 .st-rows .st-discount-row .num:nth-child(2) { color: var(--danger); }
 .st-rows .st-total-row { border-top: 1.5px solid var(--line-strong); font-weight: 700; }
 .st-note-tight { padding: 4px 0 0; }
+
+/* Columnas cortas (ventas por hora) */
+.st-chart-short { min-height: 240px; }
+.st-tooltip-small { min-width: 140px; }
+
+/* Carritos de la página: embudo de tres pasos */
+.st-funnel { margin: 0; padding: 6px 20px 4px; display: grid; gap: 12px; list-style: none; }
+
+/* Club: dos columnas de tarjetas y la escalera de niveles */
+.st-levels { margin: 0; padding: 6px 20px 14px; display: grid; gap: 10px; list-style: none; }
+.st-level { padding: 12px 14px; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; align-items: baseline; border-radius: var(--radius-m); background: var(--surface-muted); }
+.st-level strong { font-size: 15px; }
+.st-level small { color: var(--muted); font-size: 12px; }
+.st-level .num { font: 700 20px/1.1 var(--font-body); text-align: right; }
+.st-level .st-meter { grid-column: 1 / -1; }
+.st-level-near { grid-column: 1 / -1; color: var(--muted); font-size: 12.5px; }
+.st-level-near b { color: var(--ink); }

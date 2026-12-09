@@ -64,6 +64,12 @@ public sealed record ComplexStatDto(string ComplexId, string Name, int Sales, in
 
 public sealed record StatsPeriodDto(string From, string To, string PreviousFrom, string PreviousTo, string? ScreeningsThrough);
 
+/// <summary>Cuándo se compra: ventas por hora del día (0–23) y por día de la semana (índice 0 = lunes … 6 = domingo).</summary>
+public sealed record PurchaseTimingDto(IReadOnlyList<int> Hours, IReadOnlyList<int> Weekdays);
+
+/// <summary>Carritos de la página creados en el periodo: los que terminaron en compra, los abandonados y los que siguen abiertos.</summary>
+public sealed record CartsDto(int Created, int Converted, int Abandoned, int Open);
+
 public sealed record StatsDto(
     StatsPeriodDto Period,
     SalesFiguresDto Sales,
@@ -81,7 +87,34 @@ public sealed record StatsDto(
     AdvanceDto Advance,
     RefundsDto Refunds,
     IReadOnlyList<ComplexStatDto> Complexes,
-    DiscountsDto Discounts);
+    DiscountsDto Discounts,
+    IReadOnlyList<FormatStatDto> RoomTypes,
+    IReadOnlyList<FormatStatDto> Languages,
+    PurchaseTimingDto Timing,
+    CartsDto Carts,
+    int SalesWithConcessions);
+
+// ---- Club Cinépolis ----
+
+/// <summary>Un nivel del Club con sus socios y cuántos están a una o dos visitas de subir al siguiente.</summary>
+public sealed record ClubLevelStatDto(string LevelId, string Name, int MinVisits, int? MaxVisits, int Members, int NearNext);
+
+/// <summary>Puntos: saldo en las cuentas, lo ganado y canjeado en el periodo, y lo que vence en los próximos 30 días.</summary>
+public sealed record ClubPointsDto(decimal Balance, decimal Earned, decimal Redeemed, decimal Expiring, int ExpiringMembers);
+
+/// <summary>Ventas pagadas del periodo de socios contra las de no socios.</summary>
+public sealed record ClubSalesDto(int MemberSales, MoneyDto MemberRevenue, int MemberTickets, int OtherSales, MoneyDto OtherRevenue, int OtherTickets);
+
+public sealed record CountStatDto(string Name, int Count);
+
+/// <summary>
+/// Estadísticas del Club Cinépolis (toda la cadena). Socios y niveles son la foto de hoy; altas, compras y movimientos de
+/// puntos son del periodo.
+/// </summary>
+public sealed record ClubStatsDto(
+    string From, string To, int Members, int NewMembers, int ActiveMembers, decimal AverageVisits,
+    IReadOnlyList<ClubLevelStatDto> Levels, ClubPointsDto Points, ClubSalesDto Sales,
+    IReadOnlyList<CountStatDto> Ages, IReadOnlyList<CountStatDto> Genders);
 
 // ---- Puerto ----
 
@@ -102,7 +135,17 @@ public sealed record SalesExtrasRecord(
     int Buyers, decimal BuyersRevenue, int ReturningBuyers, int MemberSales, decimal MemberRevenue,
     IReadOnlyDictionary<int, int> Advance, int RefundSales, decimal Refunded,
     decimal Discount = 0, int DiscountSales = 0, IReadOnlyList<PromotionStatRecord>? Promotions = null,
-    int FoliosIssued = 0, int FoliosUsed = 0, int FolioRedemptions = 0);
+    int FoliosIssued = 0, int FoliosUsed = 0, int FolioRedemptions = 0,
+    IReadOnlyList<int>? Hours = null, IReadOnlyList<int>? Weekdays = null, int SalesWithConcessions = 0,
+    int CartsCreated = 0, int CartsConverted = 0, int CartsAbandoned = 0, int CartsOpen = 0);
+
+public sealed record ClubLevelRecord(int LevelId, string Name, int MinVisits, int? MaxVisits, int Members, int NearNext);
+
+public sealed record ClubRecord(
+    int Members, int NewMembers, int ActiveMembers, decimal AverageVisits, IReadOnlyList<ClubLevelRecord> Levels,
+    decimal PointsBalance, decimal PointsEarned, decimal PointsRedeemed, decimal PointsExpiring, int ExpiringMembers,
+    int MemberSales, decimal MemberRevenue, int MemberTickets, int OtherSales, decimal OtherRevenue, int OtherTickets,
+    IReadOnlyList<CountStatDto> Ages, IReadOnlyList<CountStatDto> Genders);
 
 public sealed record PromotionStatRecord(int PromotionId, string Name, int Sales, decimal Discount);
 
@@ -124,6 +167,12 @@ public interface IStatsRepository
     /// <summary>Ocupación de las funciones activas con fecha en el rango, agrupada por película.</summary>
     Task<IReadOnlyList<GroupedOccupancyRecord>> MoviesAsync(StatsQuery query, CancellationToken ct);
     Task<IReadOnlyList<GroupedOccupancyRecord>> FormatsAsync(StatsQuery query, CancellationToken ct);
+    /// <summary>Ocupación por tipo de sala (<c>sala.tipo_sala</c>).</summary>
+    Task<IReadOnlyList<GroupedOccupancyRecord>> RoomTypesAsync(StatsQuery query, CancellationToken ct);
+    /// <summary>Ocupación por idioma (<c>funcion.idioma</c>).</summary>
+    Task<IReadOnlyList<GroupedOccupancyRecord>> LanguagesAsync(StatsQuery query, CancellationToken ct);
+    /// <summary>Club Cinépolis de toda la cadena; <paramref name="today"/> sirve para la edad y los puntos por vencer.</summary>
+    Task<ClubRecord> ClubAsync(DateOnly from, DateOnly to, DateOnly today, CancellationToken ct);
     Task<IReadOnlyList<SlotRecord>> SlotsAsync(StatsQuery query, CancellationToken ct);
     /// <summary>Canales, formas de pago, compradores, anticipación y reembolsos, en una sola consulta.</summary>
     Task<SalesExtrasRecord> SalesExtrasAsync(StatsQuery query, CancellationToken ct);
@@ -177,7 +226,7 @@ public sealed class StatsService(IStatsRepository stats, ICurrentUser user, IBus
         var complexSales = compare ? await stats.ComplexSalesAsync(current, ct) : [];
 
         var through = end < clock.Today ? end : clock.Today;
-        IReadOnlyList<GroupedOccupancyRecord> movies = [], formats = [];
+        IReadOnlyList<GroupedOccupancyRecord> movies = [], formats = [], roomTypes = [], languages = [];
         IReadOnlyList<SlotRecord> slots = [];
         IReadOnlyList<GroupedOccupancyRecord> complexOccupancy = [];
         if (through >= start)
@@ -185,6 +234,8 @@ public sealed class StatsService(IStatsRepository stats, ICurrentUser user, IBus
             var held = new StatsQuery(start, through, complexes);
             movies = await stats.MoviesAsync(held, ct);
             formats = await stats.FormatsAsync(held, ct);
+            roomTypes = await stats.RoomTypesAsync(held, ct);
+            languages = await stats.LanguagesAsync(held, ct);
             slots = await stats.SlotsAsync(held, ct);
             if (compare) complexOccupancy = await stats.ComplexOccupancyAsync(held, ct);
         }
@@ -214,7 +265,35 @@ public sealed class StatsService(IStatsRepository stats, ICurrentUser user, IBus
                 .ToList(),
             new DiscountsDto(MoneyDto.FromPesos(extras.Discount), extras.DiscountSales,
                 (extras.Promotions ?? []).Select(p => new PromotionStatDto(p.PromotionId.ToString(), p.Name, p.Sales, MoneyDto.FromPesos(p.Discount))).ToList(),
-                extras.FoliosIssued, extras.FoliosUsed, extras.FolioRedemptions));
+                extras.FoliosIssued, extras.FoliosUsed, extras.FolioRedemptions),
+            roomTypes.Select(f => new FormatStatDto(f.Key, f.Name, Occupancy([f.Figures]))).ToList(),
+            languages.Select(f => new FormatStatDto(f.Key, f.Name, Occupancy([f.Figures]))).ToList(),
+            new PurchaseTimingDto(Pad(extras.Hours, 24), Pad(extras.Weekdays, 7)),
+            new CartsDto(extras.CartsCreated, extras.CartsConverted, extras.CartsAbandoned, extras.CartsOpen),
+            extras.SalesWithConcessions);
+    }
+
+    private static IReadOnlyList<int> Pad(IReadOnlyList<int>? values, int length) =>
+        Enumerable.Range(0, length).Select(i => values is not null && i < values.Count ? values[i] : 0).ToList();
+
+    /// <summary>Club Cinépolis: es de toda la cadena, no se filtra por complejo.</summary>
+    public async Task<ClubStatsDto> GetClubAsync(string? from, string? to, CancellationToken ct)
+    {
+        user.RequireChain("Las estadísticas del Club son de toda la cadena: solo las ve el administrador.");
+        if (from is null || to is null) throw Fail.Malformed("Faltan las fechas from y to.");
+        var start = ClockTime.ParseDate(from, "from", "Desde");
+        var end = ClockTime.ParseDate(to, "to", "Hasta");
+        if (end < start) throw Fail.Validation("La fecha final es anterior a la inicial.", "to");
+        if (end.DayNumber - start.DayNumber + 1 > MaxRangeDays) throw Fail.Validation($"El rango puede ser de hasta {MaxRangeDays} días.", "to");
+
+        var club = await stats.ClubAsync(start, end, clock.Today, ct);
+        return new ClubStatsDto(ClockTime.FormatDate(start), ClockTime.FormatDate(end), club.Members, club.NewMembers, club.ActiveMembers,
+            decimal.Round(club.AverageVisits, 1),
+            club.Levels.Select(l => new ClubLevelStatDto(l.LevelId.ToString(), l.Name, l.MinVisits, l.MaxVisits, l.Members, l.NearNext)).ToList(),
+            new ClubPointsDto(club.PointsBalance, club.PointsEarned, club.PointsRedeemed, club.PointsExpiring, club.ExpiringMembers),
+            new ClubSalesDto(club.MemberSales, MoneyDto.FromPesos(club.MemberRevenue), club.MemberTickets,
+                club.OtherSales, MoneyDto.FromPesos(club.OtherRevenue), club.OtherTickets),
+            club.Ages, club.Genders);
     }
 
     private static ShareStatDto Share(ShareRecord r) => new(r.Name, r.Sales, MoneyDto.FromPesos(r.Revenue));

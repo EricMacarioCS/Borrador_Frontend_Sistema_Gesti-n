@@ -91,7 +91,8 @@ export const toSchedulePlan = (dto: Out<typeof S.SchedulePlanDto>): M.SchedulePl
     key: row.key, movieId: row.movieId, movieTitle: row.movieTitle, complexId: row.complexId,
     roomId: row.room?.id ?? null, roomNumber: row.room?.number ?? null,
     roomType: row.roomType, projection: row.projection, language: row.language,
-    date: row.date, startTime: row.startTime, endTime: row.endTime, endsNextDay: row.endsNextDay, problem: row.problem
+    date: row.date, startTime: row.startTime, endTime: row.endTime, endsNextDay: row.endsNextDay, problem: row.problem,
+    replacesInactive: row.replacesInactive
   }))
 })
 
@@ -232,5 +233,23 @@ export const toStats = (dto: Out<typeof S.StatsDto>): M.Stats => ({
     totalCents: cents(dto.discounts.total), salesWithDiscount: dto.discounts.salesWithDiscount,
     promotions: dto.discounts.promotions.map(p => ({ id: p.promotionId, name: p.name, sales: p.sales, discountCents: cents(p.discount) })),
     foliosIssued: dto.discounts.foliosIssued, foliosUsed: dto.discounts.foliosUsed, folioRedemptions: dto.discounts.folioRedemptions
-  }
+  },
+  roomTypes: dto.roomTypes.map(f => ({ id: f.formatId, name: f.name, figures: toOccupancy(f.figures) })),
+  languages: dto.languages.map(f => ({ id: f.formatId, name: f.name, figures: toOccupancy(f.figures) })),
+  timing: dto.timing,
+  carts: dto.carts,
+  salesWithConcessions: dto.salesWithConcessions
+})
+
+export const toClubStats = (dto: Out<typeof S.ClubStatsDto>): M.ClubStats => ({
+  from: dto.from, to: dto.to, members: dto.members, newMembers: dto.newMembers, activeMembers: dto.activeMembers,
+  averageVisits: dto.averageVisits,
+  levels: dto.levels.map(({ levelId, ...l }) => ({ id: levelId, ...l })),
+  points: dto.points,
+  sales: {
+    memberSales: dto.sales.memberSales, memberRevenueCents: cents(dto.sales.memberRevenue), memberTickets: dto.sales.memberTickets,
+    otherSales: dto.sales.otherSales, otherRevenueCents: cents(dto.sales.otherRevenue), otherTickets: dto.sales.otherTickets
+  },
+  ages: dto.ages,
+  genders: dto.genders
 })

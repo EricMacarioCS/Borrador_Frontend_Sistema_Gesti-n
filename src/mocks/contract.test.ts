@@ -563,6 +563,33 @@ describe('estadísticas', () => {
     expect((await admin.stats.get({ from: addDays(to, -6), to, complexId: 'xal-centro' })).complexes).toEqual([])
   })
 
+  it('cifras nuevas: tipos de sala e idiomas reparten las funciones; horas y días suman las ventas', async () => {
+    const admin = await signedIn('admin')
+    const to = today()
+    const stats = await admin.stats.get({ from: addDays(to, -6), to })
+    const screenings = (items: typeof stats.formats) => items.reduce((sum, f) => sum + f.figures.screenings, 0)
+    expect(screenings(stats.roomTypes)).toBe(stats.screenings.screenings)
+    expect(screenings(stats.languages)).toBe(stats.screenings.screenings)
+    expect(stats.timing.hours).toHaveLength(24)
+    expect(stats.timing.weekdays).toHaveLength(7)
+    expect(stats.timing.hours.reduce((a, b) => a + b, 0)).toBe(stats.sales.sales)
+    expect(stats.timing.weekdays.reduce((a, b) => a + b, 0)).toBe(stats.sales.sales)
+    expect(stats.salesWithConcessions).toBeLessThanOrEqual(stats.sales.sales)
+    const c = stats.carts
+    expect(c.converted + c.abandoned + c.open).toBe(c.created)
+  })
+
+  it('estadísticas del Club: los niveles suman los socios y solo las ve el administrador de la cadena', async () => {
+    const admin = await signedIn('admin')
+    const to = today()
+    const club = await admin.stats.club({ from: addDays(to, -29), to })
+    expect(club.levels.reduce((sum, l) => sum + l.members, 0)).toBe(club.members)
+    expect(club.activeMembers).toBeLessThanOrEqual(club.members)
+    expect(club.points.redeemed).toBeLessThanOrEqual(club.points.earned)
+    const manager = await signedIn('gerente-club', MANAGER)
+    expect((await rejection(manager.stats.club({ from: addDays(to, -29), to }))).code).toBe('FORBIDDEN')
+  })
+
   it('un periodo futuro no tiene ventas ni ocupación, y el rango tiene tope', async () => {
     const admin = await signedIn('admin')
     const future = await admin.stats.get({ from: addDays(today(), 3), to: addDays(today(), 5) })

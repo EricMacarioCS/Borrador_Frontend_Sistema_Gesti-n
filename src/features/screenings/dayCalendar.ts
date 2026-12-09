@@ -47,20 +47,21 @@ export function blocksFor(roomId: string, screenings: Screening[], date: string,
 }
 
 /**
- * Cómo se dibuja una función que ya existe. Las retiradas y canceladas no ocupan la sala: se ven
+ * Cómo se dibuja una función que ya existe. Las desactivadas y canceladas no ocupan la sala: se ven
  * punteadas para que no parezca que la sala está llena.
  */
 export function existingLook(s: Screening): { kind: 'existing' | 'inactive' | 'cancelled'; note: string } {
   if (s.active) return { kind: 'existing', note: 'ya programada' }
-  return s.isCancelled ? { kind: 'cancelled', note: 'cancelada, no ocupa la sala' } : { kind: 'inactive', note: 'retirada, no ocupa la sala' }
+  return s.isCancelled ? { kind: 'cancelled', note: 'cancelada, no ocupa la sala' } : { kind: 'inactive', note: 'desactivada, no ocupa la sala' }
 }
 
 /**
- * Inicios de las funciones inactivas del día. No ocupan la sala, pero la BD (`uq_funcion_logica`) no admite
- * otra función en la misma sala, fecha y hora de inicio: se apartan como un instante.
+ * Inicios de las funciones inactivas del día que no se pueden reemplazar. La BD (`uq_funcion_logica`) no admite otra
+ * función en la misma sala, fecha y hora de inicio. Una desactivada sin ventas no estorba: la nueva la reemplaza.
+ * Una cancelada con boletos vendidos es historial: su hora de inicio se aparta como un instante.
  */
 export const inactiveStarts = (screenings: Screening[], date: string) =>
-  screenings.filter(s => !s.active && s.date === date).map(s => ({ roomId: s.roomId, start: minutesOf(s.startTime), end: minutesOf(s.startTime) }))
+  screenings.filter(s => !s.active && s.hasTicketsSold && s.date === date).map(s => ({ roomId: s.roomId, start: minutesOf(s.startTime), end: minutesOf(s.startTime) }))
 
 /**
  * Rango visible: de 10:00 a 02:00, más amplio si alguna función se sale de ahí. Lo que viene del día

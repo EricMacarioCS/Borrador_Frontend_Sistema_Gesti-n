@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { SalesFigures } from '@/domain/models'
 import {
-  advanceRows, averageTicketPrice, bucketDays, categoryMix, change, formatPercent, heatStep, heatmap, memberSplit, peakSlots, productMix, rangeEnding,
+  advanceRows, averageTicketPrice, bucketDays, cartConversion, peakHour, categoryMix, change, formatPercent, heatStep, heatmap, memberSplit, peakSlots, productMix, rangeEnding,
   spendPerBuyer, ticketsPerSale, weekStart
 } from './statsMath'
 
@@ -69,9 +69,18 @@ describe('estadísticas', () => {
   })
 
   it('socios contra el resto: el resto es lo que no hicieron los socios', () => {
-    const split = memberSplit({ sales: { ...figures(30_000), sales: 4 }, customers: { buyers: 4, buyersRevenueCents: 30_000, returningBuyers: 0, memberSales: 1, memberRevenueCents: 12_000 } })
-    expect(split.members).toEqual({ sales: 1, cents: 12_000, average: 12_000 })
-    expect(split.others).toEqual({ sales: 3, cents: 18_000, average: 6_000 })
+    const split = memberSplit({ memberSales: 1, memberRevenueCents: 12_000, memberTickets: 3, otherSales: 3, otherRevenueCents: 18_000, otherTickets: 6 })
+    expect(split.members).toEqual({ sales: 1, cents: 12_000, average: 12_000, ticketsPerSale: 3 })
+    expect(split.others).toEqual({ sales: 3, cents: 18_000, average: 6_000, ticketsPerSale: 2 })
+    expect(memberSplit({ memberSales: 0, memberRevenueCents: 0, memberTickets: 0, otherSales: 0, otherRevenueCents: 0, otherTickets: 0 }).members.average).toBe(0)
+  })
+
+  it('horas de compra: la hora pico y la conversión de carritos', () => {
+    const hours = Array.from({ length: 24 }, (_, h) => (h === 19 ? 9 : h === 2 ? 1 : h === 13 ? 4 : 0))
+    expect(peakHour(hours)).toBe(19)
+    expect(peakHour(Array<number>(24).fill(0))).toBeNull()
+    expect(cartConversion({ created: 10, converted: 2, abandoned: 6, open: 2 })).toBe(0.25)
+    expect(cartConversion({ created: 1, converted: 0, abandoned: 0, open: 1 })).toBeNull()
   })
 
   it('anticipación en orden de lectura y dulcería agrupada por categoría', () => {

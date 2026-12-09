@@ -45,6 +45,7 @@ public sealed class ScreeningRepository(DbSession db) : Repository(db), IScreeni
         public int RoomId { get; set; }
         public DateOnly Date { get; set; }
         public TimeOnly StartTime { get; set; }
+        public bool Replaceable { get; set; }
     }
 
     private sealed class BookedRow
@@ -134,10 +135,13 @@ public sealed class ScreeningRepository(DbSession db) : Repository(db), IScreeni
 
     public async Task<IReadOnlyList<PlanTakenStart>> InactiveStartsAsync(IReadOnlyList<int> roomIds, DateOnly from, DateOnly to, CancellationToken ct) =>
         (await QueryAsync<TakenStartRow>("""
-            select funcion_id as Id, sala_id as RoomId, fecha_funcion as Date, hora_inicio as StartTime from funcion
-            where not activa and sala_id = any(@roomIds) and fecha_funcion between @from and @to
+            select f.funcion_id as Id, f.sala_id as RoomId, f.fecha_funcion as Date, f.hora_inicio as StartTime,
+                   not exists (select 1 from detalle_venta_boleto d join asiento a on a.asiento_id = d.asiento_id
+                               where a.funcion_id = f.funcion_id) as Replaceable
+            from funcion f
+            where not f.activa and f.sala_id = any(@roomIds) and f.fecha_funcion between @from and @to
             """, new { roomIds = roomIds.ToArray(), from, to }, ct))
-        .Select(r => new PlanTakenStart(r.Id, r.RoomId, r.Date, r.StartTime)).ToList();
+        .Select(r => new PlanTakenStart(r.Id, r.RoomId, r.Date, r.StartTime, r.Replaceable)).ToList();
 
     public async Task<IReadOnlyList<MovieForPlanning>> MoviesAsync(IReadOnlyList<int> movieIds, CancellationToken ct) =>
         (await QueryAsync<MovieRow>(

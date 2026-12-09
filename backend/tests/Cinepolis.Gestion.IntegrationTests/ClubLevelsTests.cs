@@ -87,4 +87,67 @@ public sealed class ClubLevelsTests(ApiFixture api)
         (await admin.PutAsync("club-levels", Body(levels, l => l.GetProperty("minVisits").GetInt32() == 0 ? "  " : l.GetProperty("name").GetString()!)))
             .ExpectProblem(HttpStatusCode.UnprocessableEntity, "VALIDATION_FAILED");
     }
+
+    /* Estadísticas del Club */
+
+    [Fact]
+    public async Task Las_estadisticas_del_Club_cuentan_socios_niveles_puntos_y_edades()
+    {
+        using var admin = await api.SignedInAsync(ApiFixture.Admin);
+        var levels = await EnsureLevelsAsync(admin);
+        var url = $"club/stats?from={TestData.Date(-6)}&to={TestData.Date(0)}";
+        var before = (await admin.GetAsync(url)).Expect(HttpStatusCode.OK).Body;
+
+        // Un socio nuevo del primer nivel a una visita de subir, con puntos que vencen pronto, ganados y canjeados en el periodo.
+        var first = levels[0];
+        var nextMin = levels[1].GetProperty("minVisits").GetInt32();
+        var levelId = int.Parse(first.GetProperty("id").GetString()!);
+        var memberId = await api.ScalarAsync<int>("""
+            insert into cuenta_club (usuario_cc, numero_tarjeta, nombre, apellidos, correo, fecha_nacimiento, genero, fecha_registro,
+                                     puntos_acumulados, puntos_vencen_fecha, visitas_semestre_actual, semestre_actual, nivel_id)
+            values (@user, @card, 'Ana', 'Prueba', @user, @born, 'Mujer', @today, 120, @soon, @visits, '2026-2', @levelId)
+            returning socio_id
+            """, new { user = TestData.Unique("socio") + "@prueba.test", card = Guid.NewGuid().ToString("N")[..16],
+                       born = TestData.Today.AddYears(-30), today = TestData.Today, soon = TestData.Today.AddDays(10),
+                       visits = nextMin - 1, levelId });
+        try
+        {
+            await api.ExecuteAsync("""
+                insert into detalle_puntos (fecha_movimiento, tipo_movimiento, cantidad_puntos, socio_id) values
+                    (now(), 'acumulacion', 50, @memberId), (now(), 'canje', 20, @memberId)
+                """, new { memberId });
+            // La base recalcula el saldo con los movimientos (un trigger): se compara contra lo que quedó.
+            var balance = await api.ScalarAsync<decimal>("select puntos_acumulados from cuenta_club where socio_id = @memberId", new { memberId });
+            var after = (await admin.GetAsync(url)).Expect(HttpStatusCode.OK).Body;
+
+            int Int(JsonElement e, string name) => e.GetProperty(name).GetInt32();
+            decimal Points(JsonElement e, string name) => e.GetProperty("points").GetProperty(name).GetDecimal();
+            JsonElement Level(JsonElement e) => e.GetProperty("levels").EnumerateArray().Single(l => l.GetProperty("levelId").GetString() == levelId.ToString());
+            int Bucket(JsonElement e, string list, string name) =>
+                e.GetProperty(list).EnumerateArray().Where(x => x.GetProperty("name").GetString() == name).Select(x => x.GetProperty("count").GetInt32()).FirstOrDefault();
+
+            Assert.Equal(Int(before, "members") + 1, Int(after, "members"));
+            Assert.Equal(Int(before, "newMembers") + 1, Int(after, "newMembers"));
+            Assert.Equal(Int(Level(before), "members") + 1, Int(Level(after), "members"));
+            Assert.Equal(Int(Level(before), "nearNext") + 1, Int(Level(after), "nearNext"));
+            Assert.Equal(Points(before, "balance") + balance, Points(after, "balance"));
+            Assert.Equal(Points(before, "earned") + 50, Points(after, "earned"));
+            Assert.Equal(Points(before, "redeemed") + 20, Points(after, "redeemed"));
+            Assert.Equal(Points(before, "expiring") + balance, Points(after, "expiring"));
+            Assert.Equal(Bucket(before, "ages", "25 a 34") + 1, Bucket(after, "ages", "25 a 34"));
+            Assert.Equal(Bucket(before, "genders", "Mujer") + 1, Bucket(after, "genders", "Mujer"));
+        }
+        finally
+        {
+            await api.ExecuteAsync("delete from detalle_puntos where socio_id = @memberId; delete from cuenta_club where socio_id = @memberId", new { memberId });
+        }
+    }
+
+    [Fact]
+    public async Task El_gerente_de_un_complejo_no_ve_las_estadisticas_del_Club()
+    {
+        using var manager = await api.SignedInAsync(ApiFixture.Manager);
+        var response = await manager.GetAsync($"club/stats?from={TestData.Date(-6)}&to={TestData.Date(0)}");
+        Assert.Equal(HttpStatusCode.Forbidden, response.Status);
+    }
 }

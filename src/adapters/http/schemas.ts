@@ -101,7 +101,7 @@ export const SchedulePlanDto = z.object({
     room: z.object({ id: z.string(), number: z.number().int().positive() }).nullable(),
     roomType: LabeledDto, projection: LabeledDto, language: LabeledDto,
     date: BusinessDate, startTime: LocalTime, endTime: LocalTime, endsNextDay: z.boolean(),
-    problem: z.string().nullable()
+    problem: z.string().nullable(), replacesInactive: z.boolean().default(false)
   }))
 })
 
@@ -249,7 +249,31 @@ export const StatsDto = z.object({
     total: MoneyDto, salesWithDiscount: z.number().int(),
     promotions: z.array(z.object({ promotionId: z.string(), name: z.string(), sales: z.number().int(), discount: MoneyDto })),
     foliosIssued: z.number().int(), foliosUsed: z.number().int(), folioRedemptions: z.number().int()
-  })
+  }),
+  roomTypes: z.array(z.object({ formatId: z.string(), name: z.string(), figures: OccupancyDto })).default([]),
+  languages: z.array(z.object({ formatId: z.string(), name: z.string(), figures: OccupancyDto })).default([]),
+  timing: z.object({ hours: z.array(z.number().int()), weekdays: z.array(z.number().int()) })
+    .default({ hours: Array<number>(24).fill(0), weekdays: Array<number>(7).fill(0) }),
+  carts: z.object({ created: z.number().int(), converted: z.number().int(), abandoned: z.number().int(), open: z.number().int() })
+    .default({ created: 0, converted: 0, abandoned: 0, open: 0 }),
+  salesWithConcessions: z.number().int().default(0)
+})
+
+const NamedCountDto = z.object({ name: z.string(), count: z.number().int() })
+export const ClubStatsDto = z.object({
+  from: IsoDate, to: IsoDate, members: z.number().int(), newMembers: z.number().int(), activeMembers: z.number().int(),
+  averageVisits: z.number(),
+  levels: z.array(z.object({
+    levelId: z.string(), name: z.string(), minVisits: z.number().int(), maxVisits: z.number().int().nullable(),
+    members: z.number().int(), nearNext: z.number().int()
+  })),
+  points: z.object({ balance: z.number(), earned: z.number(), redeemed: z.number(), expiring: z.number(), expiringMembers: z.number().int() }),
+  sales: z.object({
+    memberSales: z.number().int(), memberRevenue: MoneyDto, memberTickets: z.number().int(),
+    otherSales: z.number().int(), otherRevenue: MoneyDto, otherTickets: z.number().int()
+  }),
+  ages: z.array(NamedCountDto),
+  genders: z.array(NamedCountDto)
 })
 
 export type MoneyJson = z.input<typeof MoneyDto>

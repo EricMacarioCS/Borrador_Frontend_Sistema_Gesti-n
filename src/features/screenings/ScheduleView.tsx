@@ -563,7 +563,7 @@ function ScheduleWizard() {
                               <td>
                                 {row.problem
                                   ? <span className="problem">{row.problem}</span>
-                                  : <span className={`pill ${excluded ? 'muted' : 'success'}`}>{excluded ? 'No se creará' : 'Lista'}</span>}
+                                  : <><span className={`pill ${excluded ? 'muted' : 'success'}`}>{excluded ? 'No se creará' : 'Lista'}</span>{row.replacesInactive && !excluded && <small className="replaces">Reemplaza una desactivada</small>}</>}
                               </td>
                             </tr>
                           )

@@ -318,7 +318,7 @@ function plan(ctx: Context, request: ScheduleRequest, excluded?: Set<string>, al
       const movie = state.movies.find(m => m.id === s.movieId)
       return { ...s, durationMinutes: movie?.durationMinutes ?? 120, title: movie?.title ?? 'otra función' }
     }).concat(alsoPlanned),
-    takenStarts: state.screenings.filter(s => !s.active),
+    takenStarts: state.screenings.filter(s => !s.active).map(s => ({ ...s, replaceable: ticketsSold(state, s.id) === 0 })),
     names: { roomType: code => roomTypeLabel(code).name, projection: code => projectionLabel(code).name }
   })
 }
@@ -329,8 +329,18 @@ function planJson(rows: ReturnType<typeof plan>['rows']) {
     room: row.room ? { id: row.room.id, number: row.room.number } : null,
     roomType: roomTypeLabel(row.roomType), projection: projectionLabel(row.projection),
     language: { code: row.language, name: LANGUAGES.find(l => l.code === row.language)?.name ?? row.language },
-    date: row.date, startTime: row.startTime, endTime: row.endTime, endsNextDay: row.endsNextDay, problem: row.problem
+    date: row.date, startTime: row.startTime, endTime: row.endTime, endsNextDay: row.endsNextDay, problem: row.problem,
+    replacesInactive: !row.problem && !!row.replaces
   }))
+}
+
+/** Como el servidor: al crear, se borran las desactivadas sin ventas que ocupaban esa hora de inicio. */
+function replaceInactive(ctx: Context, ids: (string | undefined)[]) {
+  const gone = new Set(ids.filter((id): id is string => !!id))
+  if (!gone.size) return
+  const titles = ctx.state.screenings.filter(s => gone.has(s.id)).map(s => `${ctx.state.movies.find(m => m.id === s.movieId)?.title ?? 'función'} a las ${s.startTime}`)
+  ctx.state.screenings = ctx.state.screenings.filter(s => !gone.has(s.id))
+  logActivity(ctx, 'Funciones', `Reemplazó ${gone.size === 1 ? 'la función desactivada' : `${gone.size} funciones desactivadas`}: ${titles.join(', ')}.`)
 }
 
 route('POST', '/screening-batches/preview', 'screenings.manage', ctx => {
@@ -349,6 +359,7 @@ route('POST', '/screening-batches', 'screenings.manage', ctx => ok(idempotent(ct
     projection: row.projection, language: row.language, active: true
   }))
   if (!created.length) invalid('No hay funciones válidas para crear.')
+  replaceInactive(ctx, result.rows.filter(row => !row.problem && !excluded.has(row.key) && row.room).map(row => row.replaces))
   ctx.state.screenings.push(...created)
   const titles = [...new Set(created.map(s => ctx.state.movies.find(m => m.id === s.movieId)?.title))].join(', ')
   logActivity(ctx, 'Funciones', `Programó ${created.length} ${created.length === 1 ? 'función' : 'funciones'} de ${titles}.`)
@@ -409,6 +420,7 @@ route('POST', '/screening-lists', 'screenings.manage', ctx => ok(idempotent(ctx,
     id: nextId(ctx.state, 's'), version: 1, movieId: row.movie.id, roomId: row.room!.id, date: row.date, startTime: row.startTime,
     projection: row.projection, language: row.language, active: true, presale
   }))
+  replaceInactive(ctx, rows.map(({ row }) => row.replaces))
   ctx.state.screenings.push(...created)
   const titles = [...new Set(created.map(s => ctx.state.movies.find(m => m.id === s.movieId)?.title))].join(', ')
   logActivity(ctx, 'Funciones', `Programó ${created.length} ${created.length === 1 ? 'función' : 'funciones'} de ${titles}.`)
@@ -450,6 +462,12 @@ route('PUT', '/screenings/:id', 'screenings.manage', ctx => {
       fail(409, 'SCHEDULE_CONFLICT', `La sala ${room.number} está ocupada por ${title} a las ${clash.startTime}.`)
     }
   }
+  // La misma hora en la misma sala: una desactivada sin ventas se reemplaza; una cancelada con boletos estorba.
+  const sameStart = ctx.state.screenings.filter(other => other.id !== screening.id && !other.active && other.roomId === next.roomId &&
+    other.date === next.date && other.startTime === next.startTime)
+  if (sameStart.some(other => ticketsSold(ctx.state, other.id) > 0))
+    fail(409, 'SCHEDULE_CONFLICT', `En la sala ${room.number} hay una función cancelada con boletos vendidos que empezaba a las ${next.startTime}. Elige otra hora u otra sala.`)
+  replaceInactive(ctx, sameStart.map(other => other.id))
   Object.assign(screening, next, { version: screening.version + 1 })
   logActivity(ctx, 'Funciones', `Modificó ${movie.title} del ${screening.date} a las ${screening.startTime}.`)
   return ok(screeningJson(ctx.state, screening))

@@ -2,7 +2,7 @@
  * Cálculos de la pantalla de estadísticas. El servidor manda totales; aquí solo se derivan proporciones,
  * comparaciones y agrupaciones para dibujar.
  */
-import type { Occupancy, SalesFigures, Stats } from '@/domain/models'
+import type { ClubStats, Occupancy, SalesFigures, Stats } from '@/domain/models'
 import { addDays } from '@/shared/lib/datetime'
 
 /** Rangos rápidos: terminan hoy. */
@@ -41,16 +41,22 @@ export const ticketsPerSale = (f: SalesFigures) => (f.sales ? f.tickets / f.sale
 /** Gasto promedio por persona: lo que gastaron los compradores identificados entre cuántos son. */
 export const spendPerBuyer = (c: Stats['customers']) => (c.buyers ? Math.round(c.buyersRevenueCents / c.buyers) : 0)
 
-/** Socios del Club contra el resto: cuántas ventas y cuánto gasta cada uno en promedio. */
-export function memberSplit(stats: Pick<Stats, 'customers' | 'sales'>) {
-  const { memberSales, memberRevenueCents } = stats.customers
-  const otherSales = Math.max(0, stats.sales.sales - memberSales)
-  const otherCents = Math.max(0, stats.sales.revenueCents - memberRevenueCents)
-  return {
-    members: { sales: memberSales, cents: memberRevenueCents, average: memberSales ? Math.round(memberRevenueCents / memberSales) : 0 },
-    others: { sales: otherSales, cents: otherCents, average: otherSales ? Math.round(otherCents / otherSales) : 0 }
-  }
+/** Socios del Club contra el resto: cuántas ventas, cuánto gasta cada uno por compra y cuántos boletos lleva. */
+export function memberSplit(s: ClubStats['sales']) {
+  const side = (sales: number, cents: number, tickets: number) => ({
+    sales, cents, average: sales ? Math.round(cents / sales) : 0, ticketsPerSale: sales ? tickets / sales : 0
+  })
+  return { members: side(s.memberSales, s.memberRevenueCents, s.memberTickets), others: side(s.otherSales, s.otherRevenueCents, s.otherTickets) }
 }
+
+/** La hora con más ventas (la primera si empatan); `null` si no hubo ventas. */
+export function peakHour(hours: number[]) {
+  const max = Math.max(0, ...hours)
+  return max > 0 ? hours.indexOf(max) : null
+}
+
+/** Conversión de los carritos de la página: los que siguen abiertos aún no se deciden y no cuentan. */
+export const cartConversion = (c: Stats['carts']) => ratio(c.converted, c.converted + c.abandoned)
 
 /** Boletos por anticipación de compra, en el orden en que se leen. */
 export function advanceRows(a: Stats['advance']) {

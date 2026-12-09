@@ -162,6 +162,8 @@ public static class ManagementEndpoints
         api.MapPut("/folios/{id}/cancel", (string id, FolioCancelInput input, FoliosService s, CancellationToken ct) => s.CancelAsync(id, input, ct))
             .Need(P.PromotionsManage);
         api.MapGet("/club-levels", (PromotionsService s, CancellationToken ct) => s.ListClubLevelsAsync(ct));
+        api.MapGet("/club/stats", (string? from, string? to, StatsService s, CancellationToken ct) => s.GetClubAsync(from, to, ct))
+            .Need(P.PromotionsManage);
         api.MapPut("/club-levels", (ClubLevelsInput input, PromotionsService s, CancellationToken ct) => s.SaveClubLevelsAsync(input, ct))
             .Need(P.PromotionsManage);
         api.MapPut("/club-levels/{id}", (string id, ClubLevelInput input, PromotionsService s, CancellationToken ct) => s.SaveClubLevelAsync(id, input, ct))

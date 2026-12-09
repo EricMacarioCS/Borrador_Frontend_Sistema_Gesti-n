@@ -834,7 +834,7 @@ export default function AddScreeningsView() {
                           <td><span className="stack"><span>{dayName(row.date)} {formatDate(row.date, 'short')}</span><small>{row.startTime}–{row.endTime}{row.endsNextDay ? ' (+1 día)' : ''}</small></span></td>
                           <td>Sala {row.roomNumber ?? roomNumber(allItems[index]!.roomId)}</td>
                           <td>{row.language.name} · {row.roomType.name} {row.projection.name}{allItems[index]?.isPresale && <> <span className="pill info">Preventa</span></>}</td>
-                          <td>{row.problem ? <span className="problem">{row.problem}</span> : <span className={`pill ${off ? 'muted' : 'success'}`}>{off ? 'No se creará' : 'Lista'}</span>}</td>
+                          <td>{row.problem ? <span className="problem">{row.problem}</span> : <><span className={`pill ${off ? 'muted' : 'success'}`}>{off ? 'No se creará' : 'Lista'}</span>{row.replacesInactive && !off && <small className="replaces">Reemplaza una desactivada</small>}</>}</td>
                         </tr>
                       )
                     })}

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
-  ArrowDownRight, ArrowUpRight, Building2, CalendarClock, ChartColumn, Clapperboard, CreditCard, Crown, Grid3x3, LayoutGrid, MonitorPlay,
-  Package, PieChart, Popcorn, Receipt, Store, Tag, Ticket, TicketPercent, TicketX, Users, Wallet
+  Building2, CalendarClock, CalendarDays, ChartColumn, Clapperboard, Clock, CreditCard, Grid3x3, Languages, LayoutGrid, MonitorPlay,
+  Package, PieChart, Popcorn, Receipt, ShoppingCart, Sofa, Store, Tag, Ticket, TicketPercent, TicketX, Users, Wallet
 } from 'lucide-react'
 import { useStats } from '@/app/queries'
 import { useSession } from '@/app/stores/session'
@@ -10,10 +10,11 @@ import StateView from '@/shared/ui/StateView'
 import ProgressRing from '@/shared/ui/ProgressRing'
 import { formatDate } from '@/shared/lib/datetime'
 import { formatMoney } from '@/shared/lib/money'
-import { DailyRevenueChart, Meter, OccupancyHeatmap, SeriesLegend, bucketLabel, shortDate } from './StatsCharts'
+import { CountColumns, DailyRevenueChart, Meter, OccupancyHeatmap, SeriesLegend, bucketLabel, shortDate } from './StatsCharts'
+import { BarRow, Empty, Kpi, Metrics, Panel } from './StatsParts'
 import {
-  RANGES, WEEKDAYS, advanceRows, averageSale, averageTicketPrice, bucketDays, categoryMix, change, concessionsPerTicket, daysBetween, formatCount,
-  formatPercent, grossCents, memberSplit, occupancy, peakSlots, productMix, rangeEnding, ratio, revenueParts, spendPerBuyer, ticketsPerSale
+  RANGES, WEEKDAYS, advanceRows, averageSale, averageTicketPrice, bucketDays, cartConversion, categoryMix, concessionsPerTicket, daysBetween,
+  formatCount, formatPercent, grossCents, occupancy, peakHour, peakSlots, productMix, rangeEnding, ratio, revenueParts, spendPerBuyer, ticketsPerSale
 } from './statsMath'
 import './StatsView.css'
 
@@ -42,7 +43,7 @@ export default function StatsView() {
         <div>
           <p className="eyebrow">Ventas y ocupación</p>
           <h1><ChartColumn size={28} aria-hidden="true" />Estadísticas</h1>
-          <p>Solo cuentan las ventas pagadas; los reembolsos ya están descontados.</p>
+          <p>Solo cuentan las ventas pagadas; los reembolsos ya están descontados. Las cifras del Club están en Promociones y Club.</p>
         </div>
       </div>
 
@@ -197,66 +198,6 @@ function Section({ id, title, note, children }: { id: string; title: string; not
       <h2 className="st-section" id={`${id}-t`}>{title} <small>{note}</small></h2>
       {children}
     </section>
-  )
-}
-
-function Panel({ Icon, title, note, actions, className, children }: {
-  Icon: typeof Wallet; title: string; note?: string; actions?: ReactNode; className?: string; children: ReactNode
-}) {
-  return (
-    <article className={`panel st-panel${className ? ` ${className}` : ''}`}>
-      <div className="panel-head">
-        <div className="st-panel-title">
-          <h3><Icon size={18} aria-hidden="true" />{title}</h3>
-          {note && <p>{note}</p>}
-        </div>
-        {actions}
-      </div>
-      {children}
-    </article>
-  )
-}
-
-const Empty = ({ children }: { children: ReactNode }) => <p className="st-empty">{children}</p>
-
-type Tone = 'blue' | 'peach' | 'lilac' | 'mint' | 'butter'
-
-/** Cifra en tarjeta pastel, como las del Inicio. Con `now` y `before`, dice cuánto cambió contra el periodo anterior. */
-function Kpi({ tone, Icon, label, value, now, before, comparing, hint }: {
-  tone: Tone; Icon: typeof Wallet; label: string; value: string; now?: number; before?: number; comparing?: string; hint?: string
-}) {
-  const delta = now === undefined || before === undefined ? undefined : change(now, before)
-  return (
-    <article className={`st-kpi st-tone-${tone}`}>
-      <span className="st-kpi-icon"><Icon size={22} strokeWidth={1.9} aria-hidden="true" /></span>
-      <span className="st-kpi-label">{label}</span>
-      <strong>{value}</strong>
-      <span className="st-kpi-foot">
-        {delta === null && <span className="st-delta flat">Sin ventas el periodo anterior</span>}
-        {delta !== null && delta !== undefined && (
-          <span className={`st-delta ${delta > 0 ? 'up' : delta < 0 ? 'down' : 'flat'}`} title={`Contra ${comparing}`}>
-            {delta > 0 ? <ArrowUpRight size={14} aria-hidden="true" /> : delta < 0 ? <ArrowDownRight size={14} aria-hidden="true" /> : null}
-            <span className="st-delta-num">{delta > 0 ? '+' : ''}{formatPercent(delta)}</span> <span className="st-soft">vs. {comparing}</span>
-          </span>
-        )}
-        {hint && <span className="st-soft">{hint}</span>}
-      </span>
-    </article>
-  )
-}
-
-/** Fila de cifras secundarias, separadas por líneas: se leen de un vistazo sin competir con las tarjetas. */
-function Metrics({ items }: { items: { label: string; value: string; hint?: string }[] }) {
-  return (
-    <dl className="panel st-metrics">
-      {items.map(item => (
-        <div key={item.label}>
-          <dt>{item.label}</dt>
-          <dd>{item.value}</dd>
-          {item.hint && <dd className="st-metric-hint">{item.hint}</dd>}
-        </div>
-      ))}
-    </dl>
   )
 }
 
@@ -424,21 +365,6 @@ function TicketTypes({ stats }: { stats: Stats }) {
   )
 }
 
-/** Nombre y cifra arriba, barra debajo: se lee bien aun en columnas angostas. */
-function BarRow({ name, detail, value, max, figure, share, label }: {
-  name: string; detail?: string; value: number; max: number; figure: string; share?: string; label: string
-}) {
-  return (
-    <li className="st-bar">
-      <div className="st-bar-top">
-        <span className="st-bar-name">{name}{detail && <small>{detail}</small>}</span>
-        <span className="st-bar-figure"><span className="num">{figure}</span>{share && <span className="num muted">{share}</span>}</span>
-      </div>
-      <Meter value={value} max={max} label={label} />
-    </li>
-  )
-}
-
 function ShareList({ items, empty }: { items: ShareStat[]; empty: string }) {
   const total = items.reduce((sum, i) => sum + i.revenueCents, 0)
   if (!items.length || !total) return <Empty>{empty}</Empty>
@@ -457,74 +383,95 @@ function ShareList({ items, empty }: { items: ShareStat[]; empty: string }) {
 /* Clientes */
 
 function Customers({ stats }: { stats: Stats }) {
-  const { customers } = stats
-  const split = memberSplit(stats)
+  const { customers, carts, timing } = stats
   const returning = ratio(customers.returningBuyers, customers.buyers)
   const rows = advanceRows(stats.advance)
   const totalTickets = rows.reduce((sum, r) => sum + r.tickets, 0)
   const maxTickets = Math.max(0, ...rows.map(r => r.tickets))
   const ahead = ratio(stats.advance.upToSixDays + stats.advance.weekOrMore, totalTickets)
+  const totalSales = timing.hours.reduce((sum, n) => sum + n, 0)
+  const peak = peakHour(timing.hours)
+  const maxWeekday = Math.max(0, ...timing.weekdays)
+  const conversion = cartConversion(carts)
 
   return (
-    <div className="st-grid st-grid-3">
-      <Panel Icon={Users} title="Compradores" note="Identificados por correo o tarjeta del Club">
-        {customers.buyers === 0 ? <Empty>No hay compradores identificados en este periodo.</Empty> : (
-          <dl className="st-figures">
-            <div><dt>Personas distintas</dt><dd>{formatCount(customers.buyers)}</dd></div>
-            <div><dt>Gasto promedio por persona</dt><dd>{formatMoney(spendPerBuyer(customers))}</dd></div>
-            <div>
-              <dt>Compraron más de una vez</dt>
-              <dd>{formatPercent(returning)}<small>{formatCount(customers.returningBuyers)} {customers.returningBuyers === 1 ? 'persona' : 'personas'}</small></dd>
-            </div>
-          </dl>
-        )}
-        <p className="st-note">Las compras en taquilla sin correo no se pueden atribuir a nadie y no cuentan aquí.</p>
-      </Panel>
-
-      <Panel Icon={Crown} title="Club Cinépolis" note="Socios contra el resto">
-        {stats.sales.sales === 0 ? <Empty>Sin ventas en este periodo.</Empty> : (
-          <div className="st-compare">
-            {[
-              { key: 'members', label: 'Socios', ...split.members },
-              { key: 'others', label: 'No socios', ...split.others }
-            ].map(row => (
-              <div key={row.key} className={`st-compare-col st-compare-${row.key}`}>
-                <span className="st-compare-label">{row.label}</span>
-                <strong>{formatMoney(row.average)}</strong>
-                <span className="muted">venta promedio</span>
-                <span className="st-compare-share">{formatPercent(ratio(row.sales, stats.sales.sales))} de las ventas</span>
+    <>
+      <div className="st-grid st-grid-3">
+        <Panel Icon={Users} title="Compradores" note="Identificados por correo o tarjeta del Club">
+          {customers.buyers === 0 ? <Empty>No hay compradores identificados en este periodo.</Empty> : (
+            <dl className="st-figures">
+              <div><dt>Personas distintas</dt><dd>{formatCount(customers.buyers)}</dd></div>
+              <div><dt>Gasto promedio por persona</dt><dd>{formatMoney(spendPerBuyer(customers))}</dd></div>
+              <div>
+                <dt>Compraron más de una vez</dt>
+                <dd>{formatPercent(returning)}<small>{formatCount(customers.returningBuyers)} {customers.returningBuyers === 1 ? 'persona' : 'personas'}</small></dd>
               </div>
-            ))}
-          </div>
-        )}
-        {split.members.sales > 0 && split.others.average > 0 && (
-          <p className="st-note">
-            {(() => {
-              const diff = change(split.members.average, split.others.average) ?? 0
-              return Math.abs(diff) < 0.01
-                ? 'Socios y no socios gastan lo mismo por compra.'
-                : <>Los socios gastan <strong>{formatPercent(Math.abs(diff))} {diff > 0 ? 'más' : 'menos'}</strong> por compra que los no socios.</>
-            })()}
-          </p>
-        )}
-      </Panel>
+            </dl>
+          )}
+          <p className="st-note">Las compras en taquilla sin correo no se pueden atribuir a nadie y no cuentan aquí.</p>
+        </Panel>
 
-      <Panel Icon={CalendarClock} title="Anticipación de compra" note="Cuántos días antes de la función se compra el boleto">
-        {totalTickets === 0 ? <Empty>Sin boletos vendidos.</Empty> : (
-          <>
+        <Panel Icon={CalendarClock} title="Anticipación de compra" note="Cuántos días antes de la función se compra el boleto">
+          {totalTickets === 0 ? <Empty>Sin boletos vendidos.</Empty> : (
+            <>
+              <ul className="st-bars" role="list">
+                {rows.map(r => (
+                  <BarRow key={r.key} name={r.label} value={r.tickets} max={maxTickets} figure={formatCount(r.tickets)}
+                    share={formatPercent(ratio(r.tickets, totalTickets))} label={`${formatCount(r.tickets)} boletos`} />
+                ))}
+              </ul>
+              <p className="st-note"><strong>{formatPercent(ahead)}</strong> de los boletos se compra con 3 días o más de anticipación.</p>
+            </>
+          )}
+        </Panel>
+
+        <Panel Icon={ShoppingCart} title="Carritos de la página" note="Creados en el periodo">
+          {carts.created === 0 ? <Empty>Nadie abrió un carrito en este periodo.</Empty> : (
+            <>
+              <dl className="st-figures">
+                <div><dt>Terminaron en compra</dt><dd>{formatPercent(conversion)}<small>{formatCount(carts.converted)} de {formatCount(carts.converted + carts.abandoned)}</small></dd></div>
+                <div><dt>Abandonados</dt><dd>{formatCount(carts.abandoned)}</dd></div>
+                <div><dt>Carritos creados</dt><dd>{formatCount(carts.created)}{carts.open > 0 && <small>{formatCount(carts.open)} siguen abiertos</small>}</dd></div>
+              </dl>
+              <p className="st-note">Un carrito abandonado venció sin pagarse; sus asientos se liberaron solos.</p>
+            </>
+          )}
+        </Panel>
+      </div>
+
+      <div className="st-grid st-grid-wide">
+        <Panel Icon={Clock} title="Hora de compra" note="Ventas según la hora en que se pagaron">
+          {totalSales === 0 ? <Empty>Sin ventas en este periodo.</Empty> : (
+            <>
+              <div className="st-chart-pad">
+                <CountColumns values={timing.hours} label={h => `${String(h).padStart(2, '0')}:00`} tick={h => h % 3 === 0}
+                  unit={['venta', 'ventas']} ariaLabel={`Ventas por hora del día; la hora con más ventas es ${String(peak ?? 0).padStart(2, '0')}:00`} />
+              </div>
+              {peak !== null && (
+                <p className="st-note">
+                  Se compra más entre las <strong>{String(peak).padStart(2, '0')}:00 y las {String(peak + 1).padStart(2, '0')}:00</strong>
+                  {' '}({formatPercent(ratio(timing.hours[peak]!, totalSales))} de las ventas).
+                </p>
+              )}
+            </>
+          )}
+        </Panel>
+        <Panel Icon={CalendarDays} title="Día de compra" note="Ventas por día de la semana">
+          {totalSales === 0 ? <Empty>Sin ventas en este periodo.</Empty> : (
             <ul className="st-bars" role="list">
-              {rows.map(r => (
-                <BarRow key={r.key} name={r.label} value={r.tickets} max={maxTickets} figure={formatCount(r.tickets)}
-                  share={formatPercent(ratio(r.tickets, totalTickets))} label={`${formatCount(r.tickets)} boletos`} />
+              {timing.weekdays.map((n, i) => (
+                <BarRow key={WEEKDAYS[i]} name={WEEKDAY_NAMES[i]!} value={n} max={maxWeekday} figure={formatCount(n)}
+                  share={formatPercent(ratio(n, totalSales))} label={`${formatCount(n)} ventas`} />
               ))}
             </ul>
-            <p className="st-note"><strong>{formatPercent(ahead)}</strong> de los boletos se compra con 3 días o más de anticipación.</p>
-          </>
-        )}
-      </Panel>
-    </div>
+          )}
+        </Panel>
+      </div>
+    </>
   )
 }
+
+const WEEKDAY_NAMES = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'] as const
 
 /* Complejos */
 
@@ -577,7 +524,6 @@ function Screenings({ stats }: { stats: Stats }) {
   const [all, setAll] = useState(false)
   const movies = all ? stats.movies : stats.movies.slice(0, TOP)
   const maxOccupancy = Math.max(0, ...stats.movies.map(m => occupancy(m.figures) ?? 0))
-  const maxFormat = Math.max(0, ...stats.formats.map(f => occupancy(f.figures) ?? 0))
   const s = stats.screenings
   const peaks = peakSlots(stats.slots)
 
@@ -647,22 +593,32 @@ function Screenings({ stats }: { stats: Stats }) {
               </ol>
             )}
           </Panel>
-          <Panel Icon={MonitorPlay} title="Por formato">
-            {stats.formats.length === 0 ? <Empty>No hubo funciones en este periodo.</Empty> : (
-              <ul className="st-bars" role="list">
-                {stats.formats.map(f => {
-                  const value = occupancy(f.figures)
-                  return (
-                    <BarRow key={f.id} name={f.name} detail={`${formatCount(f.figures.screenings)} funciones · ${formatCount(f.figures.sold)} boletos`}
-                      value={value ?? 0} max={maxFormat} figure={formatPercent(value)} label={`Ocupación ${formatPercent(value)}`} />
-                  )
-                })}
-              </ul>
-            )}
-          </Panel>
+          <Panel Icon={Languages} title="Por idioma" note="Ocupación"><OccupancyBars items={stats.languages} /></Panel>
         </div>
       </div>
+
+      <div className="st-grid">
+        <Panel Icon={MonitorPlay} title="Por formato" note="Ocupación"><OccupancyBars items={stats.formats} /></Panel>
+        <Panel Icon={Sofa} title="Por tipo de sala" note="Ocupación"><OccupancyBars items={stats.roomTypes} /></Panel>
+      </div>
     </>
+  )
+}
+
+/** Ocupación de cada grupo de funciones (formato, tipo de sala, idioma), con la barra relativa al más lleno. */
+function OccupancyBars({ items }: { items: Stats['formats'] }) {
+  if (items.length === 0) return <Empty>No hubo funciones en este periodo.</Empty>
+  const max = Math.max(0, ...items.map(f => occupancy(f.figures) ?? 0))
+  return (
+    <ul className="st-bars" role="list">
+      {items.map(f => {
+        const value = occupancy(f.figures)
+        return (
+          <BarRow key={f.id} name={f.name} detail={`${formatCount(f.figures.screenings)} funciones · ${formatCount(f.figures.sold)} boletos`}
+            value={value ?? 0} max={max} figure={formatPercent(value)} label={`Ocupación ${formatPercent(value)}`} />
+        )
+      })}
+    </ul>
   )
 }
 
@@ -681,6 +637,13 @@ function Concessions({ stats }: { stats: Stats }) {
   if (!stats.products.length) return <div className="panel"><Empty>No se vendió dulcería en este periodo.</Empty></div>
 
   return (
+    <>
+    <Metrics items={[
+      { label: 'Ingresos de dulcería', value: pesos(stats.sales.concessionsCents), hint: `${formatPercent(ratio(stats.sales.concessionsCents, grossCents(stats.sales)))} del total` },
+      { label: 'Productos vendidos', value: formatCount(stats.sales.concessionUnits) },
+      { label: 'Compras con dulcería', value: formatPercent(ratio(stats.salesWithConcessions, stats.sales.sales)), hint: `${formatCount(stats.salesWithConcessions)} de ${formatCount(stats.sales.sales)} ventas` },
+      { label: 'Gasto en dulcería por compra', value: stats.salesWithConcessions ? formatMoney(Math.round(stats.sales.concessionsCents / stats.salesWithConcessions)) : '—', hint: 'Entre las compras que llevaron dulcería' }
+    ]} />
     <div className="st-grid st-grid-wide">
       <Panel Icon={Popcorn} title="Productos más vendidos" note="Por unidades">
         <div className="table-wrap">
@@ -718,7 +681,6 @@ function Concessions({ stats }: { stats: Stats }) {
               </div>
             ))}
           </div>
-          <p className="st-note">Dulcería por boleto: <strong>{formatMoney(concessionsPerTicket(stats.sales))}</strong>, el gasto en dulcería entre los boletos vendidos.</p>
         </Panel>
         <Panel Icon={PieChart} title="Por categoría" note="Por ingreso">
           <ul className="st-bars" role="list">
@@ -730,6 +692,7 @@ function Concessions({ stats }: { stats: Stats }) {
         </Panel>
       </div>
     </div>
+    </>
   )
 }
 

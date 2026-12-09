@@ -29,7 +29,8 @@ export const keys = {
   employees: () => ['employees'] as const,
   roles: () => ['roles'] as const,
   activity: () => ['activity'] as const,
-  stats: (query: StatsQuery) => ['stats', query] as const
+  stats: (query: StatsQuery) => ['stats', query] as const,
+  clubStats: (from: string, to: string) => ['club-stats', from, to] as const
 }
 
 export function useMovies(enabled = true) {
@@ -160,6 +161,18 @@ export function useRoles() {
 export function useActivity(limit = 8, area = '') {
   const { activity } = useServices()
   return useQuery({ queryKey: [...keys.activity(), limit, area], queryFn: ({ signal }) => activity.list(limit, signal, area || undefined), staleTime: 0 })
+}
+
+/** Estadísticas del Club del rango. */
+export function useClubStats(from: string, to: string, enabled = true) {
+  const { stats } = useServices()
+  return useQuery({
+    queryKey: keys.clubStats(from, to),
+    queryFn: ({ signal }) => stats.club({ from, to }, signal),
+    placeholderData: keepPreviousData,
+    staleTime: 60_000,
+    enabled
+  })
 }
 
 /** Estadísticas del rango. Se conserva la respuesta anterior mientras llega la nueva para que las gráficas no parpadeen. */

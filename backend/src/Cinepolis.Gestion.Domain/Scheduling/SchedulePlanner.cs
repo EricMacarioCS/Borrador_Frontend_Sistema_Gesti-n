@@ -5,10 +5,11 @@ public sealed record PlanRoom(int Id, int ComplexId, int Number, string Type, IR
 public sealed record PlanMovie(int Id, string Title, int DurationMinutes);
 public sealed record PlanScreening(int MovieId, int RoomId, DateOnly Date, TimeOnly StartTime, string Projection, string Language, int DurationMinutes, string Title);
 /// <summary>
-/// Inicio de una función inactiva (retirada o cancelada). No ocupa la sala, pero <c>uq_funcion_logica</c>
-/// (sala, fecha, hora de inicio) cuenta también las inactivas: ahí no cabe otra función que empiece a la misma hora.
+/// Inicio de una función inactiva. No ocupa la sala, pero <c>uq_funcion_logica</c> (sala, fecha, hora de inicio) cuenta
+/// también las inactivas. Si nunca vendió boletos (<paramref name="Replaceable"/>), la nueva función la reemplaza: se borra
+/// al crear la nueva. Si vendió (cancelada con reembolso), es historial y esa hora queda tomada.
 /// </summary>
-public sealed record PlanTakenStart(int ScreeningId, int RoomId, DateOnly Date, TimeOnly StartTime);
+public sealed record PlanTakenStart(int ScreeningId, int RoomId, DateOnly Date, TimeOnly StartTime, bool Replaceable = false);
 
 /// <summary>Solicitud de programación por lote. Los tipos de sala, proyecciones e idiomas van en códigos del contrato.</summary>
 public sealed record ScheduleRequest(
@@ -33,7 +34,8 @@ public sealed record PlannedRow(
     TimeOnly EndTime,
     bool EndsNextDay,
     PlanRoom? Room,
-    string? Problem);
+    string? Problem,
+    int? Replaces = null);
 
 public sealed record PlanResult(IReadOnlyList<PlannedRow> Rows, bool TooMany);
 
@@ -104,7 +106,9 @@ public sealed class SchedulePlanner(IRoomSelectionStrategy strategy)
             list.Add(new Busy(start, start + duration + context.CleaningMinutes, title));
         }
 
-        var takenStarts = (context.TakenStarts ?? []).Select(t => (t.RoomId, t.Date, t.StartTime)).ToHashSet();
+        var takenStarts = (context.TakenStarts ?? []).Where(t => !t.Replaceable).Select(t => (t.RoomId, t.Date, t.StartTime)).ToHashSet();
+        var replaceable = (context.TakenStarts ?? []).Where(t => t.Replaceable)
+            .GroupBy(t => (t.RoomId, t.Date, t.StartTime)).ToDictionary(g => g.Key, g => g.First().ScreeningId);
         var scheduled = new HashSet<string>();
         foreach (var screening in context.Existing)
         {
@@ -147,7 +151,7 @@ public sealed class SchedulePlanner(IRoomSelectionStrategy strategy)
             var start = ClockTime.AbsoluteMinutes(c.Date, c.Time);
             var finish = start + c.Movie.DurationMinutes + context.CleaningMinutes;
             Busy? Clash(PlanRoom room) =>
-                takenStarts.Contains((room.Id, c.Date, c.Time)) ? new Busy(start, start, $"una función retirada o cancelada que empezaba a las {ClockTime.Format(c.Time)}")
+                takenStarts.Contains((room.Id, c.Date, c.Time)) ? new Busy(start, start, $"una función cancelada con boletos vendidos que empezaba a las {ClockTime.Format(c.Time)}")
                 : busy.TryGetValue(room.Id, out var list) ? list.FirstOrDefault(b => start < b.End && b.Start < finish) : null;
 
             var free = c.Target.Matching.Where(room => Clash(room) is null).ToList();
@@ -169,7 +173,7 @@ public sealed class SchedulePlanner(IRoomSelectionStrategy strategy)
                 continue;
             }
 
-            planned[c.Key] = row with { Room = assigned };
+            planned[c.Key] = row with { Room = assigned, Replaces = replaceable.TryGetValue((assigned.Id, c.Date, c.Time), out var old) ? old : null };
             Occupy(assigned.Id, start, c.Movie.DurationMinutes, c.Movie.Title);
         }
 
