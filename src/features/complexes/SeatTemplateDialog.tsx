@@ -42,7 +42,7 @@ export default function SeatTemplateDialog({ room, onClose }: { room: Room | nul
   async function confirmSave() {
     if (!await confirmAction({
       title: 'Cuidado: cambia el plano',
-      text: `El plano define los ${capacity} asientos que se venden en esta sala. Las funciones ya programadas usan el plano nuevo.`,
+      text: `El plano define los ${capacity} asientos que se venden en esta sala. Las funciones que se programen después usan el plano nuevo; las ya programadas conservan el anterior.`,
       confirmLabel: 'Sí, guardar el plano',
       danger: true
     })) return
