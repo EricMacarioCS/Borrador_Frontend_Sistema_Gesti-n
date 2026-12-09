@@ -15,6 +15,7 @@ import StateView from '@/shared/ui/StateView'
 import { useDirtyGuard } from '@/shared/hooks/dirty'
 import { numberValue, useSyncedState } from '@/shared/hooks/draft'
 import { confirmAction, toast, toastError } from '@/shared/hooks/feedback'
+import { ApiError } from '@/shared/lib/errors'
 import { plural } from '@/shared/lib/text'
 
 /** El primer nivel empieza en 0 y cada uno empieza una visita después de donde termina el anterior. */
@@ -56,7 +57,17 @@ export default function ClubLevels() {
         save.reset()
       }, DONE_PAUSE_MS)
     },
-    onError: toastError
+    onError: async error => {
+      // Alguien cambió los niveles por fuera (otra persona o directo en la base, como al corregir los acentos):
+      // se cargan los actuales para no quedarse guardando sobre una versión vieja.
+      if (error instanceof ApiError && error.code === 'VERSION_CONFLICT') {
+        save.reset()
+        await levels.refetch()
+        toast('Los niveles cambiaron mientras los editabas (por ejemplo, desde la base). Ya se cargaron los actuales: revisa y vuelve a hacer tu cambio.', 'info')
+        return
+      }
+      toastError(error)
+    }
   })
 
   async function confirmSave() {

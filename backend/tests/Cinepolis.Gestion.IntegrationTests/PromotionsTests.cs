@@ -54,7 +54,7 @@ public sealed class PromotionsTests(ApiFixture api)
         var rules = new { benefit = "percent", percent = 20, startsFrom = "22:00", startsUntil = "01:00" };
 
         (await admin.PostAsync("promotions", Promotion(TestData.Unique("Noche"), rules, "descuento")))
-            .ExpectProblem(HttpStatusCode.BadRequest, "VALIDATION_FAILED");
+            .ExpectProblem(HttpStatusCode.UnprocessableEntity, "VALIDATION_FAILED");
     }
 
     [Fact]

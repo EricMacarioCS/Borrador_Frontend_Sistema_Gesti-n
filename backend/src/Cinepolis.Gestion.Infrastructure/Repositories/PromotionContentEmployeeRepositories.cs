@@ -137,6 +137,9 @@ public sealed class PromotionRepository(DbSession db) : Repository(db), IPromoti
     public Task<bool> ProductExistsAsync(int productId, CancellationToken ct) =>
         ScalarAsync<bool>("select exists(select 1 from producto_dulceria where producto_id = @productId)", new { productId }, ct);
 
+    public Task<bool> ProductRequiresChoicesAsync(int productId, CancellationToken ct) =>
+        ScalarAsync<bool>("select exists(select 1 from modificador_regla where producto_id = @productId and min_items > 0)", new { productId }, ct);
+
     public async Task ReplaceComplexesAsync(int promotionId, IReadOnlyList<int> complexIds, CancellationToken ct)
     {
         await ExecuteAsync("delete from promocion_complejo where promocion_id = @promotionId", new { promotionId }, ct);

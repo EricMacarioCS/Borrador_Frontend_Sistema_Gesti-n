@@ -7,9 +7,16 @@ namespace Cinepolis.Gestion.Application.Stats;
 
 // ---- Contrato ----
 
-/// <summary>Cifras de venta de un día o de un periodo. <c>Revenue</c> es lo cobrado menos lo reembolsado.</summary>
+/// <summary>
+/// Cifras de venta de un día o de un periodo. <c>Revenue</c> es lo cobrado menos lo reembolsado. Boletos y dulcería van a
+/// precio de lista y el descuento aparte (contrato de promociones v1); los boletos cuentan todos los vendidos en ventas
+/// pagadas y lo devuelto por cancelaciones parciales va en <c>Refunds</c>:
+/// Revenue = TicketRevenue + ExtraCharges + Concessions + ServiceFees + Other − Discount − Refunds.
+/// <c>ExtraCharges</c> son los cargos por boleto (lentes 3D, <c>detalle_venta_boleto.cargo_extra</c>). <c>Other</c> es lo que
+/// no cuadra con el detalle de la venta (ventas viejas incompletas); normalmente es 0.
+/// </summary>
 public sealed record SalesFiguresDto(int Sales, int Tickets, int ConcessionUnits, MoneyDto Revenue, MoneyDto TicketRevenue,
-    MoneyDto Concessions, MoneyDto ServiceFees, MoneyDto Other);
+    MoneyDto Concessions, MoneyDto ServiceFees, MoneyDto Other, MoneyDto Discount, MoneyDto ExtraCharges, MoneyDto Refunds);
 
 public sealed record DailySalesDto(string Date, SalesFiguresDto Figures);
 
@@ -79,7 +86,7 @@ public sealed record StatsDto(
 // ---- Puerto ----
 
 public sealed record DailySalesRecord(DateOnly Date, int Sales, int Tickets, int ConcessionUnits, decimal Revenue, decimal TicketRevenue,
-    decimal Concessions, decimal ServiceFees);
+    decimal Concessions, decimal ServiceFees, decimal Discount = 0m, decimal ExtraCharges = 0m, decimal Refunds = 0m);
 
 public sealed record TicketTypeStatRecord(int TicketTypeId, string Name, int Tickets, decimal Revenue);
 
@@ -213,8 +220,8 @@ public sealed class StatsService(IStatsRepository stats, ICurrentUser user, IBus
     private static ShareStatDto Share(ShareRecord r) => new(r.Name, r.Sales, MoneyDto.FromPesos(r.Revenue));
 
     /// <summary>
-    /// Suma días. Lo que no es boleto, dulcería ni cargo por servicio queda en <c>Other</c> (por ejemplo, lentes 3D
-    /// cobrados dentro del importe). Se calcula en centavos para que las partes sumen exactamente el total.
+    /// Suma días. Lo que no es boleto, cargo extra, dulcería, cargo por servicio, descuento ni reembolso queda en <c>Other</c>.
+    /// Se calcula en centavos para que las partes sumen exactamente el total.
     /// </summary>
     public static SalesFiguresDto Figures(IEnumerable<DailySalesRecord> days)
     {
@@ -224,9 +231,13 @@ public sealed class StatsService(IStatsRepository stats, ICurrentUser user, IBus
         var tickets = Cents(d => d.TicketRevenue);
         var concessions = Cents(d => d.Concessions);
         var fees = Cents(d => d.ServiceFees);
+        var discount = Cents(d => d.Discount);
+        var extras = Cents(d => d.ExtraCharges);
+        var refunds = Cents(d => d.Refunds);
         return new SalesFiguresDto(list.Sum(d => d.Sales), list.Sum(d => d.Tickets), list.Sum(d => d.ConcessionUnits),
             MoneyDto.FromCents(revenue), MoneyDto.FromCents(tickets), MoneyDto.FromCents(concessions), MoneyDto.FromCents(fees),
-            MoneyDto.FromCents(revenue - tickets - concessions - fees));
+            MoneyDto.FromCents(revenue - tickets - extras - concessions - fees + discount + refunds), MoneyDto.FromCents(discount),
+            MoneyDto.FromCents(extras), MoneyDto.FromCents(refunds));
     }
 
     private static OccupancyDto Occupancy(IEnumerable<OccupancyRecord> rows)

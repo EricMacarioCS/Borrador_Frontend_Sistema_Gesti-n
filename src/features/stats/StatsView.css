@@ -259,3 +259,9 @@
   .st-body, .st-kpi, .st-nav button, .st-segmented button { transition: none; }
   .st-kpi:hover { transform: none; }
 }
+
+/* Descuentos de promociones: se restan aparte del precio de lista */
+.st-discount-swatch { background: transparent; border: 1.5px dashed var(--muted); }
+.st-rows .st-discount-row .num:nth-child(2) { color: var(--danger); }
+.st-rows .st-total-row { border-top: 1.5px solid var(--line-strong); font-weight: 700; }
+.st-note-tight { padding: 4px 0 0; }

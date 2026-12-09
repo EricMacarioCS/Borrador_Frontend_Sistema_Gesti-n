@@ -13,7 +13,7 @@ import { formatMoney } from '@/shared/lib/money'
 import { DailyRevenueChart, Meter, OccupancyHeatmap, SeriesLegend, bucketLabel, shortDate } from './StatsCharts'
 import {
   RANGES, WEEKDAYS, advanceRows, averageSale, averageTicketPrice, bucketDays, categoryMix, change, concessionsPerTicket, daysBetween, formatCount,
-  formatPercent, memberSplit, occupancy, peakSlots, productMix, rangeEnding, ratio, revenueParts, spendPerBuyer, ticketsPerSale
+  formatPercent, grossCents, memberSplit, occupancy, peakSlots, productMix, rangeEnding, ratio, revenueParts, spendPerBuyer, ticketsPerSale
 } from './statsMath'
 import './StatsView.css'
 
@@ -352,6 +352,8 @@ function RevenuePanel({ stats }: { stats: Stats }) {
 function IncomeSources({ figures }: { figures: SalesFigures }) {
   const parts = revenueParts(figures)
   if (!figures.revenueCents) return <Empty>Sin ingresos en este periodo.</Empty>
+  const gross = grossCents(figures)
+  const deductions = figures.discountCents > 0 || figures.refundsCents > 0
   return (
     <div className="st-sources">
       <div className="st-stack-bar" role="img" aria-label={parts.map(p => `${p.label} ${formatPercent(ratio(p.cents, figures.revenueCents))}`).join(', ')}>
@@ -362,10 +364,40 @@ function IncomeSources({ figures }: { figures: SalesFigures }) {
           <li key={part.key}>
             <span className="st-row-name"><i className={`st-swatch st-fill-${part.key}`} />{part.label}</span>
             <span className="num">{formatMoney(part.cents)}</span>
-            <span className="num muted st-share">{formatPercent(ratio(part.cents, figures.revenueCents))}</span>
+            <span className="num muted st-share">{formatPercent(ratio(part.cents, gross))}</span>
           </li>
         ))}
+        {figures.discountCents > 0 && (
+          <li className="st-discount-row">
+            <span className="st-row-name"><i className="st-swatch st-discount-swatch" />Descuentos de promociones</span>
+            <span className="num">−{formatMoney(figures.discountCents)}</span>
+            <span className="num muted st-share">{formatPercent(ratio(figures.discountCents, gross))}</span>
+          </li>
+        )}
+        {figures.refundsCents > 0 && (
+          <li className="st-discount-row">
+            <span className="st-row-name"><i className="st-swatch st-discount-swatch" />Reembolsos por cancelaciones</span>
+            <span className="num">−{formatMoney(figures.refundsCents)}</span>
+            <span className="num muted st-share">{formatPercent(ratio(figures.refundsCents, gross))}</span>
+          </li>
+        )}
+        {deductions && (
+          <>
+            <li className="st-total-row">
+              <span className="st-row-name">Ingresos</span>
+              <span className="num">{formatMoney(figures.revenueCents)}</span>
+              <span />
+            </li>
+          </>
+        )}
       </ul>
+      {(figures.extraChargesCents > 0 || deductions) && (
+        <p className="st-note st-note-tight">
+          {figures.extraChargesCents > 0 && `«Cargos y otros» incluye ${formatMoney(figures.extraChargesCents)} de lentes 3D. `}
+          {figures.discountCents > 0 && 'Boletos y dulcería van a precio de lista; las promociones se restan aparte. '}
+          {figures.refundsCents > 0 && 'Los boletos cancelados cuentan como vendidos y lo devuelto se resta aparte.'}
+        </p>
+      )}
     </div>
   )
 }

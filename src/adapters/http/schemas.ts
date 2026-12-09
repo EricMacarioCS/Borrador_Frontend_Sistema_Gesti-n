@@ -215,7 +215,8 @@ export const ActivityDto = z.object({ id: z.string(), at: Instant, actor: z.stri
 
 const SalesFiguresDto = z.object({
   sales: z.number().int(), tickets: z.number().int(), concessionUnits: z.number().int(),
-  revenue: MoneyDto, ticketRevenue: MoneyDto, concessions: MoneyDto, serviceFees: MoneyDto, other: MoneyDto
+  revenue: MoneyDto, ticketRevenue: MoneyDto, concessions: MoneyDto, serviceFees: MoneyDto, other: MoneyDto, discount: MoneyDto,
+  extraCharges: MoneyDto, refunds: MoneyDto
 })
 const OccupancyDto = z.object({ screenings: z.number().int(), seats: z.number().int(), sold: z.number().int(), revenue: MoneyDto, empty: z.number().int() })
 const ShareStatDto = z.object({ name: z.string(), sales: z.number().int(), revenue: MoneyDto })

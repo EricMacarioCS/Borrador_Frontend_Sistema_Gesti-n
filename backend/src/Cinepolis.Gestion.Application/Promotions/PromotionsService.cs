@@ -50,6 +50,8 @@ public interface IPromotionRepository
     Task ReplaceFormatsAsync(int promotionId, IReadOnlyList<int> formatIds, CancellationToken ct);
     Task SetActiveAsync(int promotionId, bool active, CancellationToken ct);
     Task<bool> ProductExistsAsync(int productId, CancellationToken ct);
+    /// <summary>El producto pide elegir opciones (alguna regla con mínimo mayor que cero).</summary>
+    Task<bool> ProductRequiresChoicesAsync(int productId, CancellationToken ct);
     Task<IReadOnlyList<ClubLevelRecord>> ClubLevelsAsync(int? levelId, CancellationToken ct);
     Task<long?> LockClubLevelAsync(int levelId, CancellationToken ct);
     Task UpdateClubLevelAsync(ClubLevelRecord level, CancellationToken ct);
@@ -111,8 +113,13 @@ public sealed class PromotionsService(
                 throw Fail.Validation($"El tipo «{catalog.Name}» ya no está disponible para promociones nuevas.", "kind");
             if (clubLevelId is { } level && (await promotions.ClubLevelsAsync(level, token)).Count == 0)
                 throw Fail.Validation("Nivel del Club desconocido.", "clubLevelId");
-            if (rules.GiftProductId is { } gift && !await promotions.ProductExistsAsync(gift, token))
-                throw Fail.Validation("El producto de regalo no existe.", "rules.giftProductId");
+            if (rules.GiftProductId is { } gift)
+            {
+                if (!await promotions.ProductExistsAsync(gift, token)) throw Fail.Validation("El producto de regalo no existe.", "rules.giftProductId");
+                // Un regalo que pide elegir (refresco, sabor…) no se puede entregar sin preguntarle al cliente: no se acepta.
+                if (await promotions.ProductRequiresChoicesAsync(gift, token))
+                    throw Fail.Validation("El producto de regalo pide elegir opciones (como el sabor o el refresco). Elige uno que no las pida.", "rules.giftProductId");
+            }
 
             var write = new PromotionWrite(name, kind,
                 Input.Text(input.Description, "la descripción", "description", 2000),

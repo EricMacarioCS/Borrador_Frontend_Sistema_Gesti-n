@@ -50,9 +50,9 @@ public sealed class RoomsTests(ApiFixture api)
         using var admin = await api.SignedInAsync(ApiFixture.Admin);
 
         (await admin.PostAsync("complexes/2/rooms", new { number = 60, type = "traditional", projections = new[] { "2d" }, rows = Array.Empty<object>() }))
-            .ExpectProblem(HttpStatusCode.BadRequest, "VALIDATION_FAILED");
+            .ExpectProblem(HttpStatusCode.UnprocessableEntity, "VALIDATION_FAILED");
         (await admin.PostAsync("complexes/2/rooms", new { number = 61, type = "traditional", projections = Array.Empty<string>(), rows = new[] { new { label = "A", seats = new[] { new { column = 1, kind = "standard" } } } } }))
-            .ExpectProblem(HttpStatusCode.BadRequest, "VALIDATION_FAILED");
+            .ExpectProblem(HttpStatusCode.UnprocessableEntity, "VALIDATION_FAILED");
     }
 
     [Fact]

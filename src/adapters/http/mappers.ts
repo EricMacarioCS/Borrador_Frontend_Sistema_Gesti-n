@@ -197,7 +197,8 @@ type OccupancyJson = Out<typeof S.StatsDto>['screenings']
 const toSalesFigures = (dto: SalesFiguresJson): M.SalesFigures => ({
   sales: dto.sales, tickets: dto.tickets, concessionUnits: dto.concessionUnits,
   revenueCents: cents(dto.revenue), ticketRevenueCents: cents(dto.ticketRevenue), concessionsCents: cents(dto.concessions),
-  serviceFeesCents: cents(dto.serviceFees), otherCents: cents(dto.other)
+  serviceFeesCents: cents(dto.serviceFees), otherCents: cents(dto.other), discountCents: cents(dto.discount),
+  extraChargesCents: cents(dto.extraCharges), refundsCents: cents(dto.refunds)
 })
 
 const toOccupancy = (dto: OccupancyJson): M.Occupancy => ({

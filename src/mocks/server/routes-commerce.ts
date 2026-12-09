@@ -377,7 +377,10 @@ function readRules(ctx: Context, raw: unknown): PromotionRulesRec {
   if (benefit === 'free-product') {
     const gift = typeof r.giftProductId === 'string' ? r.giftProductId : ''
     if (!gift) invalid('Elige el producto que se regala.', 'rules.giftProductId')
-    if (!ctx.state.products.some(p => p.id === gift)) invalid('El producto de regalo no existe.', 'rules.giftProductId')
+    const product = ctx.state.products.find(p => p.id === gift) ?? invalid('El producto de regalo no existe.', 'rules.giftProductId')
+    if (product.rules.some(rule => rule.min > 0)) {
+      invalid('El producto de regalo pide elegir opciones (como el sabor o el refresco). Elige uno que no las pida.', 'rules.giftProductId')
+    }
     rules.giftProductId = gift
   }
   if (Array.isArray(r.weekdays)) {

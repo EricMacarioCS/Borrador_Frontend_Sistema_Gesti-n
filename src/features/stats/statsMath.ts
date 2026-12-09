@@ -82,14 +82,20 @@ export function peakSlots(slots: Stats['slots'], count = 3, minScreenings = 2) {
   return [...pool].sort((a, b) => (occupancy(b.figures) ?? 0) - (occupancy(a.figures) ?? 0) || b.figures.sold - a.figures.sold).slice(0, count)
 }
 
-/** Las cuatro partes del ingreso, en el orden de la gráfica. «Cargos y otros» junta cargo en línea y lo demás. */
+/**
+ * Las partes del ingreso antes de descuentos y reembolsos, en el orden de la gráfica. «Cargos y otros» junta el cargo en
+ * línea, los lentes 3D y lo demás. Las partes suman el ingreso más `discountCents` y `refundsCents` (ver `grossCents`).
+ */
 export function revenueParts(f: SalesFigures) {
   return [
     { key: 'tickets', label: 'Boletos', cents: f.ticketRevenueCents },
     { key: 'concessions', label: 'Dulcería', cents: f.concessionsCents },
-    { key: 'fees', label: 'Cargos y otros', cents: f.serviceFeesCents + f.otherCents }
+    { key: 'fees', label: 'Cargos y otros', cents: f.serviceFeesCents + f.extraChargesCents + f.otherCents }
   ] as const
 }
+
+/** Lo vendido antes de restar promociones y reembolsos: lo que suman las partes. */
+export const grossCents = (f: SalesFigures) => f.revenueCents + f.discountCents + f.refundsCents
 
 export interface DayBucket {
   key: string
@@ -103,8 +109,9 @@ const sumFigures = (list: SalesFigures[]): SalesFigures => list.reduce<SalesFigu
   sales: total.sales + f.sales, tickets: total.tickets + f.tickets, concessionUnits: total.concessionUnits + f.concessionUnits,
   revenueCents: total.revenueCents + f.revenueCents, ticketRevenueCents: total.ticketRevenueCents + f.ticketRevenueCents,
   concessionsCents: total.concessionsCents + f.concessionsCents, serviceFeesCents: total.serviceFeesCents + f.serviceFeesCents,
-  otherCents: total.otherCents + f.otherCents
-}), { sales: 0, tickets: 0, concessionUnits: 0, revenueCents: 0, ticketRevenueCents: 0, concessionsCents: 0, serviceFeesCents: 0, otherCents: 0 })
+  otherCents: total.otherCents + f.otherCents, discountCents: total.discountCents + f.discountCents,
+  extraChargesCents: total.extraChargesCents + f.extraChargesCents, refundsCents: total.refundsCents + f.refundsCents
+}), { sales: 0, tickets: 0, concessionUnits: 0, revenueCents: 0, ticketRevenueCents: 0, concessionsCents: 0, serviceFeesCents: 0, otherCents: 0, discountCents: 0, extraChargesCents: 0, refundsCents: 0 })
 
 /** Lunes de la semana de la fecha. */
 export function weekStart(isoDate: string) {

@@ -33,7 +33,7 @@ public sealed class FoliosAndBannersTests(ApiFixture api)
 
         var listed = (await admin.GetAsync($"folios?promotionId={promotionId}")).Expect(HttpStatusCode.OK);
         Assert.Equal(25, listed.Body.GetProperty("total").GetInt32());
-        (await admin.PostAsync("folios", new { code = "WEB-0001", kind = "promotional", use = "tickets", promotionId })).ExpectProblem(HttpStatusCode.BadRequest, "VALIDATION_FAILED");
+        (await admin.PostAsync("folios", new { code = "WEB-0001", kind = "promotional", use = "tickets", promotionId })).ExpectProblem(HttpStatusCode.UnprocessableEntity, "VALIDATION_FAILED");
     }
 
     [Fact]

@@ -598,7 +598,10 @@ export interface Activity {
 
 /* Estadísticas */
 
-/** Ventas pagadas de un día o un periodo. `revenueCents` ya descuenta reembolsos y es la suma de las cuatro partes. */
+/**
+ * Ventas pagadas de un día o un periodo. `revenueCents` ya descuenta reembolsos. Boletos y dulcería van a precio de
+ * lista y el descuento de las promociones aparte: revenue = boletos + dulcería + cargos + otros − descuento.
+ */
 export interface SalesFigures {
   sales: number
   tickets: number
@@ -607,8 +610,14 @@ export interface SalesFigures {
   ticketRevenueCents: Cents
   concessionsCents: Cents
   serviceFeesCents: Cents
-  /** Lo cobrado que no es boleto, dulcería ni cargo en línea (por ejemplo, lentes 3D). */
+  /** Lo que no cuadra con el detalle de la venta (ventas viejas incompletas). Normalmente 0. */
   otherCents: Cents
+  /** Lo que descontaron las promociones (`venta.descuento_total`). */
+  discountCents: Cents
+  /** Cargos por boleto, como los lentes 3D (`detalle_venta_boleto.cargo_extra`). */
+  extraChargesCents: Cents
+  /** Lo devuelto por cancelaciones parciales de ventas que siguen pagadas. */
+  refundsCents: Cents
 }
 
 /** Asientos de un grupo de funciones y cuántos se vendieron. */

@@ -34,6 +34,7 @@ public sealed class StatsRepository(DbSession db) : Repository(db), IStatsReposi
         with s as (
             select v.venta_id, v.fecha_venta::date as day, v.importe_total - v.monto_reembolsado as net, v.cargo_servicio as fee,
                    v.tipo_venta as channel, v.forma_pago as payment, v.socio_id as member_id, v.descuento_total as discount,
+                   v.monto_reembolsado as refunded,
                    lower(nullif(trim(v.correo_comprador), '')) as email,
                    {ComplexOfSale} as complex_id
             from venta v
@@ -82,15 +83,20 @@ public sealed class StatsRepository(DbSession db) : Repository(db), IStatsReposi
         public decimal TicketRevenue { get; set; }
         public decimal Concessions { get; set; }
         public decimal ServiceFees { get; set; }
+        public decimal Discount { get; set; }
+        public decimal ExtraCharges { get; set; }
+        public decimal Refunds { get; set; }
     }
 
     public async Task<IReadOnlyList<DailySalesRecord>> DailySalesAsync(StatsQuery query, CancellationToken ct) =>
         (await QueryAsync<DayRow>($"""
             {Sales},
+            -- Boletos que siguen activos; el importe de todos los vendidos (lo devuelto de los cancelados va en Refunds).
             t as (
-                select d.venta_id, count(*)::int as n, sum(d.precio_unitario) as amt
+                select d.venta_id, (count(*) filter (where d.estado = 'activo'))::int as n, sum(d.precio_unitario) as amt,
+                       sum(coalesce(d.cargo_extra, 0)) as extra
                 from detalle_venta_boleto d
-                where d.estado = 'activo' and d.venta_id in (select venta_id from scoped)
+                where d.venta_id in (select venta_id from scoped)
                 group by d.venta_id
             ),
             p as (
@@ -102,7 +108,8 @@ public sealed class StatsRepository(DbSession db) : Repository(db), IStatsReposi
             select g.day::date as Date, count(sc.venta_id)::int as Sales,
                    coalesce(sum(t.n), 0)::int as Tickets, coalesce(sum(p.n), 0)::int as ConcessionUnits,
                    coalesce(sum(sc.net), 0) as Revenue, coalesce(sum(t.amt), 0) as TicketRevenue,
-                   coalesce(sum(p.amt), 0) as Concessions, coalesce(sum(sc.fee), 0) as ServiceFees
+                   coalesce(sum(p.amt), 0) as Concessions, coalesce(sum(sc.fee), 0) as ServiceFees, coalesce(sum(sc.discount), 0) as Discount,
+                   coalesce(sum(t.extra), 0) as ExtraCharges, coalesce(sum(sc.refunded), 0) as Refunds
             from generate_series(@From::date, @To::date, interval '1 day') as g(day)
             left join scoped sc on sc.day = g.day::date
             left join t on t.venta_id = sc.venta_id
@@ -110,7 +117,7 @@ public sealed class StatsRepository(DbSession db) : Repository(db), IStatsReposi
             group by g.day
             order by g.day
             """, Args(query), ct))
-        .Select(r => new DailySalesRecord(r.Date, r.Sales, r.Tickets, r.ConcessionUnits, r.Revenue, r.TicketRevenue, r.Concessions, r.ServiceFees))
+        .Select(r => new DailySalesRecord(r.Date, r.Sales, r.Tickets, r.ConcessionUnits, r.Revenue, r.TicketRevenue, r.Concessions, r.ServiceFees, r.Discount, r.ExtraCharges, r.Refunds))
         .ToList();
 
     private sealed class TicketTypeRow

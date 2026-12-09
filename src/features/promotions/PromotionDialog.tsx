@@ -64,6 +64,8 @@ export default function PromotionDialog({ mode, onClose }: { mode: PromotionDial
   if (open !== wasOpen) { setWasOpen(open); if (open) setBenefitTouched(false) }
 
   const products = useProducts(open && r.benefit === 'free-product')
+  // Un regalo que pide elegir (refresco, sabor…) no se puede entregar sin preguntarle al cliente: no se ofrece.
+  const giftable = (products.data ?? []).filter(p => p.rules.every(rule => rule.min === 0))
   const roomTypeName = (code: string) => store.reference?.roomTypes.find(t => t.code === code)?.name ?? code
   const projectionName = (code: string) => store.reference?.projections.find(p => p.code === code)?.name ?? code
   const productName = (pid: string) => products.data?.find(p => p.id === pid)?.name ?? 'el producto elegido'
@@ -224,19 +226,19 @@ export default function PromotionDialog({ mode, onClose }: { mode: PromotionDial
                 <select id={`${id}-gift`} className="select" value={r.giftProductId ?? ''} disabled={products.isPending}
                   onChange={e => setRules({ giftProductId: e.target.value || null })}>
                   <option value="">{products.isPending ? 'Cargando productos…' : 'Elige un producto'}</option>
-                  {[...new Set((products.data ?? []).map(p => p.category.name))].sort((a, b) => a.localeCompare(b, 'es')).map(category => (
+                  {[...new Set(giftable.map(p => p.category.name))].sort((a, b) => a.localeCompare(b, 'es')).map(category => (
                     <optgroup key={category} label={category}>
-                      {(products.data ?? []).filter(p => p.category.name === category).sort((a, b) => a.name.localeCompare(b.name, 'es'))
+                      {giftable.filter(p => p.category.name === category).sort((a, b) => a.name.localeCompare(b.name, 'es'))
                         .map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
                     </optgroup>
                   ))}
                 </select>
+                <p className="field-hint">Solo aparecen los que no piden elegir opciones (como el sabor o el refresco), para poder entregarlos tal cual.</p>
               </div>
             )}
 
-            {!informative && (
-              <div className="field">
-                <span className="field-label" id={`${id}-target`}>Se descuenta en</span>
+            <div className="field">
+                <span className="field-label" id={`${id}-target`}>{informative ? 'Es de' : 'Se descuenta en'}</span>
                 <div className="pro-segmented" role="radiogroup" aria-labelledby={`${id}-target`}>
                   {TARGETS.map(t => (
                     <button key={t.value} type="button" role="radio" aria-checked={r.appliesTo === t.value}
@@ -244,13 +246,11 @@ export default function PromotionDialog({ mode, onClose }: { mode: PromotionDial
                   ))}
                 </div>
                 {r.benefit === '2x1' && <p className="field-hint">El 2×1 es solo para boletos.</p>}
-              </div>
-            )}
-            {informative && <p className="notice small">Solo informativa: se publica en el sitio, pero la página web no la aplica al cobrar. Elige un beneficio para configurar cuándo y dónde se descuenta.</p>}
+            </div>
+            {informative && <p className="notice small">Solo informativa: se publica en el sitio, pero la página web no la aplica al cobrar. Sus días, salas y demás datos se guardan igual; empiezan a contar al elegir un beneficio.</p>}
           </Section>
 
-          {!informative && (
-            <>
+          <>
               <Section n={3} title="Cuándo">
                 <div className="pro-row">
                   <div className="field">
@@ -375,43 +375,17 @@ export default function PromotionDialog({ mode, onClose }: { mode: PromotionDial
                 </div>
                 {r.requiresCode && <p className="notice small">Solo se aplica con un folio válido: dalos de alta en la pestaña Folios después de guardar.</p>}
               </Section>
-            </>
-          )}
+          </>
 
-          {informative && (
-            <Section n={3} title="Vigencia y alcance">
-              <div className="pro-row">
-                <div className="field">
-                  <label htmlFor={`${id}-from`}>Vigente desde</label>
-                  <input id={`${id}-from`} value={d.validFrom} className="input" type="date" onChange={e => update({ validFrom: e.target.value })} />
-                </div>
-                <div className="field">
-                  <label htmlFor={`${id}-to`}>Hasta</label>
-                  <input id={`${id}-to`} value={d.validTo ?? ''} onChange={e => update({ validTo: e.target.value || null })} className="input" type="date" min={d.validFrom} />
-                </div>
-              </div>
-              <div className="pro-segmented" role="radiogroup" aria-label="Complejos">
-                <button type="button" role="radio" aria-checked={d.appliesToAll} onClick={() => update({ appliesToAll: true })}>Toda la cadena</button>
-                <button type="button" role="radio" aria-checked={!d.appliesToAll} onClick={() => update({ appliesToAll: false })}>Algunos complejos</button>
-              </div>
-              {!d.appliesToAll && <MultiSelect value={d.complexIds} onChange={complexIds => update({ complexIds })} label="Complejos" options={complexOptions} placeholder="Elige los complejos" />}
-              <select aria-label="Para quién" value={d.clubLevelId ?? ''} onChange={e => update({ clubLevelId: e.target.value || null })} className="select">
-                <option value="">Todo el público</option>
-                {levels.data?.map(l => <option key={l.id} value={l.id}>Socios {l.name} o superior</option>)}
-              </select>
-            </Section>
-          )}
         </form>
 
         <aside className="pro-summary" aria-label="Así se aplica" aria-live="polite">
           <p className="pro-summary-eyebrow">Así se aplica</p>
           <strong className={`pro-summary-benefit${informative ? ' is-informative' : ''}`}>{benefitText(r, ctx)}</strong>
-          {!informative && (
-            <ul>
-              {conditionsText(r, ctx).map(line => <li key={line}><Check size={14} aria-hidden="true" />{line}</li>)}
-              <li><Check size={14} aria-hidden="true" />{where} · {level ? `Socios ${level.name} o superior` : 'Todo el público'}</li>
-            </ul>
-          )}
+          <ul>
+            {conditionsText(r, ctx).map(line => <li key={line}><Check size={14} aria-hidden="true" />{line}</li>)}
+            <li><Check size={14} aria-hidden="true" />{where} · {level ? `Socios ${level.name} o superior` : 'Todo el público'}</li>
+          </ul>
           <p className="pro-summary-note">{informative
             ? 'Se muestra en el sitio con su texto; no cambia lo que se cobra.'
             : 'El monto final lo calcula la página web al cobrar, según el carrito de cada cliente.'}</p>

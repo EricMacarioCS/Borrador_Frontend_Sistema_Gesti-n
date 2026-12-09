@@ -5106,3 +5106,9 @@ ALTER TABLE public.venta ADD COLUMN descuento_total numeric(10,2) DEFAULT 0.00 N
 ALTER TABLE public.detalle_venta_promocion
     ADD COLUMN monto_descuento numeric(10,2) DEFAULT 0.00 NOT NULL CHECK (monto_descuento >= 0),
     ADD COLUMN folio_id integer REFERENCES public.folio(folio_id) ON UPDATE CASCADE ON DELETE RESTRICT;
+
+-- Cargos adicionales por boleto (lentes 3D), como en cinepolis_vision: la página web los copia del carrito a la venta.
+ALTER TABLE public.detalle_venta_boleto
+    ADD COLUMN cargo_extra numeric(10,2) DEFAULT 0 NOT NULL,
+    ADD COLUMN concepto_extra character varying(100);
+ALTER TABLE public.venta ADD COLUMN cargo_extra_total numeric(10,2) DEFAULT 0 NOT NULL;

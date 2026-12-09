@@ -6,7 +6,7 @@ import {
 } from './statsMath'
 
 const figures = (revenueCents: number): SalesFigures => ({
-  sales: 1, tickets: 2, concessionUnits: 0, revenueCents, ticketRevenueCents: revenueCents, concessionsCents: 0, serviceFeesCents: 0, otherCents: 0
+  sales: 1, tickets: 2, concessionUnits: 0, revenueCents, ticketRevenueCents: revenueCents, concessionsCents: 0, serviceFeesCents: 0, otherCents: 0, discountCents: 0, extraChargesCents: 0, refundsCents: 0
 })
 const occ = (sold: number, seats: number) => ({ screenings: 1, seats, sold, revenueCents: 0, empty: sold ? 0 : 1 })
 

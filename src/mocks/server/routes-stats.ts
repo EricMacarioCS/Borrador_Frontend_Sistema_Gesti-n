@@ -17,7 +17,7 @@ interface Show { id: string; movieId: string; room: RoomRec; date: string; start
 
 interface Figures {
   sales: number; tickets: number; concessionUnits: number
-  revenue: number; ticketRevenue: number; concessions: number; serviceFees: number
+  revenue: number; ticketRevenue: number; concessions: number; serviceFees: number; discount: number; extraCharges: number
 }
 interface Occupancy { screenings: number; seats: number; sold: number; revenue: number; empty: number }
 interface Share { sales: number; revenue: number }
@@ -36,13 +36,15 @@ function split(total: number, weights: readonly number[]) {
   return parts
 }
 
-const emptyFigures = (): Figures => ({ sales: 0, tickets: 0, concessionUnits: 0, revenue: 0, ticketRevenue: 0, concessions: 0, serviceFees: 0 })
+const emptyFigures = (): Figures => ({ sales: 0, tickets: 0, concessionUnits: 0, revenue: 0, ticketRevenue: 0, concessions: 0, serviceFees: 0, discount: 0, extraCharges: 0 })
 const emptyOccupancy = (): Occupancy => ({ screenings: 0, seats: 0, sold: 0, revenue: 0, empty: 0 })
 const money = (amount: number) => ({ amount, currency: 'MXN' as const })
 
 const figuresJson = (f: Figures) => ({
   sales: f.sales, tickets: f.tickets, concessionUnits: f.concessionUnits, revenue: money(f.revenue), ticketRevenue: money(f.ticketRevenue),
-  concessions: money(f.concessions), serviceFees: money(f.serviceFees), other: money(f.revenue - f.ticketRevenue - f.concessions - f.serviceFees)
+  concessions: money(f.concessions), serviceFees: money(f.serviceFees),
+  other: money(f.revenue - f.ticketRevenue - f.extraCharges - f.concessions - f.serviceFees + f.discount), discount: money(f.discount),
+  extraCharges: money(f.extraCharges), refunds: money(0)
 })
 const occupancyJson = (o: Occupancy) => ({ screenings: o.screenings, seats: o.seats, sold: o.sold, revenue: money(o.revenue), empty: o.empty })
 
@@ -124,9 +126,13 @@ function simulate(state: MockState, show: Show, capacity: number) {
   const ticketRevenue = byType.reduce((sum, t) => sum + t.amount, 0)
   const concessions = products.reduce((sum, p) => sum + p.amount, 0)
   const serviceFees = online * SERVICE_FEE_CENTS
+  // Como la página web: boletos a precio de lista y lo que descontaron las promociones aparte (unas pocas ventas).
+  const discount = hash(`${show.id}|desc`) % 4 === 0 ? Math.round(ticketRevenue * 0.06) : 0
+  // Lentes 3D: cargo por boleto en funciones 3D, como `detalle_venta_boleto.cargo_extra`.
+  const extraCharges = show.projection === '3d' ? sold * (state.priceSheets[show.room.complexId]?.glassesFeeCents ?? 0) : 0
   const figures: Figures = {
     sales, tickets: sold, concessionUnits: products.reduce((sum, p) => sum + p.units, 0),
-    revenue: ticketRevenue + concessions + serviceFees, ticketRevenue, concessions, serviceFees
+    revenue: ticketRevenue + extraCharges + concessions + serviceFees - discount, ticketRevenue, concessions, serviceFees, discount, extraCharges
   }
   return { figures, byType, products }
 }
@@ -263,14 +269,16 @@ route('GET', '/stats', 'dashboard.view', ctx => {
     // Descuentos de ejemplo: las promociones con beneficio restan una parte pequeña de algunas ventas.
     discounts: (() => {
       const applied = ctx.state.promotions.filter(p => p.active && p.rules.benefit !== null)
-      const salesWithDiscount = Math.round(total.sales * 0.08)
-      const shares = split(salesWithDiscount, applied.map((_, i) => applied.length - i))
-      const promotions = applied.map((p, i) => ({
-        promotionId: p.id, name: p.name, sales: shares[i]!, discount: money(Math.round(shares[i]! * averageSale * 0.22))
-      })).filter(p => p.sales > 0).sort((a, b) => b.discount.amount - a.discount.amount)
+      const salesWithDiscount = total.discount ? Math.round(total.sales * 0.08) : 0
+      const weights = applied.map((_, i) => applied.length - i)
+      const sales = split(salesWithDiscount, weights)
+      // El descuento por promoción suma exactamente lo que descontaron las ventas.
+      const amounts = split(total.discount, weights)
+      const promotions = applied.map((p, i) => ({ promotionId: p.id, name: p.name, sales: sales[i]!, discount: money(amounts[i]!) }))
+        .filter(p => p.sales > 0 || p.discount.amount > 0).sort((a, b) => b.discount.amount - a.discount.amount)
       const folios = ctx.state.folios.filter(f => !f.code.startsWith('WEB-'))
       return {
-        total: money(promotions.reduce((sum, p) => sum + p.discount.amount, 0)), salesWithDiscount, promotions,
+        total: money(total.discount), salesWithDiscount, promotions,
         foliosIssued: folios.length, foliosUsed: folios.filter(f => f.uses > 0).length, folioRedemptions: folios.reduce((sum, f) => sum + f.uses, 0)
       }
     })(),

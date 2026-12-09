@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Occupancy, Stats } from '@/domain/models'
 import { formatMoney } from '@/shared/lib/money'
-import { type DayBucket, WEEKDAYS, formatCount, formatPercent, heatStep, heatmap, occupancy, revenueParts } from './statsMath'
+import { type DayBucket, WEEKDAYS, formatCount, formatPercent, grossCents, heatStep, heatmap, occupancy, revenueParts } from './statsMath'
 
 const dayLabel = new Intl.DateTimeFormat('es-MX', { day: 'numeric', month: 'short', timeZone: 'UTC' })
 export const shortDate = (iso: string) => dayLabel.format(new Date(`${iso}T12:00:00Z`)).replace('.', '')
@@ -54,7 +54,8 @@ export function DailyRevenueChart({ buckets, unit }: { buckets: DayBucket[]; uni
   const margin = { top: 12, right: 8, bottom: 28, left: 64 }
   const plotW = Math.max(0, width - margin.left - margin.right)
   const plotH = height - margin.top - margin.bottom
-  const max = niceMax(Math.max(...buckets.map(b => b.figures.revenueCents), 0))
+  // Las barras van a precio de lista: con promociones miden ingreso + descuento.
+  const max = niceMax(Math.max(...buckets.map(b => grossCents(b.figures)), 0))
   const y = (cents: number) => (cents / max) * plotH
   const band = buckets.length ? plotW / buckets.length : 0
   const barW = Math.max(2, Math.min(36, band * 0.72))
@@ -111,6 +112,12 @@ export function DailyRevenueChart({ buckets, unit }: { buckets: DayBucket[]; uni
           {revenueParts(active.figures).map(part => (
             <span key={part.key} className="st-tip-row"><i className={`st-swatch st-fill-${part.key}`} />{part.label}<b>{formatMoney(part.cents)}</b></span>
           ))}
+          {active.figures.discountCents > 0 && (
+            <span className="st-tip-row"><i className="st-swatch st-discount-swatch" />Descuentos<b>−{formatMoney(active.figures.discountCents)}</b></span>
+          )}
+          {active.figures.refundsCents > 0 && (
+            <span className="st-tip-row"><i className="st-swatch st-discount-swatch" />Reembolsos<b>−{formatMoney(active.figures.refundsCents)}</b></span>
+          )}
           <span className="st-tip-row muted">{formatCount(active.figures.tickets)} boletos · {formatCount(active.figures.sales)} ventas</span>
         </div>
       )}
@@ -119,7 +126,7 @@ export function DailyRevenueChart({ buckets, unit }: { buckets: DayBucket[]; uni
 }
 
 export function SeriesLegend() {
-  const labels = revenueParts({ sales: 0, tickets: 0, concessionUnits: 0, revenueCents: 0, ticketRevenueCents: 0, concessionsCents: 0, serviceFeesCents: 0, otherCents: 0 })
+  const labels = revenueParts({ sales: 0, tickets: 0, concessionUnits: 0, revenueCents: 0, ticketRevenueCents: 0, concessionsCents: 0, serviceFeesCents: 0, otherCents: 0, discountCents: 0, extraChargesCents: 0, refundsCents: 0 })
   return (
     <ul className="st-legend" aria-label="Series">
       {labels.map((part, i) => <li key={part.key}><i className={`st-swatch st-fill-${SERIES[i]}`} />{part.label}</li>)}

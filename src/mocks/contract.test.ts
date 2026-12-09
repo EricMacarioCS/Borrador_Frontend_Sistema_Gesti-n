@@ -537,7 +537,11 @@ describe('estadísticas', () => {
     expect(stats.daily).toHaveLength(7)
     expect(stats.period).toMatchObject({ previousFrom: addDays(to, -13), previousTo: addDays(to, -7), screeningsThrough: to })
     const s = stats.sales
-    expect(s.ticketRevenueCents + s.concessionsCents + s.serviceFeesCents + s.otherCents).toBe(s.revenueCents)
+    // A precio de lista, las partes menos descuentos y reembolsos dan el ingreso; «otros» no sale negativo.
+    expect(s.ticketRevenueCents + s.extraChargesCents + s.concessionsCents + s.serviceFeesCents + s.otherCents - s.discountCents - s.refundsCents)
+      .toBe(s.revenueCents)
+    expect(s.otherCents).toBe(0)
+    expect(stats.discounts.totalCents).toBe(s.discountCents)
     expect(stats.daily.reduce((sum, d) => sum + d.figures.revenueCents, 0)).toBe(s.revenueCents)
     expect(stats.screenings.sold).toBeLessThanOrEqual(stats.screenings.seats)
     // Mismo resultado en cada consulta.
