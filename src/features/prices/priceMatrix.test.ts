@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { baseName, buildMatrix, calculate, toPrices, typesForRow } from './priceMatrix'
+import { baseName, rowFee, buildMatrix, calculate, toPrices, typesForRow } from './priceMatrix'
 import type { Room, TicketType } from '@/domain/models'
 
 const L = (code: string) => ({ code, name: code.toUpperCase() })
@@ -59,5 +59,15 @@ describe('baseName', () => {
     expect(baseName('Niños')).toBe(baseName('Niño'))
     expect(baseName('Admisión General 3D')).toBe(baseName('Admision general'))
     expect(baseName('Adulto mayor')).not.toBe(baseName('Adulto'))
+  })
+})
+
+describe('rowFee', () => {
+  it('toma el cargo que no es 0 aunque el primer precio tenga 0', () => {
+    expect(rowFee([{ onlineFeeCents: 0 }, { onlineFeeCents: 600 }, { onlineFeeCents: 600 }, { onlineFeeCents: 0 }])).toBe(600)
+  })
+  it('da 0 si todos son 0 y null si no hay precios', () => {
+    expect(rowFee([{ onlineFeeCents: 0 }])).toBe(0)
+    expect(rowFee([])).toBeNull()
   })
 })

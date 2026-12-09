@@ -31,10 +31,23 @@ export function buildMatrix(rooms: Room[], prices: TicketPrice[], ticketTypes: T
         roomType: roomTypes.find(t => t.code === combo.roomType) ?? { code: combo.roomType, name: combo.roomType },
         projection: projections.find(p => p.code === combo.projection) ?? { code: combo.projection, name: combo.projection },
         prices: Object.fromEntries(ticketTypes.map(type => [type.id, own.find(p => p.ticketTypeId === type.id)?.priceCents ?? null])),
-        onlineFeeCents: own[0]?.onlineFeeCents ?? null,
+        onlineFeeCents: rowFee(own),
         inUse: combo.inUse
       }
     })
+}
+
+/**
+ * Cargo en línea de una fila. En la base va en cada precio y puede no coincidir (un tipo de boleto agregado después
+ * quedó en 0): se toma el cargo que más se repite entre los que no son 0, y 0 solo si todos son 0.
+ */
+export function rowFee(prices: { onlineFeeCents: number | null }[]): number | null {
+  const fees = prices.map(p => p.onlineFeeCents).filter((fee): fee is number => fee !== null)
+  if (!fees.length) return null
+  const counts = new Map<number, number>()
+  for (const fee of fees) if (fee > 0) counts.set(fee, (counts.get(fee) ?? 0) + 1)
+  if (!counts.size) return 0
+  return [...counts].sort((a, b) => b[1] - a[1] || b[0] - a[0])[0]![0]
 }
 
 export function toPrices(rows: MatrixRow[]): TicketPrice[] {

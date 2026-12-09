@@ -22,18 +22,19 @@
 
 /* Tarjeta de complejo: ancha, en renglones de un solo nivel (sin texto apretado en segundas líneas). */
 .complexes-view .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(460px, 1fr)); gap: 16px; }
-.complexes-view .card { position: relative; padding: 20px 22px 18px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-content: start; overflow: hidden; border-radius: 22px; transition: transform .2s, box-shadow .2s; }
+.complexes-view .card { position: relative; padding: 20px 22px 18px; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto 1fr; gap: 16px; overflow: hidden; border-radius: 22px; transition: transform .2s, box-shadow .2s; }
 .complexes-view .card:hover { transform: translateY(-3px); box-shadow: var(--shadow-hover); }
 .complexes-view .card-band { display: none; }
 .complexes-view .is-vip { border-color: color-mix(in srgb, var(--gold) 45%, var(--line)); }
 .complexes-view .is-vip .card-band { position: absolute; inset: 0 0 auto; height: 5px; display: block; background: linear-gradient(90deg, #8a6508, #e6c15a, #b8860b); }
-.complexes-view .top { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 14px; }
+.complexes-view .top { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 14px; }
 .complexes-view .card-icon { width: 46px; height: 46px; display: grid; place-items: center; border-radius: 14px; background: var(--brand-soft); color: var(--brand); }
 .complexes-view .is-vip .card-icon { background: linear-gradient(140deg, #8a6508, #e6c15a); color: #fff; }
 .complexes-view .card-title { min-width: 0; display: grid; gap: 4px; }
-.complexes-view .top h3 { overflow: hidden; font: 700 18px/1.2 var(--font-title); text-overflow: ellipsis; white-space: nowrap; }
-.complexes-view .card-address { display: flex; align-items: center; gap: 5px; min-width: 0; overflow: hidden; color: var(--muted); font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
-.complexes-view .card-address svg { flex: none; }
+/* Nombre y dirección completos: si no caben, pasan a un segundo renglón en vez de cortarse. */
+.complexes-view .top h3 { font: 700 18px/1.25 var(--font-title); overflow-wrap: anywhere; }
+.complexes-view .card-address { display: flex; align-items: flex-start; gap: 5px; min-width: 0; color: var(--muted); font-size: 13px; line-height: 1.4; }
+.complexes-view .card-address svg { flex: none; margin-top: 3px; }
 .complexes-view .kind { padding: 4px 12px; border-radius: 999px; background: var(--surface-muted); color: var(--muted); font-size: 12px; font-weight: 600; white-space: nowrap; }
 .complexes-view .is-vip .kind { background: var(--gold-soft); color: var(--gold-ink); }
 
@@ -44,10 +45,7 @@
 .complexes-view .stat dt { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; font-weight: 500; }
 .complexes-view .stat dd { margin: 0; color: var(--ink); font: 700 18px/1.1 var(--font-title); font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; }
 
-.complexes-view .card-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.complexes-view .card-meta { min-width: 0; display: flex; gap: 6px; }
-.complexes-view .meta-chip { padding: 3px 10px; border-radius: 999px; background: var(--surface-muted); color: var(--muted); font-size: 12px; white-space: nowrap; }
-.complexes-view .meta-slug { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.complexes-view .card-foot { align-self: end; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .complexes-view .actions { flex: none; display: flex; align-items: center; gap: 6px; }
 @media (max-width: 560px) { .complexes-view .grid { grid-template-columns: minmax(0, 1fr); } .complexes-view .card-foot { flex-wrap: wrap; } }
 

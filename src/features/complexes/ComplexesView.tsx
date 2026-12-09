@@ -34,7 +34,6 @@ export default function ComplexesView() {
           <h3>{complex.name}</h3>
           <p className="card-address" title={`${complex.address}, C.P. ${complex.postalCode}`}><MapPin size={13} aria-hidden="true" />{complex.address} · C.P. {complex.postalCode}</p>
         </div>
-        <span className="kind">{complex.kind === 'vip' ? 'VIP' : 'Tradicional'}</span>
       </div>
       <dl className="stats">
         <div className="stat"><dt><Projector size={15} aria-hidden="true" />Salas</dt><dd>{complex.roomCount}</dd></div>
@@ -42,10 +41,7 @@ export default function ComplexesView() {
         <div className="stat"><dt><CalendarDays size={15} aria-hidden="true" />Apertura</dt><dd>{formatDate(complex.openedOn, 'short')}</dd></div>
       </dl>
       <div className="card-foot">
-        <span className="card-meta">
-          <span className="meta-chip">Vista {complex.vistaId ?? 'sin asignar'}</span>
-          <span className="meta-chip meta-slug" title={`/${complex.slug}`}>/{complex.slug}</span>
-        </span>
+        <span className="kind">{complex.kind === 'vip' ? 'VIP' : 'Tradicional'}</span>
         <div className="actions">
           <button type="button" className="action" aria-label={`Editar datos de ${complex.name}`} onClick={() => setEditing(complex)}><Pencil size={15} /> Datos</button>
           <button type="button" className="btn btn-primary btn-small" onClick={() => setRoomsOf(complex)}><Armchair size={15} /> Salas y asientos</button>
