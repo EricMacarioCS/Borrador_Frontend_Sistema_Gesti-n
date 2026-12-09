@@ -17,8 +17,8 @@ public sealed record TicketTypeStatDto(string TicketTypeId, string Name, int Tic
 
 public sealed record ProductStatDto(string ProductId, string Name, string Category, bool IsCombo, int Units, MoneyDto Revenue);
 
-/// <summary>Asientos de las funciones y cuántos se vendieron (ocupación = Sold / Seats).</summary>
-public sealed record OccupancyDto(int Screenings, int Seats, int Sold, MoneyDto Revenue);
+/// <summary>Asientos de las funciones y cuántos se vendieron (ocupación = Sold / Seats). <c>Empty</c>: funciones sin ningún boleto.</summary>
+public sealed record OccupancyDto(int Screenings, int Seats, int Sold, MoneyDto Revenue, int Empty);
 
 public sealed record MovieStatDto(string MovieId, string Title, OccupancyDto Figures);
 
@@ -26,6 +26,24 @@ public sealed record MovieStatDto(string MovieId, string Title, OccupancyDto Fig
 public sealed record SlotStatDto(int Weekday, int Hour, OccupancyDto Figures);
 
 public sealed record FormatStatDto(string FormatId, string Name, OccupancyDto Figures);
+
+/// <summary>Ventas de un canal (Online, Taquilla, Kiosco) o de una forma de pago.</summary>
+public sealed record ShareStatDto(string Name, int Sales, MoneyDto Revenue);
+
+/// <summary>
+/// Compradores identificados (socio del Club o correo): cuántas personas distintas, lo que gastaron y cuántas compraron
+/// más de una vez. Las ventas de taquilla sin correo no se pueden atribuir a nadie y quedan fuera de estas cifras.
+/// </summary>
+public sealed record CustomersDto(int Buyers, MoneyDto BuyersRevenue, int ReturningBuyers, int MemberSales, MoneyDto MemberRevenue);
+
+/// <summary>Boletos según cuántos días antes de la función se compraron.</summary>
+public sealed record AdvanceDto(int SameDay, int UpToTwoDays, int UpToSixDays, int WeekOrMore);
+
+/// <summary>Ventas con reembolso registrado en el periodo (por fecha de cancelación) y cuánto se devolvió.</summary>
+public sealed record RefundsDto(int Sales, MoneyDto Amount);
+
+/// <summary>Un complejo: ventas del periodo y ocupación de sus funciones.</summary>
+public sealed record ComplexStatDto(string ComplexId, string Name, int Sales, int Tickets, MoneyDto Revenue, OccupancyDto Occupancy);
 
 public sealed record StatsPeriodDto(string From, string To, string PreviousFrom, string PreviousTo, string? ScreeningsThrough);
 
@@ -39,7 +57,13 @@ public sealed record StatsDto(
     OccupancyDto Screenings,
     IReadOnlyList<MovieStatDto> Movies,
     IReadOnlyList<SlotStatDto> Slots,
-    IReadOnlyList<FormatStatDto> Formats);
+    IReadOnlyList<FormatStatDto> Formats,
+    IReadOnlyList<ShareStatDto> Channels,
+    IReadOnlyList<ShareStatDto> Payments,
+    CustomersDto Customers,
+    AdvanceDto Advance,
+    RefundsDto Refunds,
+    IReadOnlyList<ComplexStatDto> Complexes);
 
 // ---- Puerto ----
 
@@ -50,7 +74,17 @@ public sealed record TicketTypeStatRecord(int TicketTypeId, string Name, int Tic
 
 public sealed record ProductStatRecord(int ProductId, string Name, string Category, string Structure, int Units, decimal Revenue);
 
-public sealed record OccupancyRecord(int Screenings, int Seats, int Sold, decimal Revenue);
+public sealed record OccupancyRecord(int Screenings, int Seats, int Sold, decimal Revenue, int Empty = 0);
+
+public sealed record ShareRecord(string Name, int Sales, decimal Revenue);
+
+/// <param name="Advance">Boletos por anticipación: 0 = el mismo día, 1 = 1–2 días, 2 = 3–6 días, 3 = 7 o más.</param>
+public sealed record SalesExtrasRecord(
+    IReadOnlyList<ShareRecord> Channels, IReadOnlyList<ShareRecord> Payments,
+    int Buyers, decimal BuyersRevenue, int ReturningBuyers, int MemberSales, decimal MemberRevenue,
+    IReadOnlyDictionary<int, int> Advance, int RefundSales, decimal Refunded);
+
+public sealed record ComplexSalesRecord(int ComplexId, string Name, int Sales, int Tickets, decimal Revenue);
 
 public sealed record GroupedOccupancyRecord(string Key, string Name, OccupancyRecord Figures);
 
@@ -69,6 +103,12 @@ public interface IStatsRepository
     Task<IReadOnlyList<GroupedOccupancyRecord>> MoviesAsync(StatsQuery query, CancellationToken ct);
     Task<IReadOnlyList<GroupedOccupancyRecord>> FormatsAsync(StatsQuery query, CancellationToken ct);
     Task<IReadOnlyList<SlotRecord>> SlotsAsync(StatsQuery query, CancellationToken ct);
+    /// <summary>Canales, formas de pago, compradores, anticipación y reembolsos, en una sola consulta.</summary>
+    Task<SalesExtrasRecord> SalesExtrasAsync(StatsQuery query, CancellationToken ct);
+    /// <summary>Ventas por complejo (todos los del alcance, aunque no hayan vendido).</summary>
+    Task<IReadOnlyList<ComplexSalesRecord>> ComplexSalesAsync(StatsQuery query, CancellationToken ct);
+    /// <summary>Ocupación por complejo; <c>Key</c> es el id del complejo.</summary>
+    Task<IReadOnlyList<GroupedOccupancyRecord>> ComplexOccupancyAsync(StatsQuery query, CancellationToken ct);
 }
 
 // ---- Caso de uso ----
@@ -109,17 +149,24 @@ public sealed class StatsService(IStatsRepository stats, ICurrentUser user, IBus
         var previous = await stats.DailySalesAsync(new StatsQuery(previousStart, previousEnd, complexes), ct);
         var ticketTypes = await stats.TicketTypesAsync(current, ct);
         var products = await stats.ProductsAsync(current, ct);
+        var extras = await stats.SalesExtrasAsync(current, ct);
+        // El ranking de complejos solo tiene sentido si se ve más de uno.
+        var compare = complexes is null || complexes.Count > 1;
+        var complexSales = compare ? await stats.ComplexSalesAsync(current, ct) : [];
 
         var through = end < clock.Today ? end : clock.Today;
         IReadOnlyList<GroupedOccupancyRecord> movies = [], formats = [];
         IReadOnlyList<SlotRecord> slots = [];
+        IReadOnlyList<GroupedOccupancyRecord> complexOccupancy = [];
         if (through >= start)
         {
             var held = new StatsQuery(start, through, complexes);
             movies = await stats.MoviesAsync(held, ct);
             formats = await stats.FormatsAsync(held, ct);
             slots = await stats.SlotsAsync(held, ct);
+            if (compare) complexOccupancy = await stats.ComplexOccupancyAsync(held, ct);
         }
+        var occupancyByComplex = complexOccupancy.ToDictionary(o => o.Key, o => o.Figures);
 
         return new StatsDto(
             new StatsPeriodDto(ClockTime.FormatDate(start), ClockTime.FormatDate(end), ClockTime.FormatDate(previousStart),
@@ -132,8 +179,20 @@ public sealed class StatsService(IStatsRepository stats, ICurrentUser user, IBus
             Occupancy(movies.Select(m => m.Figures)),
             movies.Select(m => new MovieStatDto(m.Key, m.Name, Occupancy([m.Figures]))).ToList(),
             slots.Select(s => new SlotStatDto(s.Weekday, s.Hour, Occupancy([s.Figures]))).ToList(),
-            formats.Select(f => new FormatStatDto(f.Key, f.Name, Occupancy([f.Figures]))).ToList());
+            formats.Select(f => new FormatStatDto(f.Key, f.Name, Occupancy([f.Figures]))).ToList(),
+            extras.Channels.Select(Share).ToList(),
+            extras.Payments.Select(Share).ToList(),
+            new CustomersDto(extras.Buyers, MoneyDto.FromPesos(extras.BuyersRevenue), extras.ReturningBuyers, extras.MemberSales, MoneyDto.FromPesos(extras.MemberRevenue)),
+            new AdvanceDto(extras.Advance.GetValueOrDefault(0), extras.Advance.GetValueOrDefault(1), extras.Advance.GetValueOrDefault(2), extras.Advance.GetValueOrDefault(3)),
+            new RefundsDto(extras.RefundSales, MoneyDto.FromPesos(extras.Refunded)),
+            complexSales
+                .Select(c => new ComplexStatDto(c.ComplexId.ToString(), c.Name, c.Sales, c.Tickets, MoneyDto.FromPesos(c.Revenue),
+                    Occupancy(occupancyByComplex.TryGetValue(c.ComplexId.ToString(), out var o) ? [o] : [])))
+                .OrderByDescending(c => c.Revenue.Amount).ThenBy(c => c.Name, StringComparer.Create(new System.Globalization.CultureInfo("es-MX"), true))
+                .ToList());
     }
+
+    private static ShareStatDto Share(ShareRecord r) => new(r.Name, r.Sales, MoneyDto.FromPesos(r.Revenue));
 
     /// <summary>
     /// Suma días. Lo que no es boleto, dulcería ni cargo por servicio queda en <c>Other</c> (por ejemplo, lentes 3D
@@ -156,6 +215,6 @@ public sealed class StatsService(IStatsRepository stats, ICurrentUser user, IBus
     {
         var list = rows.ToList();
         return new OccupancyDto(list.Sum(r => r.Screenings), list.Sum(r => r.Seats), list.Sum(r => r.Sold),
-            MoneyDto.FromCents(list.Sum(r => Domain.Common.Money.ToCents(r.Revenue))));
+            MoneyDto.FromCents(list.Sum(r => Domain.Common.Money.ToCents(r.Revenue))), list.Sum(r => r.Empty));
     }
 }

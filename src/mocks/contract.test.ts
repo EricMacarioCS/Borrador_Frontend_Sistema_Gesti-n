@@ -481,6 +481,21 @@ describe('estadísticas', () => {
     expect((await admin.stats.get({ from: addDays(to, -6), to })).sales).toEqual(s)
   })
 
+  it('canales y formas de pago reparten las mismas ventas; el ranking de complejos suma el total', async () => {
+    const admin = await signedIn('admin')
+    const to = today()
+    const stats = await admin.stats.get({ from: addDays(to, -6), to })
+    expect(stats.channels.reduce((sum, c) => sum + c.sales, 0)).toBe(stats.sales.sales)
+    expect(stats.payments.reduce((sum, c) => sum + c.sales, 0)).toBe(stats.sales.sales)
+    const advance = stats.advance
+    expect(advance.sameDay + advance.upToTwoDays + advance.upToSixDays + advance.weekOrMore).toBe(stats.sales.tickets)
+    expect(stats.customers.buyers).toBeLessThanOrEqual(stats.sales.sales)
+    expect(stats.complexes.length).toBeGreaterThan(1)
+    expect(stats.complexes.reduce((sum, c) => sum + c.revenueCents, 0)).toBe(stats.sales.revenueCents)
+    // Un solo complejo no tiene ranking.
+    expect((await admin.stats.get({ from: addDays(to, -6), to, complexId: 'xal-centro' })).complexes).toEqual([])
+  })
+
   it('un periodo futuro no tiene ventas ni ocupación, y el rango tiene tope', async () => {
     const admin = await signedIn('admin')
     const future = await admin.stats.get({ from: addDays(today(), 3), to: addDays(today(), 5) })

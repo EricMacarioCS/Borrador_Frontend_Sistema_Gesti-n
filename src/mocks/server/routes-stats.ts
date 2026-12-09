@@ -19,17 +19,32 @@ interface Figures {
   sales: number; tickets: number; concessionUnits: number
   revenue: number; ticketRevenue: number; concessions: number; serviceFees: number
 }
-interface Occupancy { screenings: number; seats: number; sold: number; revenue: number }
+interface Occupancy { screenings: number; seats: number; sold: number; revenue: number; empty: number }
+interface Share { sales: number; revenue: number }
+
+/** Reparto de ejemplo, parecido al de la base real: casi todo en línea y con tarjeta. */
+const CHANNELS = [['Online', 72], ['Taquilla', 20], ['Kiosco', 8]] as const
+const PAYMENTS = [['Tarjeta', 60], ['Efectivo', 12], ['PayPal', 8], ['ClickToPay', 7], ['Puntos', 7], ['Aplazo', 6]] as const
+/** Boletos por anticipación: mismo día, 1–2 días, 3–6 días, 7 o más. */
+const ADVANCE = [34, 31, 22, 13] as const
+
+/** Reparte `total` según los pesos; los enteros siempre suman `total`. */
+function split(total: number, weights: readonly number[]) {
+  const sum = weights.reduce((a, b) => a + b, 0)
+  const parts = weights.map(w => Math.floor((total * w) / sum))
+  parts[0]! += total - parts.reduce((a, b) => a + b, 0)
+  return parts
+}
 
 const emptyFigures = (): Figures => ({ sales: 0, tickets: 0, concessionUnits: 0, revenue: 0, ticketRevenue: 0, concessions: 0, serviceFees: 0 })
-const emptyOccupancy = (): Occupancy => ({ screenings: 0, seats: 0, sold: 0, revenue: 0 })
+const emptyOccupancy = (): Occupancy => ({ screenings: 0, seats: 0, sold: 0, revenue: 0, empty: 0 })
 const money = (amount: number) => ({ amount, currency: 'MXN' as const })
 
 const figuresJson = (f: Figures) => ({
   sales: f.sales, tickets: f.tickets, concessionUnits: f.concessionUnits, revenue: money(f.revenue), ticketRevenue: money(f.ticketRevenue),
   concessions: money(f.concessions), serviceFees: money(f.serviceFees), other: money(f.revenue - f.ticketRevenue - f.concessions - f.serviceFees)
 })
-const occupancyJson = (o: Occupancy) => ({ screenings: o.screenings, seats: o.seats, sold: o.sold, revenue: money(o.revenue) })
+const occupancyJson = (o: Occupancy) => ({ screenings: o.screenings, seats: o.seats, sold: o.sold, revenue: money(o.revenue), empty: o.empty })
 
 function addFigures(target: Figures, source: Figures) {
   for (const key of Object.keys(target) as (keyof Figures)[]) target[key] += source[key]
@@ -37,7 +52,17 @@ function addFigures(target: Figures, source: Figures) {
 function addOccupancy(map: Map<string, Occupancy>, key: string, value: Occupancy) {
   const current = map.get(key) ?? emptyOccupancy()
   current.screenings += value.screenings; current.seats += value.seats; current.sold += value.sold; current.revenue += value.revenue
+  current.empty += value.empty
   map.set(key, current)
+}
+function addShares(map: Map<string, Share>, names: readonly (readonly [string, number])[], sales: number, revenue: number) {
+  const counts = split(sales, names.map(([, w]) => w))
+  names.forEach(([name], i) => {
+    const current = map.get(name) ?? { sales: 0, revenue: 0 }
+    current.sales += counts[i]!
+    current.revenue += sales ? Math.round((revenue * counts[i]!) / sales) : 0
+    map.set(name, current)
+  })
 }
 
 /** Funciones del día: las guardadas o, si no hay, cuatro de ejemplo por sala. */
@@ -139,6 +164,9 @@ route('GET', '/stats', 'dashboard.view', ctx => {
     const types = new Map<string, { name: string; tickets: number; revenue: number }>()
     const products = new Map<string, { units: number; revenue: number }>()
     const movies = new Map<string, Occupancy>(), formats = new Map<string, Occupancy>(), slots = new Map<string, Occupancy>()
+    const channels = new Map<string, Share>(), payments = new Map<string, Share>()
+    const advance = [0, 0, 0, 0]
+    const complexes = new Map<string, Figures>(), complexOccupancy = new Map<string, Occupancy>()
     // Solo hay ventas hasta hoy; las funciones futuras aún no venden en el ejemplo.
     for (let date = start; date <= end; date = addDays(date, 1)) {
       const day = emptyFigures()
@@ -158,7 +186,14 @@ route('GET', '/stats', 'dashboard.view', ctx => {
             current.units += p.units; current.revenue += p.amount
             products.set(p.productId, current)
           }
-          const occupancy = { screenings: 1, seats, sold: result.figures.tickets, revenue: result.figures.ticketRevenue }
+          const occupancy = { screenings: 1, seats, sold: result.figures.tickets, revenue: result.figures.ticketRevenue, empty: result.figures.tickets ? 0 : 1 }
+          addShares(channels, CHANNELS, result.figures.sales, result.figures.revenue)
+          addShares(payments, PAYMENTS, result.figures.sales, result.figures.revenue)
+          split(result.figures.tickets, ADVANCE).forEach((n, i) => { advance[i]! += n })
+          const complexFigures = complexes.get(show.room.complexId) ?? emptyFigures()
+          addFigures(complexFigures, result.figures)
+          complexes.set(show.room.complexId, complexFigures)
+          addOccupancy(complexOccupancy, show.room.complexId, occupancy)
           addOccupancy(movies, show.movieId, occupancy)
           addOccupancy(formats, show.projection, occupancy)
           addOccupancy(slots, `${weekday(date)}|${Number(show.startTime.slice(0, 2))}`, occupancy)
@@ -168,7 +203,7 @@ route('GET', '/stats', 'dashboard.view', ctx => {
     }
     const total = emptyFigures()
     daily.forEach(d => addFigures(total, d.figures))
-    return { daily, total, types, products, movies, formats, slots }
+    return { daily, total, types, products, movies, formats, slots, channels, payments, advance, complexes, complexOccupancy }
   }
 
   const current = run(from, to, true)
@@ -177,7 +212,19 @@ route('GET', '/stats', 'dashboard.view', ctx => {
   const bySold = <T extends { figures: { sold: number; screenings: number } }>(a: T, b: T) =>
     b.figures.sold - a.figures.sold || b.figures.screenings - a.figures.screenings
   const screenings = emptyOccupancy()
-  current.movies.forEach(m => { screenings.screenings += m.screenings; screenings.seats += m.seats; screenings.sold += m.sold; screenings.revenue += m.revenue })
+  current.movies.forEach(m => {
+    screenings.screenings += m.screenings; screenings.seats += m.seats; screenings.sold += m.sold; screenings.revenue += m.revenue; screenings.empty += m.empty
+  })
+  // Compradores: los de taquilla no dejan correo; algunos compran más de una vez y algunos son socios del Club.
+  const total = current.total
+  const identified = Math.round(total.sales * 0.8)
+  const buyers = Math.round(identified * 0.86)
+  const averageSale = total.sales ? total.revenue / total.sales : 0
+  const memberSales = Math.round(total.sales * 0.12)
+  const refundSales = Math.round(total.sales * 0.004)
+  const shares = (map: Map<string, Share>) => [...map].map(([name, x]) => ({ name, sales: x.sales, revenue: money(x.revenue) }))
+    .filter(x => x.sales > 0).sort((a, b) => b.revenue.amount - a.revenue.amount)
+  const compare = !complexId && new Set(rooms.map(r => r.complexId)).size > 1
 
   return ok({
     period: { from, to, previousFrom, previousTo, screeningsThrough: through >= from ? through : null },
@@ -204,6 +251,23 @@ route('GET', '/stats', 'dashboard.view', ctx => {
     }).sort((a, b) => a.weekday - b.weekday || a.hour - b.hour),
     formats: [...current.formats].map(([code, o]) => ({
       formatId: code, name: PROJECTIONS.find(p => p.code === code)?.name ?? code, figures: occupancyJson(o)
-    })).sort(bySold)
+    })).sort(bySold),
+    channels: shares(current.channels),
+    payments: shares(current.payments),
+    customers: {
+      buyers, buyersRevenue: money(Math.round(identified * averageSale)), returningBuyers: Math.round(buyers * 0.09),
+      memberSales, memberRevenue: money(Math.round(memberSales * averageSale * 1.08))
+    },
+    advance: { sameDay: current.advance[0]!, upToTwoDays: current.advance[1]!, upToSixDays: current.advance[2]!, weekOrMore: current.advance[3]! },
+    refunds: { sales: refundSales, amount: money(Math.round(refundSales * averageSale)) },
+    complexes: compare
+      ? [...new Set(rooms.map(r => r.complexId))].map(id => {
+          const f = current.complexes.get(id) ?? emptyFigures()
+          return {
+            complexId: id, name: ctx.state.complexes.find(c => c.id === id)?.name ?? id, sales: f.sales, tickets: f.tickets, revenue: money(f.revenue),
+            occupancy: occupancyJson(current.complexOccupancy.get(id) ?? emptyOccupancy())
+          }
+        }).sort((a, b) => b.revenue.amount - a.revenue.amount || a.name.localeCompare(b.name, 'es'))
+      : []
   })
 })

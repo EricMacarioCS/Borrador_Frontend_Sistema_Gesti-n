@@ -535,6 +535,15 @@ export interface Occupancy {
   seats: number
   sold: number
   revenueCents: Cents
+  /** Funciones sin ningún boleto vendido. */
+  empty: number
+}
+
+/** Ventas de un canal (Online, Taquilla, Kiosco) o de una forma de pago. */
+export interface ShareStat {
+  name: string
+  sales: number
+  revenueCents: Cents
 }
 
 export interface Stats {
@@ -557,4 +566,17 @@ export interface Stats {
   /** `weekday`: 1 = lunes … 7 = domingo. `hour`: hora de inicio de la función. */
   slots: { weekday: number; hour: number; figures: Occupancy }[]
   formats: { id: Id; name: string; figures: Occupancy }[]
+  channels: ShareStat[]
+  payments: ShareStat[]
+  /**
+   * Compradores identificados (socio del Club o correo). Las ventas de taquilla sin correo no se atribuyen a nadie,
+   * así que `buyersRevenueCents` puede ser menor que el ingreso total.
+   */
+  customers: { buyers: number; buyersRevenueCents: Cents; returningBuyers: number; memberSales: number; memberRevenueCents: Cents }
+  /** Boletos según cuántos días antes de la función se compraron. */
+  advance: { sameDay: number; upToTwoDays: number; upToSixDays: number; weekOrMore: number }
+  /** Reembolsos registrados en el periodo (por fecha de cancelación). */
+  refunds: { sales: number; amountCents: Cents }
+  /** Ranking por complejo; vacío si solo se ve uno. */
+  complexes: { id: Id; name: string; sales: number; tickets: number; revenueCents: Cents; occupancy: Occupancy }[]
 }

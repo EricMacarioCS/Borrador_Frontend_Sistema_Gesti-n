@@ -187,7 +187,10 @@ const toSalesFigures = (dto: SalesFiguresJson): M.SalesFigures => ({
   serviceFeesCents: cents(dto.serviceFees), otherCents: cents(dto.other)
 })
 
-const toOccupancy = (dto: OccupancyJson): M.Occupancy => ({ screenings: dto.screenings, seats: dto.seats, sold: dto.sold, revenueCents: cents(dto.revenue) })
+const toOccupancy = (dto: OccupancyJson): M.Occupancy => ({
+  screenings: dto.screenings, seats: dto.seats, sold: dto.sold, revenueCents: cents(dto.revenue), empty: dto.empty
+})
+const toShare = (dto: Out<typeof S.StatsDto>['channels'][number]): M.ShareStat => ({ name: dto.name, sales: dto.sales, revenueCents: cents(dto.revenue) })
 
 export const toStats = (dto: Out<typeof S.StatsDto>): M.Stats => ({
   period: dto.period,
@@ -199,5 +202,16 @@ export const toStats = (dto: Out<typeof S.StatsDto>): M.Stats => ({
   screenings: toOccupancy(dto.screenings),
   movies: dto.movies.map(m => ({ id: m.movieId, title: m.title, figures: toOccupancy(m.figures) })),
   slots: dto.slots.map(s => ({ weekday: s.weekday, hour: s.hour, figures: toOccupancy(s.figures) })),
-  formats: dto.formats.map(f => ({ id: f.formatId, name: f.name, figures: toOccupancy(f.figures) }))
+  formats: dto.formats.map(f => ({ id: f.formatId, name: f.name, figures: toOccupancy(f.figures) })),
+  channels: dto.channels.map(toShare),
+  payments: dto.payments.map(toShare),
+  customers: {
+    buyers: dto.customers.buyers, buyersRevenueCents: cents(dto.customers.buyersRevenue), returningBuyers: dto.customers.returningBuyers,
+    memberSales: dto.customers.memberSales, memberRevenueCents: cents(dto.customers.memberRevenue)
+  },
+  advance: dto.advance,
+  refunds: { sales: dto.refunds.sales, amountCents: cents(dto.refunds.amount) },
+  complexes: dto.complexes.map(c => ({
+    id: c.complexId, name: c.name, sales: c.sales, tickets: c.tickets, revenueCents: cents(c.revenue), occupancy: toOccupancy(c.occupancy)
+  }))
 })

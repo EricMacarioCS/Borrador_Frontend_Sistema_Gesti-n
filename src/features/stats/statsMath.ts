@@ -34,6 +34,54 @@ export function change(current: number, previous: number): number | null {
 export const averageSale = (f: SalesFigures) => (f.sales ? Math.round(f.revenueCents / f.sales) : 0)
 export const concessionsPerTicket = (f: SalesFigures) => (f.tickets ? Math.round(f.concessionsCents / f.tickets) : 0)
 
+/** Precio promedio de un boleto (sin cargos ni dulcería) y boletos por compra. */
+export const averageTicketPrice = (f: SalesFigures) => (f.tickets ? Math.round(f.ticketRevenueCents / f.tickets) : 0)
+export const ticketsPerSale = (f: SalesFigures) => (f.sales ? f.tickets / f.sales : 0)
+
+/** Gasto promedio por persona: lo que gastaron los compradores identificados entre cuántos son. */
+export const spendPerBuyer = (c: Stats['customers']) => (c.buyers ? Math.round(c.buyersRevenueCents / c.buyers) : 0)
+
+/** Socios del Club contra el resto: cuántas ventas y cuánto gasta cada uno en promedio. */
+export function memberSplit(stats: Pick<Stats, 'customers' | 'sales'>) {
+  const { memberSales, memberRevenueCents } = stats.customers
+  const otherSales = Math.max(0, stats.sales.sales - memberSales)
+  const otherCents = Math.max(0, stats.sales.revenueCents - memberRevenueCents)
+  return {
+    members: { sales: memberSales, cents: memberRevenueCents, average: memberSales ? Math.round(memberRevenueCents / memberSales) : 0 },
+    others: { sales: otherSales, cents: otherCents, average: otherSales ? Math.round(otherCents / otherSales) : 0 }
+  }
+}
+
+/** Boletos por anticipación de compra, en el orden en que se leen. */
+export function advanceRows(a: Stats['advance']) {
+  return [
+    { key: 'same', label: 'El mismo día', tickets: a.sameDay },
+    { key: 'two', label: '1 a 2 días antes', tickets: a.upToTwoDays },
+    { key: 'six', label: '3 a 6 días antes', tickets: a.upToSixDays },
+    { key: 'week', label: 'Una semana o más', tickets: a.weekOrMore }
+  ] as const
+}
+
+/** Dulcería por categoría, de mayor a menor ingreso. */
+export function categoryMix(products: Stats['products']) {
+  const groups = new Map<string, { units: number; cents: number }>()
+  for (const p of products) {
+    const key = p.category || 'Sin categoría'
+    const current = groups.get(key) ?? { units: 0, cents: 0 }
+    current.units += p.units
+    current.cents += p.revenueCents
+    groups.set(key, current)
+  }
+  return [...groups].map(([name, g]) => ({ name, ...g })).sort((a, b) => b.cents - a.cents || a.name.localeCompare(b.name, 'es'))
+}
+
+/** Los horarios (día y hora) más llenos, con al menos `minScreenings` funciones para que no gane uno con una sola función llena. */
+export function peakSlots(slots: Stats['slots'], count = 3, minScreenings = 2) {
+  const eligible = slots.filter(s => s.figures.screenings >= minScreenings && s.figures.seats > 0)
+  const pool = eligible.length >= count ? eligible : slots.filter(s => s.figures.seats > 0)
+  return [...pool].sort((a, b) => (occupancy(b.figures) ?? 0) - (occupancy(a.figures) ?? 0) || b.figures.sold - a.figures.sold).slice(0, count)
+}
+
 /** Las cuatro partes del ingreso, en el orden de la gráfica. «Cargos y otros» junta cargo en línea y lo demás. */
 export function revenueParts(f: SalesFigures) {
   return [

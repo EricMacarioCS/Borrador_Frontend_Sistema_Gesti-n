@@ -193,7 +193,8 @@ const SalesFiguresDto = z.object({
   sales: z.number().int(), tickets: z.number().int(), concessionUnits: z.number().int(),
   revenue: MoneyDto, ticketRevenue: MoneyDto, concessions: MoneyDto, serviceFees: MoneyDto, other: MoneyDto
 })
-const OccupancyDto = z.object({ screenings: z.number().int(), seats: z.number().int(), sold: z.number().int(), revenue: MoneyDto })
+const OccupancyDto = z.object({ screenings: z.number().int(), seats: z.number().int(), sold: z.number().int(), revenue: MoneyDto, empty: z.number().int() })
+const ShareStatDto = z.object({ name: z.string(), sales: z.number().int(), revenue: MoneyDto })
 const IsoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
 
 export const StatsDto = z.object({
@@ -208,7 +209,17 @@ export const StatsDto = z.object({
   screenings: OccupancyDto,
   movies: z.array(z.object({ movieId: z.string(), title: z.string(), figures: OccupancyDto })),
   slots: z.array(z.object({ weekday: z.number().int().min(1).max(7), hour: z.number().int().min(0).max(23), figures: OccupancyDto })),
-  formats: z.array(z.object({ formatId: z.string(), name: z.string(), figures: OccupancyDto }))
+  formats: z.array(z.object({ formatId: z.string(), name: z.string(), figures: OccupancyDto })),
+  channels: z.array(ShareStatDto),
+  payments: z.array(ShareStatDto),
+  customers: z.object({
+    buyers: z.number().int(), buyersRevenue: MoneyDto, returningBuyers: z.number().int(), memberSales: z.number().int(), memberRevenue: MoneyDto
+  }),
+  advance: z.object({ sameDay: z.number().int(), upToTwoDays: z.number().int(), upToSixDays: z.number().int(), weekOrMore: z.number().int() }),
+  refunds: z.object({ sales: z.number().int(), amount: MoneyDto }),
+  complexes: z.array(z.object({
+    complexId: z.string(), name: z.string(), sales: z.number().int(), tickets: z.number().int(), revenue: MoneyDto, occupancy: OccupancyDto
+  }))
 })
 
 export type MoneyJson = z.input<typeof MoneyDto>

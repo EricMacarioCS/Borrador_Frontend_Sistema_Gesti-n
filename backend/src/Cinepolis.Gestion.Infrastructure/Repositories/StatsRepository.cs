@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Cinepolis.Gestion.Application.Stats;
 using Cinepolis.Gestion.Infrastructure.Database;
 
@@ -13,22 +14,28 @@ public sealed class StatsRepository(DbSession db) : Repository(db), IStatsReposi
     /// Ventas pagadas del rango (por <c>fecha_venta</c>) con su complejo. Muchas ventas en línea no guardan
     /// <c>complejo_id</c>: se toma el de la sala de sus boletos, el del catálogo de sus productos o el de la taquilla.
     /// </summary>
-    private const string Sales = """
+    private const string ComplexOfSale = """
+        coalesce(v.complejo_id,
+            (select sa.complejo_id from detalle_venta_boleto d
+               join asiento a on a.asiento_id = d.asiento_id
+               join funcion f on f.funcion_id = a.funcion_id
+               join sala sa on sa.sala_id = f.sala_id
+             where d.venta_id = v.venta_id limit 1),
+            (select cc.complejo_id from detalle_venta_producto x
+               join detalle_catalogo dc on dc.detalle_id = x.detalle_catalogo_id
+               join catalogo_complejo cc on cc.catalogo_id = dc.catalogo_id
+             where x.venta_id = v.venta_id limit 1),
+            (select pv.complejo_id from sesion se
+               join punto_venta pv on pv.punto_venta_id = se.punto_venta_id
+             where se.sesion_id = v.sesion_id))
+        """;
+
+    private const string Sales = $"""
         with s as (
             select v.venta_id, v.fecha_venta::date as day, v.importe_total - v.monto_reembolsado as net, v.cargo_servicio as fee,
-                   coalesce(v.complejo_id,
-                       (select sa.complejo_id from detalle_venta_boleto d
-                          join asiento a on a.asiento_id = d.asiento_id
-                          join funcion f on f.funcion_id = a.funcion_id
-                          join sala sa on sa.sala_id = f.sala_id
-                        where d.venta_id = v.venta_id limit 1),
-                       (select cc.complejo_id from detalle_venta_producto x
-                          join detalle_catalogo dc on dc.detalle_id = x.detalle_catalogo_id
-                          join catalogo_complejo cc on cc.catalogo_id = dc.catalogo_id
-                        where x.venta_id = v.venta_id limit 1),
-                       (select pv.complejo_id from sesion se
-                          join punto_venta pv on pv.punto_venta_id = se.punto_venta_id
-                        where se.sesion_id = v.sesion_id)) as complex_id
+                   v.tipo_venta as channel, v.forma_pago as payment, v.socio_id as member_id,
+                   lower(nullif(trim(v.correo_comprador), '')) as email,
+                   {ComplexOfSale} as complex_id
             from venta v
             where v.estado = 'pagada' and v.fecha_venta >= @From and v.fecha_venta < @Until
         ),
@@ -38,7 +45,7 @@ public sealed class StatsRepository(DbSession db) : Repository(db), IStatsReposi
     /// <summary>Funciones activas del rango (por <c>fecha_funcion</c>) con sus asientos y lo vendido en ventas pagadas.</summary>
     private const string Screenings = """
         with f as (
-            select f.funcion_id, f.pelicula_id, f.formato_id, f.fecha_funcion, f.hora_inicio, s.capacidad_asientos as seats
+            select f.funcion_id, f.pelicula_id, f.formato_id, f.fecha_funcion, f.hora_inicio, s.complejo_id, s.capacidad_asientos as seats
             from funcion f
             join sala s on s.sala_id = f.sala_id
             where f.activa and f.fecha_funcion between @From and @To
@@ -59,7 +66,8 @@ public sealed class StatsRepository(DbSession db) : Repository(db), IStatsReposi
         """;
 
     private const string OccupancyColumns =
-        "count(*)::int as Screenings, coalesce(sum(x.seats), 0)::int as Seats, coalesce(sum(x.n), 0)::int as Sold, coalesce(sum(x.amt), 0) as Revenue";
+        "count(*)::int as Screenings, coalesce(sum(x.seats), 0)::int as Seats, coalesce(sum(x.n), 0)::int as Sold, coalesce(sum(x.amt), 0) as Revenue, " +
+        "count(*) filter (where x.n = 0)::int as Empty";
 
     private static object Args(StatsQuery q) =>
         new { q.From, q.To, Until = q.To.AddDays(1), complexIds = q.ComplexIds?.ToArray() };
@@ -161,8 +169,9 @@ public sealed class StatsRepository(DbSession db) : Repository(db), IStatsReposi
         public int Seats { get; set; }
         public int Sold { get; set; }
         public decimal Revenue { get; set; }
+        public int Empty { get; set; }
 
-        public OccupancyRecord Figures => new(Screenings, Seats, Sold, Revenue);
+        public OccupancyRecord Figures => new(Screenings, Seats, Sold, Revenue, Empty);
     }
 
     public async Task<IReadOnlyList<GroupedOccupancyRecord>> MoviesAsync(StatsQuery query, CancellationToken ct) =>
@@ -194,4 +203,110 @@ public sealed class StatsRepository(DbSession db) : Repository(db), IStatsReposi
             order by 1, 2
             """, Args(query), ct))
         .Select(r => new SlotRecord(r.Weekday, r.Hour, r.Figures)).ToList();
+    private sealed class ExtrasRow
+    {
+        public string Channels { get; set; } = "[]";
+        public string Payments { get; set; } = "[]";
+        public string Advance { get; set; } = "[]";
+        public int Buyers { get; set; }
+        public decimal BuyersRevenue { get; set; }
+        public int ReturningBuyers { get; set; }
+        public int MemberSales { get; set; }
+        public decimal MemberRevenue { get; set; }
+        public int RefundSales { get; set; }
+        public decimal Refunded { get; set; }
+    }
+
+    private sealed record ShareJson(string Name, int Sales, decimal Revenue);
+    private sealed record AdvanceJson(int Bucket, int Tickets);
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+
+    /// <summary>
+    /// Todo lo que sale de las mismas ventas en una sola ida a la base (la red es lo lento, no la consulta).
+    /// Un comprador es su número de socio o, si no, su correo; las ventas sin ninguno de los dos no se atribuyen.
+    /// Los reembolsos van por fecha de cancelación: son lo que se devolvió en el periodo.
+    /// </summary>
+    public async Task<SalesExtrasRecord> SalesExtrasAsync(StatsQuery query, CancellationToken ct)
+    {
+        var row = (await QueryAsync<ExtrasRow>($"""
+            {Sales},
+            named as (
+                select sc.*, case when sc.member_id is not null then 'm' || sc.member_id when sc.email is not null then 'e' || sc.email end as who
+                from scoped sc
+            ),
+            adv as (
+                select case when f.fecha_funcion <= sc.day then 0 when f.fecha_funcion - sc.day <= 2 then 1
+                            when f.fecha_funcion - sc.day <= 6 then 2 else 3 end as bucket,
+                       count(*)::int as tickets
+                from scoped sc
+                join detalle_venta_boleto d on d.venta_id = sc.venta_id and d.estado = 'activo'
+                join asiento a on a.asiento_id = d.asiento_id
+                join funcion f on f.funcion_id = a.funcion_id
+                group by 1
+            ),
+            refunds as (
+                select v.monto_reembolsado as amount, {ComplexOfSale} as complex_id
+                from venta v
+                where v.monto_reembolsado > 0 and v.fecha_cancelacion >= @From and v.fecha_cancelacion < @Until
+            )
+            select
+                coalesce((select json_agg(json_build_object('name', c.name, 'sales', c.n, 'revenue', c.amt) order by c.amt desc, c.name)
+                          from (select coalesce(nullif(trim(channel), ''), 'Sin dato') as name, count(*)::int as n, sum(net) as amt
+                                from scoped group by 1) c), '[]')::text as Channels,
+                coalesce((select json_agg(json_build_object('name', c.name, 'sales', c.n, 'revenue', c.amt) order by c.amt desc, c.name)
+                          from (select coalesce(nullif(trim(payment), ''), 'Sin dato') as name, count(*)::int as n, sum(net) as amt
+                                from scoped group by 1) c), '[]')::text as Payments,
+                coalesce((select json_agg(json_build_object('bucket', bucket, 'tickets', tickets)) from adv), '[]')::text as Advance,
+                (select count(distinct who) from named where who is not null)::int as Buyers,
+                (select coalesce(sum(net), 0) from named where who is not null) as BuyersRevenue,
+                (select count(*) from (select who from named where who is not null group by who having count(*) > 1) r)::int as ReturningBuyers,
+                (select count(*) from scoped where member_id is not null)::int as MemberSales,
+                (select coalesce(sum(net), 0) from scoped where member_id is not null) as MemberRevenue,
+                (select count(*) from refunds where @complexIds::int[] is null or complex_id = any(@complexIds))::int as RefundSales,
+                (select coalesce(sum(amount), 0) from refunds where @complexIds::int[] is null or complex_id = any(@complexIds)) as Refunded
+            """, Args(query), ct)).Single();
+
+        var shares = (string json) => (JsonSerializer.Deserialize<List<ShareJson>>(json, Json) ?? [])
+            .Select(x => new ShareRecord(x.Name, x.Sales, x.Revenue)).ToList();
+        var advance = (JsonSerializer.Deserialize<List<AdvanceJson>>(row.Advance, Json) ?? []).ToDictionary(a => a.Bucket, a => a.Tickets);
+        return new SalesExtrasRecord(shares(row.Channels), shares(row.Payments), row.Buyers, row.BuyersRevenue, row.ReturningBuyers,
+            row.MemberSales, row.MemberRevenue, advance, row.RefundSales, row.Refunded);
+    }
+
+    private sealed class ComplexRow
+    {
+        public int Id { get; set; }
+        public string Name { get; set; } = "";
+        public int Sales { get; set; }
+        public int Tickets { get; set; }
+        public decimal Revenue { get; set; }
+    }
+
+    public async Task<IReadOnlyList<ComplexSalesRecord>> ComplexSalesAsync(StatsQuery query, CancellationToken ct) =>
+        (await QueryAsync<ComplexRow>($"""
+            {Sales},
+            t as (
+                select d.venta_id, count(*)::int as n
+                from detalle_venta_boleto d
+                where d.estado = 'activo' and d.venta_id in (select venta_id from scoped)
+                group by d.venta_id
+            )
+            select c.complejo_id as Id, c.nombre_comercial as Name, count(sc.venta_id)::int as Sales,
+                   coalesce(sum(t.n), 0)::int as Tickets, coalesce(sum(sc.net), 0) as Revenue
+            from complejo c
+            left join scoped sc on sc.complex_id = c.complejo_id
+            left join t on t.venta_id = sc.venta_id
+            where @complexIds::int[] is null or c.complejo_id = any(@complexIds)
+            group by c.complejo_id, c.nombre_comercial
+            """, Args(query), ct))
+        .Select(r => new ComplexSalesRecord(r.Id, r.Name, r.Sales, r.Tickets, r.Revenue)).ToList();
+
+    public async Task<IReadOnlyList<GroupedOccupancyRecord>> ComplexOccupancyAsync(StatsQuery query, CancellationToken ct) =>
+        (await QueryAsync<GroupRow>($"""
+            {Screenings}
+            select x.complejo_id::text as Key, '' as Name, {OccupancyColumns}
+            from x
+            group by x.complejo_id
+            """, Args(query), ct))
+        .Select(r => new GroupedOccupancyRecord(r.Key, r.Name, r.Figures)).ToList();
 }
