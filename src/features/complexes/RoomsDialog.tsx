@@ -11,7 +11,7 @@ import type { Complex, Room } from '@/domain/models'
 import BaseDialog from '@/shared/ui/BaseDialog'
 import StateView from '@/shared/ui/StateView'
 import { useSyncedState } from '@/shared/hooks/draft'
-import { toast, toastError } from '@/shared/hooks/feedback'
+import { confirmAction, toast, toastError } from '@/shared/hooks/feedback'
 import './RoomsDialog.css'
 
 interface RoomDraft { name: string; type: string; projections: string[] }
@@ -49,6 +49,15 @@ export default function RoomsDialog({ complex, onClose }: { complex: Complex | n
     },
     onError: toastError
   })
+  async function confirmSave(room: Room) {
+    if (!await confirmAction({
+      title: 'Cuidado: cambia una sala',
+      text: `La sala ${room.number} define qué funciones se pueden programar y qué precio se cobra. Si cambias su tipo o sus proyecciones, revisa después las funciones y la tarifa del complejo.`,
+      confirmLabel: 'Sí, guardar la sala',
+      danger: true
+    })) return
+    save.mutate(room)
+  }
 
   return (
     <BaseDialog open={!!complex} label={complex ? `Salas de ${complex.name}` : 'Salas'} eyebrow="Complejos y salas" size="wide" dirty={dirty} onClose={onClose}
@@ -90,7 +99,7 @@ export default function RoomsDialog({ complex, onClose }: { complex: Complex | n
                         <div className="row-actions">
                           <button type="button" className="action" aria-label={`Plano de la sala ${room.number}`} onClick={() => setSeatRoom(room)}><Armchair size={15} /> Plano</button>
                           <button type="button" className="btn btn-primary btn-small" disabled={!changed(room) || !d.projections.length || save.isPending}
-                            aria-label={`Guardar la sala ${room.number}`} onClick={() => save.mutate(room)}><Check size={15} /> Guardar</button>
+                            aria-label={`Guardar la sala ${room.number}`} onClick={() => void confirmSave(room)}><Check size={15} /> Guardar</button>
                         </div>
                       </td>
                     </tr>

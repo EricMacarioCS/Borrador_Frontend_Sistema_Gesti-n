@@ -31,10 +31,23 @@ export function buildMatrix(rooms: Room[], prices: TicketPrice[], ticketTypes: T
         roomType: roomTypes.find(t => t.code === combo.roomType) ?? { code: combo.roomType, name: combo.roomType },
         projection: projections.find(p => p.code === combo.projection) ?? { code: combo.projection, name: combo.projection },
         prices: Object.fromEntries(ticketTypes.map(type => [type.id, own.find(p => p.ticketTypeId === type.id)?.priceCents ?? null])),
-        onlineFeeCents: own[0]?.onlineFeeCents ?? null,
+        onlineFeeCents: rowFee(own),
         inUse: combo.inUse
       }
     })
+}
+
+/**
+ * Cargo en línea de una fila. En la base va en cada precio y puede no coincidir (un tipo de boleto agregado después
+ * quedó en 0): se toma el cargo que más se repite entre los que no son 0, y 0 solo si todos son 0.
+ */
+export function rowFee(prices: { onlineFeeCents: number | null }[]): number | null {
+  const fees = prices.map(p => p.onlineFeeCents).filter((fee): fee is number => fee !== null)
+  if (!fees.length) return null
+  const counts = new Map<number, number>()
+  for (const fee of fees) if (fee > 0) counts.set(fee, (counts.get(fee) ?? 0) + 1)
+  if (!counts.size) return 0
+  return [...counts].sort((a, b) => b[1] - a[1] || b[0] - a[0])[0]![0]
 }
 
 export function toPrices(rows: MatrixRow[]): TicketPrice[] {
@@ -152,4 +165,25 @@ export function overCap(rows: MatrixRow[]): Set<string> {
     if (row.onlineFeeCents !== null && row.onlineFeeCents > MAX_ONLINE_FEE_CENTS) keys.add(`${rowKey(row)}|fee`)
   }
   return keys
+}
+
+/** Proyección que menciona el nombre de un tipo de boleto («Niño 3D» → «3d»), o null. */
+export const mentionedProjection = (name: string) => name.toLowerCase().match(/\b([234]d)\b/)?.[1] ?? null
+/** Nombre para comparar repetidos: sin acentos, sin «2D/3D» y en singular («Niños» = «Niño»). */
+export const baseName = (name: string) => name.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\b[234]d\b/g, ' ')
+  .split(/[^a-z0-9]+/).filter(Boolean).map(word => word.length > 3 && word.endsWith('s') ? word.slice(0, -1) : word).join(' ')
+
+/**
+ * Tipos de boleto que se muestran en una tarjeta (sala + proyección):
+ * - un tipo que dice otra proyección en su nombre («General 3D» en la tarjeta 2D) no aparece;
+ * - si hay repetidos («Niño» y «Niños», o «Niño» dos veces), queda uno: el que tiene precio en esa tarjeta, luego el que dice esa proyección, luego el primero.
+ * Los ocultos no se borran: sus precios se guardan tal cual.
+ */
+export function typesForRow(row: MatrixRow, types: TicketType[]): TicketType[] {
+  const projection = row.projection.code.toLowerCase()
+  const fits = types.filter(type => { const said = mentionedProjection(type.name); return !said || said === projection || said === row.projection.name.toLowerCase() })
+  const groups = new Map<string, TicketType[]>()
+  for (const type of fits) groups.set(baseName(type.name), [...(groups.get(baseName(type.name)) ?? []), type])
+  return [...groups.values()].map(list => list.find(type => row.prices[type.id] != null && mentionedProjection(type.name))
+    ?? list.find(type => row.prices[type.id] != null) ?? list.find(type => mentionedProjection(type.name)) ?? list[0]!)
 }

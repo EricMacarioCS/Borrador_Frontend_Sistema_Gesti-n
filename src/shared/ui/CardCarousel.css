@@ -1,0 +1,32 @@
+/* Carrusel de tarjetas: fila deslizable con imán; la de enfrente se ve completa y las demás un poco más atrás. */
+.carousel { position: relative; display: grid; gap: 10px; }
+.carousel-track {
+  display: grid; grid-auto-flow: column; grid-auto-columns: min(var(--carousel-item), 86vw); gap: 16px; align-items: stretch;
+  margin: -10px -6px; padding: 10px 6px 14px; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scroll-padding: 6px;
+  scrollbar-width: none;
+}
+.carousel-track::-webkit-scrollbar { display: none; }
+.carousel-item { scroll-snap-align: start; display: grid; transition: transform .35s cubic-bezier(.22, 1, .36, 1), opacity .35s; }
+.carousel-item > * { min-width: 0; }
+.carousel.is-sliding .carousel-item { transform: scale(.96); opacity: .78; }
+.carousel.is-sliding .carousel-item.is-active { transform: none; opacity: 1; }
+
+.carousel-nav { display: flex; align-items: center; justify-content: flex-end; gap: 10px; }
+.carousel-count { min-width: 52px; color: var(--muted); font: 600 12px var(--font-body); text-align: center; font-variant-numeric: tabular-nums; }
+.carousel-btn {
+  width: 40px; height: 40px; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 14px;
+  background: var(--surface); color: var(--ink); box-shadow: var(--shadow-card); cursor: pointer; transition: border-color .2s, color .2s, transform .1s;
+}
+.carousel-btn:hover:not(:disabled) { border-color: var(--brand); color: var(--brand); }
+.carousel-btn:active:not(:disabled) { transform: scale(.94); }
+.carousel-btn:disabled { opacity: .4; cursor: default; }
+@media (prefers-reduced-motion: reduce) { .carousel-item { transition: none; } }
+
+/* Una sola tarjeta: ocupa su columna completa. */
+.carousel-single { display: grid; }
+.carousel-single > * { min-width: 0; }
+
+/* Varios grupos en la página: los de una sola tarjeta se acomodan lado a lado; los que deslizan van a todo lo ancho. */
+.card-groups { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(var(--group-col, 360px), 100%), 1fr)); gap: 14px 16px; align-items: start; }
+.card-groups > * { min-width: 0; }
+.card-groups > .is-group { grid-column: 1 / -1; }

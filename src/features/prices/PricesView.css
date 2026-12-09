@@ -13,15 +13,63 @@
 .tar-calc-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px; }
 .tar-calc-actions p { margin-right: auto; }
 
-/* Matriz por tipo de sala */
-.tar-sections { display: grid; grid-template-columns: minmax(0, 1fr); gap: 26px; }
-.tar-section-title { margin-bottom: 10px; padding-bottom: 6px; display: flex; align-items: baseline; gap: 8px; border-bottom: 1px solid var(--line); font: 800 26px/1.05 var(--font-display); letter-spacing: .02em; text-transform: uppercase; }
-.tar-section-title span { color: var(--muted); font: 500 13px var(--font-body); letter-spacing: 0; text-transform: none; }
-.tar-matrix td { min-width: 130px; vertical-align: top; }
-.tar-matrix td:first-child { min-width: 110px; vertical-align: middle; }
-.tar-projection { font: 800 20px var(--font-display); }
-.tar-matrix td.tar-changed .input { border-color: var(--brand); background: var(--brand-soft); font-weight: 600; }
-.tar-before { display: block; margin-top: 3px; color: var(--muted); font-size: 11px; }
+/* Tarifa: una pestaña por tipo de sala y una tarjeta por proyección (2D, 3D) con un renglón por tipo de boleto. */
+.tar-filters { margin: 4px 0 16px; display: grid; gap: 8px; }
+.tar-filter { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.tar-filter-label { min-width: 84px; color: var(--muted); font: 600 11px var(--font-body); text-transform: uppercase; letter-spacing: .08em; }
+.tar-room {
+  position: relative; min-height: 36px; padding: 0 14px; display: inline-flex; align-items: center; gap: 6px;
+  border: 1px solid var(--line-strong); border-radius: 999px; background: var(--surface); color: var(--ink); font: 500 14px var(--font-body); cursor: pointer;
+  transition: border-color .2s, background .2s, color .2s;
+}
+.tar-room svg { color: var(--muted); }
+.tar-room:hover { border-color: var(--brand); }
+.tar-room[aria-pressed='true'] { border-color: var(--brand-fill); background: var(--brand-fill); color: #fff; font-weight: 600; }
+.tar-room[aria-pressed='true'] svg { color: rgba(255, 255, 255, .85); }
+.tar-room-dot { position: absolute; top: -3px; right: -3px; width: 10px; height: 10px; border-radius: 50%; background: var(--warning); box-shadow: 0 0 0 2px var(--background); }
+.tar-unused { margin-left: auto; }
+.tar-group + .tar-group { margin-top: 22px; }
+.tar-section-title { margin-bottom: 10px; padding-bottom: 6px; border-bottom: 1px solid var(--line); font: 800 24px/1.05 var(--font-display); letter-spacing: .02em; text-transform: uppercase; }
+
+.tar-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: 16px; align-items: start; }
+/* Muchas combinaciones: cuatro por renglón en pantallas anchas, para verlas sin bajar. */
+.tar-cards.is-compact { grid-template-columns: repeat(auto-fill, minmax(255px, 1fr)); gap: 14px; }
+.tar-cards.is-compact .tar-card { padding: 16px; gap: 10px; }
+.tar-cards.is-compact .tar-card-badge { min-width: 40px; height: 40px; font-size: 19px; }
+.tar-cards.is-compact .tar-lines li { grid-template-columns: 28px minmax(0, 1fr) 92px; gap: 8px; }
+.tar-cards.is-compact .tar-line-label { font-size: 13.5px; line-height: 1.25; }
+.tar-cards.is-compact .tar-line-icon { width: 28px; height: 28px; }
+.tar-cards.is-compact .tar-line-label small { display: none; }
+.tar-cards.is-compact .tar-lines li.tar-changed .tar-line-label small, .tar-cards.is-compact .tar-lines .tar-over { display: block; }
+.tar-card-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.tar-card-foot:empty { display: none; }
+.tar-others { padding: 4px 12px; border: 1px dashed var(--line-strong); border-radius: 999px; background: none; color: var(--muted); font: 500 12px var(--font-body); cursor: pointer; }
+.tar-others:hover, .tar-others[aria-pressed='true'] { border-color: var(--brand); color: var(--brand); }
+.tar-lines li.is-other .tar-line-label { color: var(--muted); }
+.tar-line-empty { display: block !important; color: var(--muted); font-size: 13px; }
+.tar-more { justify-self: start; padding: 4px 0; border: 0; background: none; color: var(--brand); font: 600 13px var(--font-body); cursor: pointer; }
+.tar-more:hover { text-decoration: underline; }
+.tar-card { padding: 18px 20px; display: grid; gap: 12px; }
+.tar-card.is-off { opacity: .7; border-style: dashed; }
+.tar-card-head { display: flex; align-items: center; gap: 12px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+.tar-card-badge { flex: none; min-width: 48px; height: 48px; padding: 0 8px; display: grid; place-items: center; border-radius: 12px; background: var(--brand-soft); color: var(--brand); font: 800 22px/1 var(--font-display); }
+.tar-card-head h3 { font: 700 16px/1.2 var(--font-title); }
+.tar-card-head p { margin-top: 2px; color: var(--muted); font-size: 13px; }
+
+.tar-lines { list-style: none; margin: 0; padding: 0; display: grid; }
+.tar-lines li { display: grid; grid-template-columns: 32px 1fr 150px; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.tar-lines li:last-child { border-bottom: 0; }
+.tar-line-icon { width: 32px; height: 32px; display: grid; place-items: center; border-radius: 10px; background: var(--surface-muted); color: var(--ink-soft); }
+.tar-lines li.is-main .tar-line-icon { background: var(--brand-soft); color: var(--brand); }
+.tar-lines li.is-main .tar-line-label { font-weight: 700; }
+.tar-line-label { min-width: 0; display: grid; font-weight: 500; }
+.tar-line-label small { color: var(--muted); font-size: 12px; font-weight: 400; }
+.tar-line-fee, .tar-line-note { background: transparent; }
+.tar-line-note strong { justify-self: end; padding-right: 12px; font-variant-numeric: tabular-nums; }
+.tar-lines li.tar-changed .input { border-color: var(--brand); background: var(--brand-soft); font-weight: 600; }
+.tar-lines .tar-before { color: var(--brand); }
+.tar-lines .tar-over { color: var(--danger); }
+@media (max-width: 520px) { .tar-lines li { grid-template-columns: 32px 1fr 110px; } }
 
 /* Barra de cambios sin guardar */
 .tar-savebar { position: sticky; top: calc(var(--topbar-height) + 10px); z-index: 5; margin-bottom: 16px; padding: 12px 14px 12px 18px; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; border-radius: var(--radius-l); background: var(--navy-950); color: #fff; box-shadow: var(--shadow-float); }

@@ -1,14 +1,64 @@
-.settings-view .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 16px; }
-.settings-view .card { display: grid; gap: 10px; align-content: start; }
-.settings-view .card h2 { font: 700 17px var(--font-title); }
-.settings-view .card > .btn { justify-self: start; }
-.settings-view dl { display: grid; gap: 10px; }
-.settings-view dl div { display: grid; gap: 2px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
-.settings-view dl div:last-child { border-bottom: 0; }
-.settings-view dt { color: var(--muted); font-size: 12px; font-weight: 600; }
-.settings-view dd { margin: 0; }
-.settings-view code { font-size: 13px; }
-.set-spaced { margin-bottom: 12px; }
+/* Configuración: tarjetas sobrias de un solo tono (marca), filas con ícono y etiqueta pequeña en mayúsculas. */
+.set-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 16px; align-items: start; }
+.set-card { padding: 20px; display: grid; gap: 14px; }
+.set-card h2 { margin: 0; font: 700 17px/1.2 var(--font-title); }
+.set-sub { margin: 2px 0 0; color: var(--muted); font-size: 13px; }
+.set-kicker { margin: 0; color: var(--muted); font: 600 11px var(--font-body); text-transform: uppercase; letter-spacing: .08em; }
 
-/* Filtro de la bitácora: lo elegido se resalta */
+/* Encabezados */
+.set-profile { display: flex; align-items: center; gap: 14px; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
+.set-avatar {
+  flex: none; width: 52px; height: 52px; display: grid; place-items: center; border-radius: 50%;
+  background: var(--brand-fill); color: #fff; font: 700 18px var(--font-title); letter-spacing: .02em;
+}
+.set-profile h2 { font-size: 19px; }
+.set-head { display: flex; align-items: center; gap: 12px; }
+.set-head-icon, .set-row-icon, .set-list-icon {
+  flex: none; display: grid; place-items: center; border-radius: 10px; background: var(--brand-soft); color: var(--brand);
+}
+.set-head-icon { width: 38px; height: 38px; }
+
+/* Filas: ícono · etiqueta + valor · dato a la derecha */
+.set-rows { margin: 0; display: grid; }
+.set-row { display: grid; grid-template-columns: 32px 1fr auto; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.set-row:last-child { border-bottom: 0; }
+.set-row-icon { width: 32px; height: 32px; background: var(--surface-muted); color: var(--ink-soft); }
+.set-row-body { min-width: 0; display: grid; gap: 1px; }
+.set-row dt { color: var(--muted); font: 600 11px var(--font-body); text-transform: uppercase; letter-spacing: .06em; }
+.set-row dd { margin: 0; display: grid; font-weight: 500; overflow-wrap: anywhere; }
+.set-meta { color: var(--muted); font: 400 12px var(--font-body); }
+.set-row-aside { text-align: right; }
+.set-tag { padding: 2px 8px; border-radius: 6px; background: var(--surface-muted); color: var(--ink-soft); font: 600 12px var(--font-body); letter-spacing: .04em; }
+.set-clock { display: grid; justify-items: end; line-height: 1.1; }
+.set-clock time { font: 700 20px var(--font-title); font-variant-numeric: tabular-nums; color: var(--ink); }
+.set-clock small { color: var(--muted); font-size: 11px; }
+.set-foot { padding-top: 2px; }
+
+/* Listas (permisos y ciudades) */
+.set-list { list-style: none; margin: 0; padding: 0; display: grid; }
+.set-list li { display: grid; grid-template-columns: 32px 1fr auto; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.set-list li:last-child { border-bottom: 0; }
+.set-list-icon { width: 32px; height: 32px; }
+.set-list-text { display: grid; font-weight: 500; }
+.set-list-text small { color: var(--muted); font-size: 12px; font-weight: 400; }
+.set-list-ok { color: var(--brand); }
+
+.set-cities-title { padding-top: 14px; border-top: 1px solid var(--line); }
+.set-cities { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 6px; }
+.set-cities li {
+  display: flex; align-items: center; gap: 6px; min-width: 0; padding: 6px 10px; border-radius: 8px;
+  background: var(--surface-muted); font-size: 13px;
+}
+.set-cities li svg { flex: none; color: var(--muted); }
+.set-cities li span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.set-cities li small { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+
+/* Pie: versión y ambiente, discretos (para soporte) */
+.set-about { margin-top: 18px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; }
+.set-about a { color: inherit; text-decoration: underline; }
+.set-status::before { content: ''; display: inline-block; width: 7px; height: 7px; margin-right: 5px; border-radius: 50%; background: var(--success, #15803d); vertical-align: 1px; }
+.set-status.is-mock::before { background: var(--warning, #b45309); }
+
+.set-spaced { margin-bottom: 12px; }
+/* Filtro de la bitácora: un solo tono; lo elegido se rellena con la marca */
 .set-areas { margin-bottom: 14px; }

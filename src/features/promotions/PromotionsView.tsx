@@ -12,6 +12,7 @@ import { keys, useClubLevels, usePromotions } from '@/app/queries'
 import { useServices } from '@/app/services'
 import { useSession } from '@/app/stores/session'
 import { PROMOTION_LABELS } from '@/domain/labels'
+import CardCarousel from '@/shared/ui/CardCarousel'
 import type { Promotion } from '@/domain/models'
 import StateView from '@/shared/ui/StateView'
 import ActionButton from '@/shared/ui/ActionButton'
@@ -108,9 +109,15 @@ export default function PromotionsView() {
           <StateView loading={promotions.isPending} error={promotions.error} skeleton="cards" onRetry={() => void promotions.refetch()}
             empty={!shown.length} emptyTitle={`Sin promociones ${STATUS[filter].label.toLowerCase()}`}
             emptyText={filter === 'active' && canEdit ? 'Crea una con «Nueva promoción» o duplica una terminada.' : undefined}>
-            <ul className="pro-list" role="list">
-              {shown.map(p => (
-                <li key={p.id} className={`panel pro-card pro-card-${status(p)}${dialog?.promotion?.id === p.id ? ' pro-card-selected' : ''}`} aria-current={dialog?.promotion?.id === p.id || undefined}>
+            <div className="card-groups">
+            {[...new Set(shown.map(p => p.kind))].map(kind => {
+              const group = shown.filter(p => p.kind === kind)
+              return (
+                <section key={kind} className={group.length > 1 ? 'pro-group is-group' : 'pro-group'} aria-label={PROMOTION_LABELS[kind]}>
+                  <h2 className="group-title">{PROMOTION_LABELS[kind]} <span>{group.length}</span></h2>
+                  <CardCarousel label={`Promociones ${PROMOTION_LABELS[kind]}`} itemWidth={360}>
+              {group.map(p => (
+                <article key={p.id} className={`panel pro-card pro-card-${status(p)}${dialog?.promotion?.id === p.id ? ' pro-card-selected' : ''}`} aria-current={dialog?.promotion?.id === p.id || undefined}>
                   <span className="pro-kind">{PROMOTION_LABELS[p.kind]}</span>
                   <div className="pro-card-copy">
                     <h3>{p.name}</h3>
@@ -128,9 +135,13 @@ export default function PromotionsView() {
                       )}
                     </div>
                   )}
-                </li>
+                </article>
               ))}
-            </ul>
+                  </CardCarousel>
+                </section>
+              )
+            })}
+            </div>
           </StateView>
         </>
       ) : <ClubLevels />}

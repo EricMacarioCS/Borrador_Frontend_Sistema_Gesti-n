@@ -92,40 +92,40 @@
  */
 :root[data-theme='dark'] {
   color-scheme: dark;
-  --ink: #e8ebf5;
-  --ink-soft: #c9cee0;
-  --muted: #98a2bd;
-  --line: #262d45;
-  --line-strong: #343c58;
-  --line-soft: #20263b;
-  --field-border: #3a4363;
-  --surface: #161b2e;
-  --surface-soft: #1b2136;
-  --surface-muted: #222941;
-  --background: #0d1120;
-  --page-gradient: radial-gradient(1200px 600px at 100% -10%, #1b2352 0%, transparent 60%), radial-gradient(900px 500px at -10% 110%, #2a1a26 0%, transparent 55%), #0d1120;
-  --topbar-bg: rgba(13, 17, 32, .78);
-  --selection: #1d2444;
-  --accent-soft: #1d2444;
+  --ink: #e9ebf2;
+  --ink-soft: #c4c8d6;
+  --muted: #8e95a8;
+  --line: #262a38;
+  --line-strong: #343949;
+  --line-soft: #1f2230;
+  --field-border: #3a3f52;
+  --surface: #171a24;
+  --surface-soft: #1c1f2b;
+  --surface-muted: #222633;
+  --background: #0f1118;
+  --page-gradient: radial-gradient(1100px 520px at 100% -12%, rgba(91, 107, 255, .09) 0%, transparent 60%), #0f1118;
+  --topbar-bg: rgba(15, 17, 24, .82);
+  --selection: #232846;
+  --accent-soft: #232846;
 
-  --brand: #8b9cff;
-  --brand-soft: #232b55;
-  --brand-fill: #4655d6;
+  --brand: #a3adff;
+  --brand-soft: #242842;
+  --brand-fill: #4c58c9;
   --blue: #8aa8ff;
-  --card-line: #262d45;
+  --card-line: #262a38;
 
   --success: #5fd3a2; --success-soft: #12322a;
   --warning: #f2b066; --warning-soft: #3a2814;
   --danger: #ff8a80;  --danger-soft: #3d1a1d;
   --info: #8ab4ff;    --info-soft: #172848;
 
-  --pastel-blue: #232b55;   --pastel-blue-ink: #b7c2ff;
-  --pastel-peach: #3b2320;  --pastel-peach-ink: #ffb79c;
-  --pastel-lilac: #2d2347;  --pastel-lilac-ink: #d1b8ff;
-  --pastel-mint: #15342d;   --pastel-mint-ink: #7fe0c1;
-  --pastel-butter: #362b12; --pastel-butter-ink: #ffd772;
+  --pastel-blue: #1f2335;   --pastel-blue-ink: #aab4f2;
+  --pastel-peach: #2a2124;  --pastel-peach-ink: #eab3a0;
+  --pastel-lilac: #241f33;  --pastel-lilac-ink: #c4b3ea;
+  --pastel-mint: #1a2627;   --pastel-mint-ink: #8fcfba;
+  --pastel-butter: #29251a; --pastel-butter-ink: #e3c477;
 
   --demo-bg: #362b12; --demo-line: #5a4517; --demo-ink: #ffd772;
-  --shadow-card: 0 1px 2px rgba(0, 0, 0, .3), 0 8px 24px rgba(0, 0, 0, .25);
-  --shadow-hover: 0 14px 32px rgba(0, 0, 0, .45);
+  --shadow-card: 0 1px 0 rgba(255, 255, 255, .03) inset, 0 1px 2px rgba(0, 0, 0, .35);
+  --shadow-hover: 0 10px 24px rgba(0, 0, 0, .4);
 }

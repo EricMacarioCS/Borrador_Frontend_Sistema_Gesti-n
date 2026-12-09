@@ -1,4 +1,8 @@
-.state-view .message { padding: 48px 20px; display: grid; justify-items: center; gap: 10px; text-align: center; border: 1px dashed var(--line-strong); border-radius: var(--radius-l); background: rgba(255, 255, 255, .7); }
+.state-view .message { padding: 48px 20px; display: grid; justify-items: center; gap: 10px; text-align: center; border: 1px dashed var(--line-strong); border-radius: var(--radius-l); background: var(--surface-soft); }
+/* Cargando: la animación de la marca sobre la silueta de lo que viene. */
+.state-view .state-loading { position: relative; }
+.state-view .state-loader { position: absolute; z-index: 1; top: min(120px, 30%); left: 50%; translate: -50% 0; padding: 18px 26px; border-radius: 22px; background: var(--surface); box-shadow: var(--shadow-card); }
+.state-view .state-loading .skeleton { opacity: .7; }
 .state-view .message svg { color: var(--blue); }
 .state-view .message h2 { font: 800 20px var(--font-title); }
 .state-view .message p { color: var(--muted); max-width: 52ch; }

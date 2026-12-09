@@ -5,17 +5,21 @@
  */
 import { useMemo, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { BadgePercent, Calculator as CalculatorIcon, Check, History, Pencil, Plus, RotateCcw, Tag, Ticket } from 'lucide-react'
+import {
+  Armchair, Baby, Film, BadgePercent, Calculator as CalculatorIcon, Check, Eye, EyeOff, Glasses, Globe, History, Pencil, Plus, RotateCcw, Tag, Ticket, UserRound,
+  type LucideIcon
+} from 'lucide-react'
 import GlassesFee from './GlassesFee'
 import TicketTypeDialog from './TicketTypeDialog'
 import SaveSheetDialog from './SaveSheetDialog'
 import PriceHistory from './PriceHistory'
-import { buildMatrix, calculate, diffSheets, MAX_GLASSES_FEE_CENTS, MAX_ONLINE_FEE_CENTS, MAX_TICKET_PRICE_CENTS, overCap, overwrittenBy, toPrices, type Calculator, type MatrixRow } from './priceMatrix'
+import { baseName, buildMatrix, calculate, typesForRow, diffSheets, MAX_GLASSES_FEE_CENTS, MAX_ONLINE_FEE_CENTS, MAX_TICKET_PRICE_CENTS, overCap, overwrittenBy, toPrices, type Calculator, type MatrixRow } from './priceMatrix'
 import { keys, usePriceSheet, useRooms, useTicketTypes } from '@/app/queries'
 import { useServices } from '@/app/services'
 import { useSession } from '@/app/stores/session'
 import type { TicketType } from '@/domain/models'
 import MoneyInput from '@/shared/ui/MoneyInput'
+import ComplexPicker from '@/shared/ui/ComplexPicker'
 import ActionButton, { actionStatus, DONE_PAUSE_MS } from '@/shared/ui/ActionButton'
 import StateView from '@/shared/ui/StateView'
 import { useDirtyGuard } from '@/shared/hooks/dirty'
@@ -24,6 +28,16 @@ import { confirmAction, toast, toastError } from '@/shared/hooks/feedback'
 import { formatMoney } from '@/shared/lib/money'
 import { plural } from '@/shared/lib/text'
 import './PricesView.css'
+
+/** Tarifas o tipos que alguien dio de alta para probar: se esconden salvo que se pidan. Nada se borra. */
+const TEST_NAME = /\b(prueb\w*|test\w*|demo|ejemplo)\b/i
+const looksLikeTest = (...names: string[]) => names.some(name => TEST_NAME.test(name))
+
+/** Ícono de cada tipo de boleto en la tarifa. */
+/** Tipos con precio que se ven en una tarjeta cerrada. */
+const PREVIEW = 3
+
+const typeIcon = (type: TicketType): LucideIcon => type.name === 'Niño' ? Baby : type.name.startsWith('Adulto') ? UserRound : Ticket
 
 const defaultPercent = (type: TicketType) => type.name === 'General' ? 100 : type.name === 'Niño' ? 75 : type.name.startsWith('Adulto') ? 80 : 100
 
@@ -88,18 +102,48 @@ export default function PricesView() {
     applyAll.mutate(glasses)
   }
 
-  const empty = rows.filter(row => row.inUse).reduce((n, row) => n + Object.values(row.prices).filter(v => v === null).length, 0)
 
-  /** Filas agrupadas por tipo de sala, como secciones. */
+  /* Se esconden los precios viejos que ninguna sala ofrece y lo que es de prueba; siguen guardados tal cual. */
+  const [showHidden, setShowHidden] = useState(false)
+  const isTestRow = (row: MatrixRow) => looksLikeTest(row.roomType.name, row.roomType.code, row.projection.name)
+  const testTypes = rateTypes.filter(type => looksLikeTest(type.name, type.description))
+  const shownTypes = showHidden ? rateTypes : rateTypes.filter(type => !testTypes.includes(type))
+  const hiddenRows = rows.filter(row => !row.inUse || isTestRow(row)).length
+  /** Precios vacíos solo entre los tipos que se ven en cada tarjeta (los repetidos ocultos no cuentan). */
+  /** Combinaciones que se usan y no tienen ningún precio: no se podrían vender. */
+  const empty = rows.filter(row => row.inUse && !isTestRow(row) && !typesForRow(row, shownTypes).some(type => row.prices[type.id] != null)).length
+  const hiddenCount = hiddenRows + testTypes.length
+
+  /* Filtros: por tipo de sala (Tradicional, VIP, IMAX…) y por proyección (2D, 3D). */
+  const visible = rows.map((row, index) => ({ row, index })).filter(({ row }) => showHidden || (row.inUse && !isTestRow(row)))
+  const roomOptions = [...new Map(visible.map(({ row }) => [row.roomType.code, row.roomType.name]))]
+  const projectionOptions = [...new Map(visible.map(({ row }) => [row.projection.code, row.projection.name]))]
+  const [roomTab, setRoomTab] = useState<string | null>(null)
+  const [projectionTab, setProjectionTab] = useState('')
+  // Por omisión se ven todas las salas a la vez, en tarjetas compactas.
+  const roomFilter = roomTab ?? ''
+  const [expanded, setExpanded] = useState<Set<string>>(new Set())
+  const toggleCard = (key: string) => setExpanded(current => { const next = new Set(current); if (next.has(key)) next.delete(key); else next.add(key); return next })
+  const [expandAll, setExpandAll] = useState(false)
+  /** Tarjetas donde se abrieron «Otros»: los tipos de boleto sin precio, para ponerles uno. */
+  const [withOthers, setWithOthers] = useState<Set<string>>(new Set())
+  const toggleOthers = (key: string) => setWithOthers(current => { const next = new Set(current); if (next.has(key)) next.delete(key); else next.add(key); return next })
+  const pendingIn = (prefix: string, projection = '') => diff.changes.filter(change => change.key.startsWith(prefix) && (!projection || change.key.split('|')[1] === projection)).length
   const sections = useMemo(() => {
     const groups = new Map<string, { name: string; rows: { row: MatrixRow; index: number }[] }>()
-    rows.forEach((row, index) => {
-      const group = groups.get(row.roomType.code) ?? { name: row.roomType.name, rows: [] }
-      group.rows.push({ row, index })
-      groups.set(row.roomType.code, group)
-    })
+    for (const item of visible) {
+      if (roomFilter && item.row.roomType.code !== roomFilter) continue
+      if (projectionTab && item.row.projection.code !== projectionTab) continue
+      // Con «Todas», las tarjetas van juntas en una sola cuadrícula (cada una dice su sala).
+      const code = roomFilter ? item.row.roomType.code : 'todas'
+      const group = groups.get(code) ?? { name: item.row.roomType.name, rows: [] }
+      group.rows.push(item)
+      groups.set(code, group)
+    }
     return [...groups].map(([code, group]) => ({ code, ...group }))
-  }, [rows])
+  }, [visible, roomFilter, projectionTab])
+  /** Precio General de la misma sala en 2D, para decir cuánto más cuesta otra proyección. */
+  const generalType = rateTypes.find(type => type.name === 'General') ?? rateTypes[0]
 
   async function changeComplex(next: string) {
     if (dirty && !await confirmAction({ title: 'Descartar cambios', text: `Hay ${plural(diff.changes.length, 'precio', 'precios')} sin guardar en ${complexName}. Si cambias de complejo, se pierden.`, confirmLabel: 'Descartar', danger: true })) return
@@ -189,10 +233,8 @@ export default function PricesView() {
       {tab !== 'types' && (
         <div className="tar-bar">
           <div className="field tar-complex">
-            <label htmlFor="tarifa-complejo">Complejo</label>
-            <select id="tarifa-complejo" className="select" value={complexId} onChange={e => void changeComplex(e.target.value)}>
-              {store.complexes.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-            </select>
+            <span className="field-label">Complejo</span>
+            <ComplexPicker id="tarifa-complejo" value={complexId} onChange={next => void changeComplex(next)} />
           </div>
           {tab === 'prices' && (
             <button type="button" className={`btn ${calcOpen ? 'btn-primary' : 'btn-secondary'}`} aria-expanded={calcOpen} aria-controls="tar-calculadora" onClick={() => setCalcOpen(!calcOpen)}>
@@ -272,50 +314,125 @@ export default function PricesView() {
               onApplyAll={canManage && store.complexes.length > 1 ? () => void confirmApplyAll() : undefined}
               applyAllBlocked={pricesDirty ? 'Guarda o deshaz primero los cambios de precios de este complejo.' : undefined}
               applyingAll={applyAll.isPending} scopeCount={store.complexes.length} />
-            {empty > 0 && <p className="notice warning small tar-spaced">{plural(empty, 'precio vacío', 'precios vacíos')}: esas combinaciones no se podrán vender en este complejo.</p>}
-            <div className="tar-sections">
-              {sections.map(section => (
-                <section key={section.code} aria-labelledby={`tarifa-${section.code}`}>
-                  <h2 id={`tarifa-${section.code}`} className="tar-section-title">{section.name} <span>{plural(section.rows.length, 'proyección', 'proyecciones')}</span></h2>
-                  <div className="panel table-wrap">
-                    <table className="data tar-matrix">
-                      <thead>
-                        <tr><th>Proyección</th>{rateTypes.map(type => <th key={type.id}>{type.name}</th>)}<th>Cargo en línea</th></tr>
-                      </thead>
-                      <tbody>
-                        {section.rows.map(({ row, index }) => {
-                          const rowKey = `${row.roomType.code}|${row.projection.code}`
-                          const original = built[index]
+            {empty > 0 && <p className="notice warning small tar-spaced">{plural(empty, 'combinación sin ningún precio', 'combinaciones sin ningún precio')}: no se podrán vender en este complejo.</p>}
+            <div className="tar-filters">
+              <div className="tar-filter" role="group" aria-label="Sala">
+                <span className="tar-filter-label">Sala</span>
+                <button type="button" className="tar-room" aria-pressed={roomFilter === ''} onClick={() => setRoomTab('')}>Todas</button>
+                {roomOptions.map(([code, name]) => (
+                  <button key={code} type="button" className="tar-room" aria-pressed={roomFilter === code} onClick={() => setRoomTab(code)}>
+                    <Armchair size={15} aria-hidden="true" />{name}
+                    {pendingIn(`${code}|`, projectionTab) > 0 && <span className="tar-room-dot" title="Cambios sin guardar" />}
+                  </button>
+                ))}
+              </div>
+              <div className="tar-filter" role="group" aria-label="Proyección">
+                <span className="tar-filter-label">Proyección</span>
+                <button type="button" className="tar-room" aria-pressed={projectionTab === ''} onClick={() => setProjectionTab('')}>2D y 3D</button>
+                {projectionOptions.map(([code, name]) => (
+                  <button key={code} type="button" className="tar-room" aria-pressed={projectionTab === code} onClick={() => setProjectionTab(code)}>
+                    {code === '3d' ? <Glasses size={15} aria-hidden="true" /> : <Film size={15} aria-hidden="true" />}Solo {name}
+                  </button>
+                ))}
+                <button type="button" className="btn btn-ghost btn-small tar-unused" aria-pressed={expandAll} onClick={() => setExpandAll(value => !value)}>
+                  {expandAll ? 'Compactar tarjetas' : 'Abrir todas'}
+                </button>
+                {hiddenCount > 0 && (
+                  <button type="button" className="btn btn-ghost btn-small" aria-pressed={showHidden} onClick={() => setShowHidden(value => !value)}>
+                    {showHidden ? <EyeOff size={15} aria-hidden="true" /> : <Eye size={15} aria-hidden="true" />}
+                    {showHidden ? 'Ocultar las de prueba y sin salas' : `Ver ocultas (${hiddenCount})`}
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {sections.length === 0 && <p className="notice small">No hay precios con ese filtro.</p>}
+            {sections.map(section => (
+              <section key={section.code} className="tar-group" aria-label={`Sala ${section.name}`}>
+              <div className={`tar-cards${section.rows.length > 2 ? ' is-compact' : ''}`}>
+                {section.rows.map(({ row, index }) => {
+                  const rowKey = `${row.roomType.code}|${row.projection.code}`
+                  const types = typesForRow(row, shownTypes)
+                  const isChanged = (type: TicketType) => changedKeys.has(`${rowKey}|${type.id}`)
+                  // Primero los que tienen precio (General al frente); los que no, en «Otros».
+                  const priced = types.filter(type => row.prices[type.id] != null || isChanged(type))
+                    .sort((a, b) => Number(baseName(b.name).includes('general')) - Number(baseName(a.name).includes('general')))
+                  const others = types.filter(type => !priced.includes(type))
+                  const main = priced[0]
+                  const hasIssue = [...changedKeys].some(key => key.startsWith(`${rowKey}|`)) || [...tooHigh].some(key => key.startsWith(`${rowKey}|`)) || (priced.length > 0 && row.onlineFeeCents === null)
+                  // Cerrada muestra los primeros 3 con precio; «Ver más» enseña todos los que tienen precio, el cargo en línea y los lentes.
+                  const open = expandAll || expanded.has(rowKey) || hasIssue || (section.rows.length <= 2 && priced.length <= 6)
+                  const showOthers = withOthers.has(rowKey)
+                  const shown = [...(open ? priced : priced.slice(0, PREVIEW)), ...(showOthers ? others : [])]
+                  const hiddenCount = open ? 0 : priced.length - Math.min(PREVIEW, priced.length) + 1 + (row.projection.code === '3d' ? 1 : 0)
+                  const original = built[index]
+                  const base = rows.find(other => other.roomType.code === row.roomType.code && other.projection.code === '2d')
+                  const extra = generalType && base && base !== row && row.prices[generalType.id] != null && base.prices[generalType.id] != null
+                    ? row.prices[generalType.id]! - base.prices[generalType.id]! : null
+                  const is3d = row.projection.code === '3d'
+                  return (
+                    <article key={rowKey} className={`panel tar-card${row.inUse ? '' : ' is-off'}`}>
+                      <header className="tar-card-head">
+                        <span className="tar-card-badge">{row.projection.name}</span>
+                        <div>
+                          <h3>{row.roomType.name} {row.projection.name}</h3>
+                          <p>{!row.inUse ? 'Ninguna sala la ofrece hoy: no se vende'
+                            : extra !== null ? `${extra >= 0 ? '+' : '−'}${formatMoney(Math.abs(extra))} sobre 2D en General` : 'Precio de cada boleto'}</p>
+                        </div>
+                      </header>
+                      <ul className="tar-lines">
+                        {shown.map(type => {
+                          const changed = changedKeys.has(`${rowKey}|${type.id}`)
+                          const before = original?.prices[type.id] ?? null
+                          const over = tooHigh.has(`${rowKey}|${type.id}`)
+                          const Icon = typeIcon(type)
                           return (
-                            <tr key={rowKey} className={row.inUse ? undefined : 'row-off'}>
-                              <td><span className="stack"><strong className="tar-projection">{row.projection.name}</strong>{!row.inUse && <small>Ninguna sala la ofrece hoy</small>}</span></td>
-                              {rateTypes.map(type => {
-                                const changed = changedKeys.has(`${rowKey}|${type.id}`)
-                                const before = original?.prices[type.id] ?? null
-                                const over = tooHigh.has(`${rowKey}|${type.id}`)
-                                return (
-                                  <td key={type.id} className={changed ? 'tar-changed' : undefined}>
-                                    <MoneyInput value={row.prices[type.id] ?? null} onChange={v => updateRow(index, r => ({ ...r, prices: { ...r.prices, [type.id]: v } }))}
-                                      label={`${type.name}, ${row.roomType.name} ${row.projection.name}`} placeholder="Sin precio" invalid={over} />
-                                    {over && <small className="tar-over">Pasa del tope</small>}
-                                    {changed && <small className="tar-before">antes {before === null ? 'sin precio' : formatMoney(before)}</small>}
-                                  </td>
-                                )
-                              })}
-                              <td className={changedKeys.has(`${rowKey}|fee`) ? 'tar-changed' : undefined}>
-                                <MoneyInput value={row.onlineFeeCents} onChange={v => updateRow(index, r => ({ ...r, onlineFeeCents: v }))}
-                                  label={`Cargo en línea, ${row.roomType.name} ${row.projection.name}`} invalid={row.onlineFeeCents === null || tooHigh.has(`${rowKey}|fee`)} />
-                                {tooHigh.has(`${rowKey}|fee`) && <small className="tar-over">Pasa del tope</small>}
-                              </td>
-                            </tr>
+                            <li key={type.id} className={`${changed ? 'tar-changed' : ''}${type === main ? ' is-main' : ''}${others.includes(type) ? ' is-other' : ''}`}>
+                              <span className="tar-line-icon" aria-hidden="true"><Icon size={16} /></span>
+                              <span className="tar-line-label">
+                                {type.name}
+                                {over ? <small className="tar-over">Pasa del tope</small>
+                                  : changed ? <small className="tar-before">antes {before === null ? 'sin precio' : formatMoney(before)}</small>
+                                  : type.description ? <small>{type.description}</small> : null}
+                              </span>
+                              <MoneyInput value={row.prices[type.id] ?? null} onChange={v => updateRow(index, r => ({ ...r, prices: { ...r.prices, [type.id]: v } }))}
+                                label={`${type.name}, ${row.roomType.name} ${row.projection.name}`} placeholder="—" invalid={over} />
+                            </li>
                           )
                         })}
-                      </tbody>
-                    </table>
-                  </div>
-                </section>
-              ))}
-            </div>
+                        {open && <li className={`tar-line-fee${changedKeys.has(`${rowKey}|fee`) ? ' tar-changed' : ''}`}>
+                          <span className="tar-line-icon" aria-hidden="true"><Globe size={16} /></span>
+                          <span className="tar-line-label">Cargo en línea<small>{tooHigh.has(`${rowKey}|fee`) ? 'Pasa del tope' : 'Por boleto en web o app'}</small></span>
+                          <MoneyInput value={row.onlineFeeCents} onChange={v => updateRow(index, r => ({ ...r, onlineFeeCents: v }))}
+                            label={`Cargo en línea, ${row.roomType.name} ${row.projection.name}`} invalid={row.onlineFeeCents === null || tooHigh.has(`${rowKey}|fee`)} />
+                        </li>}
+                        {open && is3d && (
+                          <li className="tar-line-note">
+                            <span className="tar-line-icon" aria-hidden="true"><Glasses size={16} /></span>
+                            <span className="tar-line-label">Lentes 3D<small>Se suma aparte en el ticket</small></span>
+                            <strong>{glasses ? formatMoney(glasses) : 'Sin cargo'}</strong>
+                          </li>
+                        )}
+                        {!priced.length && !showOthers && <li className="tar-line-empty">Sin precios todavía.</li>}
+                      </ul>
+                      <div className="tar-card-foot">
+                        {(hiddenCount > 0 || (open && expanded.has(rowKey))) && !expandAll && !hasIssue && (
+                          <button type="button" className="tar-more" aria-expanded={open} onClick={() => toggleCard(rowKey)}>
+                            {open ? 'Ver menos' : `Ver más (${hiddenCount})`}
+                          </button>
+                        )}
+                        {others.length > 0 && (
+                          <button type="button" className="tar-others" aria-pressed={showOthers} onClick={() => toggleOthers(rowKey)}>
+                            {showOthers ? 'Ocultar otros' : `Otros sin precio (${others.length})`}
+                          </button>
+                        )}
+                      </div>
+                    </article>
+                  )
+                })}
+              </div>
+              </section>
+            ))}
             <p className="field-hint tar-spaced-top">
               {fixedTypes.length > 0 && <>{fixedTypes.map(t => `${t.name} (${formatMoney(t.fixedPriceCents!)})`).join(', ')} {fixedTypes.length === 1 ? 'tiene' : 'tienen'} precio fijo y no {fixedTypes.length === 1 ? 'aparece' : 'aparecen'} aquí. </>}
               La regla de no vender boleto de niño en clasificación B15, C y D la aplica el servidor.
@@ -327,10 +444,16 @@ export default function PricesView() {
         </>
       ) : (
         <>
+          {(ticketTypes.data ?? []).some(type => looksLikeTest(type.name, type.description)) && (
+            <button type="button" className="btn btn-ghost btn-small tar-spaced" aria-pressed={showHidden} onClick={() => setShowHidden(value => !value)}>
+              {showHidden ? <EyeOff size={15} aria-hidden="true" /> : <Eye size={15} aria-hidden="true" />}
+              {showHidden ? 'Ocultar los de prueba' : 'Ver los de prueba'}
+            </button>
+          )}
           {!store.chainAdmin && <p className="notice small tar-spaced">Los tipos de boleto son de toda la cadena: solo el administrador los crea o modifica.</p>}
           <StateView loading={ticketTypes.isPending} error={ticketTypes.error} skeleton="cards" empty={!ticketTypes.data?.length} emptyTitle="Sin tipos de boleto" onRetry={() => void ticketTypes.refetch()}>
             <ul className="tar-types" role="list">
-              {ticketTypes.data?.map(type => (
+              {ticketTypes.data?.filter(type => showHidden || !looksLikeTest(type.name, type.description)).map(type => (
                 <li key={type.id} className={`tar-type${typeDialog?.type?.id === type.id ? ' tar-type-selected' : ''}`}>
                   <div className="tar-type-icon" aria-hidden="true">{type.isPromotional ? <BadgePercent size={22} /> : <Ticket size={22} />}</div>
                   <div className="tar-type-copy">

@@ -1,6 +1,7 @@
 /** Estados de una consulta: cargando, error recuperable o vacío. */
 import type { ReactNode } from 'react'
 import { CircleAlert, RefreshCw, SearchX } from 'lucide-react'
+import Loader from './Loader'
 import { toApiError } from '@/shared/lib/errors'
 import { errorMessage, supportReference } from '@/shared/lib/messages'
 import './StateView.css'
@@ -22,8 +23,8 @@ export default function StateView({ loading, error, empty, emptyTitle, emptyText
   let content: ReactNode
   if (loading) {
     content = (
-      <div className="state" aria-busy="true">
-        <span className="visually-hidden" role="status">Cargando…</span>
+      <div className="state state-loading" aria-busy="true">
+        <div className="state-loader"><Loader showLabel /></div>
         {skeleton === 'cards'
           ? <div className="skeleton-grid">{Array.from({ length: 8 }, (_, n) => <div key={n} className="skeleton card-skeleton" />)}</div>
           : skeleton === 'rows'

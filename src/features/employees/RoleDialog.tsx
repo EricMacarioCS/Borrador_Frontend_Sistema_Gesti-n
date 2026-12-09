@@ -71,10 +71,10 @@ export default function RoleDialog({ open, role, accounts, onClose }: { open: bo
         <div className="field full"><label htmlFor={`${id}-resp`}>Responsabilidades</label><textarea id={`${id}-resp`} value={d.responsibilities} onChange={e => update({ responsibilities: e.target.value })} className="textarea" rows={2} maxLength={1000} /></div>
 
         <fieldset className="full emp-fieldset">
-          <legend>¿Entra al sistema?</legend>
+          <legend>¿Tendrá usuario para entrar a este sistema de gestión?</legend>
           <div className="chips" role="radiogroup" aria-label="Tipo de puesto">
-            <button type="button" role="radio" aria-checked={d.isManager} className="chip" onClick={() => update({ isManager: true })}>{d.isManager && <Check size={14} aria-hidden="true" />}Sí, es de mando</button>
-            <button type="button" role="radio" aria-checked={!d.isManager} className="chip" onClick={() => update({ isManager: false })}>{!d.isManager && <Check size={14} aria-hidden="true" />}No, solo se registra</button>
+            <button type="button" role="radio" aria-checked={d.isManager} className="chip" onClick={() => update({ isManager: true })}>{d.isManager && <Check size={14} aria-hidden="true" />}Sí, tendrá usuario (puesto de mando)</button>
+            <button type="button" role="radio" aria-checked={!d.isManager} className="chip" onClick={() => update({ isManager: false })}>{!d.isManager && <Check size={14} aria-hidden="true" />}No, solo queda registrado como personal</button>
           </div>
         </fieldset>
 

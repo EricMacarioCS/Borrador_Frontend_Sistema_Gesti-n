@@ -11,7 +11,7 @@ import type { Room } from '@/domain/models'
 import BaseDialog from '@/shared/ui/BaseDialog'
 import StateView from '@/shared/ui/StateView'
 import { useSyncedState } from '@/shared/hooks/draft'
-import { toast, toastError } from '@/shared/hooks/feedback'
+import { confirmAction, toast, toastError } from '@/shared/hooks/feedback'
 import { clone } from '@/shared/lib/clone'
 
 export default function SeatTemplateDialog({ room, onClose }: { room: Room | null; onClose: () => void }) {
@@ -39,13 +39,22 @@ export default function SeatTemplateDialog({ room, onClose }: { room: Room | nul
     },
     onError: toastError
   })
+  async function confirmSave() {
+    if (!await confirmAction({
+      title: 'Cuidado: cambia el plano',
+      text: `El plano define los ${capacity} asientos que se venden en esta sala. Las funciones ya programadas usan el plano nuevo.`,
+      confirmLabel: 'Sí, guardar el plano',
+      danger: true
+    })) return
+    save.mutate()
+  }
 
   return (
     <BaseDialog open={!!room} label={room ? `Plano de la sala ${room.number}` : 'Plano'} eyebrow={room ? `${store.complexName(room.complexId)} · ${room.type.name}` : undefined}
       size="wide" dirty={dirty} onClose={onClose}
       footer={<>
         <button type="button" className="btn btn-secondary" onClick={onClose}>Cancelar</button>
-        <button type="button" className="btn btn-primary" disabled={!dirty || !capacity || save.isPending} onClick={() => save.mutate()}>Guardar plano</button>
+        <button type="button" className="btn btn-primary" disabled={!dirty || !capacity || save.isPending} onClick={() => void confirmSave()}>Guardar plano</button>
       </>}>
       <StateView loading={template.isPending} error={template.error} skeleton="block" onRetry={() => void template.refetch()}>
         <SeatPlanEditor plan={plan} onChange={setPlan}

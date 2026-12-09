@@ -14,6 +14,7 @@ import { useEmployees, useRoles } from '@/app/queries'
 import { useSession } from '@/app/stores/session'
 import { EMPLOYEE_STATUS_LABELS, PERMISSION_LABELS } from '@/domain/labels'
 import type { Employee, EmployeeStatus, Role } from '@/domain/models'
+import ComplexPicker from '@/shared/ui/ComplexPicker'
 import StateView from '@/shared/ui/StateView'
 import ActionButton from '@/shared/ui/ActionButton'
 import { normalizeText } from '@/shared/lib/text'
@@ -112,10 +113,7 @@ export default function EmployeesView() {
               <input aria-label="Buscar" value={search} onChange={e => setSearch(e.target.value)} className="input" type="search" placeholder="Nombre, correo o puesto" />
             </div>
             {store.chainAdmin && (
-              <select aria-label="Complejo" value={complexId} onChange={e => setComplexId(e.target.value)} className="select emp-complex">
-                <option value="">Todos los complejos</option>
-                {store.complexes.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-              </select>
+              <ComplexPicker value={complexId} onChange={setComplexId} allLabel="Todos los complejos" className="emp-complex" />
             )}
           </div>
 

@@ -1,4 +1,5 @@
 import { useId, type FormEvent } from 'react'
+import { ShieldAlert } from 'lucide-react'
 import { useMutation } from '@tanstack/react-query'
 import { useServices } from '@/app/services'
 import { useSession } from '@/app/stores/session'
@@ -6,7 +7,7 @@ import type { Complex } from '@/domain/models'
 import { slugify } from '@/domain/rules'
 import BaseDialog from '@/shared/ui/BaseDialog'
 import { useDraft } from '@/shared/hooks/draft'
-import { toast, toastError } from '@/shared/hooks/feedback'
+import { confirmAction, toast, toastError } from '@/shared/hooks/feedback'
 
 export default function ComplexDialog({ complex, onClose }: { complex: Complex | null; onClose: () => void }) {
   const store = useSession()
@@ -31,9 +32,25 @@ export default function ComplexDialog({ complex, onClose }: { complex: Complex |
     onError: toastError
   })
 
-  function submit(event: FormEvent) {
+  /** Qué datos cambian, con su nombre para el aviso. */
+  const FIELDS: [keyof Complex, string][] = [
+    ['name', 'el nombre'], ['kind', 'el tipo'], ['cityId', 'la ciudad'], ['address', 'la dirección'], ['postalCode', 'el código postal'],
+    ['openedOn', 'la fecha de apertura'], ['slug', 'la URL amigable'], ['vistaId', 'el ID en Vista'], ['imageUrl', 'la imagen']
+  ]
+  const changedFields = d && complex ? FIELDS.filter(([key]) => (d[key] ?? '') !== (complex[key] ?? '')).map(([, label]) => label) : []
+
+  async function submit(event: FormEvent) {
     event.preventDefault()
-    if (!problem) save.mutate()
+    if (problem) return
+    // Son datos de toda la cadena: se pide confirmar aunque sea administrador.
+    const list = changedFields.length > 1 ? `${changedFields.slice(0, -1).join(', ')} y ${changedFields.at(-1)}` : changedFields[0] ?? 'los datos'
+    if (!await confirmAction({
+      title: 'Cuidado: son datos importantes',
+      text: `Vas a cambiar ${list} de ${complex!.name}. Estos datos se usan en la página de Cinépolis, en las funciones, en Vista y en los reportes. Revisa que estén bien antes de guardar.`,
+      confirmLabel: 'Sí, guardar los cambios',
+      danger: true
+    })) return
+    save.mutate()
   }
   const set = (patch: Partial<Complex>) => update(patch)
 
@@ -44,7 +61,8 @@ export default function ComplexDialog({ complex, onClose }: { complex: Complex |
         <button type="submit" form={`${id}-form`} className="btn btn-primary" disabled={!!problem || !dirty || save.isPending}>Guardar</button>
       </>}>
       {d && (
-        <form id={`${id}-form`} className="form-grid" noValidate onSubmit={submit}>
+        <form id={`${id}-form`} className="form-grid" noValidate onSubmit={e => void submit(e)}>
+          <p className="notice warning small full cx-important"><ShieldAlert size={16} aria-hidden="true" /> Datos importantes del complejo: se ven en la página, en Vista y en los reportes. Cámbialos solo si es necesario.</p>
           <div className="field full">
             <label htmlFor={`${id}-name`}>Nombre comercial</label>
             <input id={`${id}-name`} value={d.name} onChange={e => set({ name: e.target.value })} className="input" maxLength={120} />

@@ -18,6 +18,22 @@ Otros cambios visibles:
 - El menú dice **Inicio** en lugar de "Panel principal".
 - En *Funciones y horarios*, los atajos Hoy, 7 días y 14 días son chips y se resalta el que está activo.
 
+### Modo oscuro y color
+
+- El modo oscuro usa superficies casi neutras (sin el resplandor rojizo de fondo), bordes finos y menos sombra de neón; la marca se aclara un poco para leerse sobre oscuro.
+- Las cifras (Inicio, Complejos) son tarjetas con borde: el tono va solo en el ícono y en el número, igual en claro y en oscuro.
+- Los grupos de opciones (`.chips`) ya no llevan un color por opción: todas en un tono neutro y la elegida con el color de marca.
+
+### Selector de complejo y carga
+
+- `shared/ui/ComplexPicker`: reemplaza al `<select>` de complejo en Inicio, Tarifas y Empleados. Es una píldora con el complejo elegido; al abrirla sale una ventana con buscador (por complejo o ciudad) y la lista agrupada por ciudad, con corona en los VIP. Se maneja con flechas, Enter y Escape. La ventana va en `<body>` con posición fija para que ninguna tarjeta la recorte.
+- `shared/ui/Loader`: animación de carga de la marca con dos variantes. `arrow` (la de siempre): una flecha circular que gira, con la cola punteada, luego en guiones y luego continua. `orbs`: cuatro círculos (dos de marca y dos grises) que se juntan, se abren, giran un cuarto de vuelta y se vuelven a juntar; se usa arriba al cambiar de módulo. La flecha se ve al arrancar el sistema («Cargando el sistema…») y sobre las siluetas de `StateView` mientras llega la información. Con «reducir movimiento» se calma.
+
+### Tarjetas agrupadas
+
+- `shared/ui/CardCarousel`: cuando hay varias tarjetas de la misma categoría, van en una fila que se desliza con flechas y «N de M»; la de enfrente se ve completa y las demás un poco atrás. Si todas caben no hay flechas, y con una sola tarjeta no hay carrusel.
+- Se usa en Complejos (por ciudad), Promociones (por tipo) y Banners (por dónde salen: «Toda la cadena» primero y luego los complejos por nombre). Los grupos de una sola tarjeta se acomodan lado a lado (`.card-groups`) para no dejar renglones vacíos.
+
 ## Despliegue (`deploy/`, `Dockerfile`)
 
 ```mermaid

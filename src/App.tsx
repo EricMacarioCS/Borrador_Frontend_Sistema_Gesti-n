@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Navigate, Outlet, useLocation, useMatches, useNavigate } from 'react-router'
+import { Navigate, Outlet, useLocation, useMatches, useNavigate, useNavigation } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import AppSidebar from '@/app/layout/AppSidebar'
 import AppTopbar from '@/app/layout/AppTopbar'
@@ -9,6 +9,7 @@ import type { RouteHandle } from '@/app/router'
 import { useConfig } from '@/app/services'
 import { useSession } from '@/app/stores/session'
 import { useIdleTimer } from '@/shared/hooks/idle'
+import Loader from '@/shared/ui/Loader'
 import './App.css'
 
 /** Ruta activa: la más profunda que tenga datos. */
@@ -42,6 +43,7 @@ export default function App() {
   const queryClient = useQueryClient()
   const navigate = useNavigate()
   const location = useLocation()
+  const navigation = useNavigation()
   const handle = useRouteHandle()
   const [menuOpen, setMenuOpen] = useState(false)
   const [menuPath, setMenuPath] = useState(location.pathname)
@@ -75,6 +77,8 @@ export default function App() {
           <div className="main-area">
             <AppTopbar onMenu={() => setMenuOpen(true)} />
             <main id="contenido" className="page" tabIndex={-1}>
+              {/* Al cambiar de módulo, mientras se descarga su código. */}
+              {navigation.state === 'loading' && <div className="route-loading"><Loader variant="orbs" size={26} label="Abriendo el módulo…" /></div>}
               <Outlet />
             </main>
             <footer className="footer">

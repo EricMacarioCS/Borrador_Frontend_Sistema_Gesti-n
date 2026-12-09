@@ -8,6 +8,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Check, ExternalLink, Pause, Pencil, Play, Plus, Trash2 } from 'lucide-react'
 import BannerDialog from './BannerDialog'
 import BannerPreview from './BannerPreview'
+import CardCarousel from '@/shared/ui/CardCarousel'
 import { keys, useBanners } from '@/app/queries'
 import { useServices } from '@/app/services'
 import { useSession } from '@/app/stores/session'
@@ -37,7 +38,13 @@ export default function ContentView() {
   for (const b of all) counts[status(b)]++
   const shown = all.filter(b => status(b) === filter).sort((a, b) => a.startsOn.localeCompare(b.startsOn) || a.title.localeCompare(b.title))
 
-  const where = (b: Banner) => b.appliesToAll ? 'Toda la cadena' : b.complexIds.length === 1 ? store.complexName(b.complexIds[0]!) : `${b.complexIds.length} complejos`
+  // Dónde sale: «Toda la cadena», o los complejos por nombre (con más de dos, los primeros y cuántos más).
+  const where = (b: Banner) => {
+    if (b.appliesToAll) return 'Toda la cadena'
+    const names = b.complexIds.map(id => store.complexName(id))
+    if (names.length <= 2) return names.join(' y ')
+    return `${names.slice(0, 2).join(', ')} y ${names.length - 2} más`
+  }
   const when = (b: Banner) => {
     const s = status(b)
     if (s === 'scheduled') return `Desde el ${formatDate(b.startsOn, 'short')}`
@@ -109,11 +116,17 @@ export default function ContentView() {
       <StateView loading={banners.isPending} error={banners.error} skeleton="cards" onRetry={() => void banners.refetch()}
         empty={!shown.length} emptyTitle={`Sin banners ${STATUS[filter].toLowerCase()}`}
         emptyText={filter === 'live' && canEdit ? 'Crea uno con «Nuevo banner».' : undefined}>
-        <ul className="ban-grid" role="list">
-          {shown.map(b => {
+        <div className="card-groups" style={{ ['--group-col' as string]: '340px' }}>
+        {[...new Set(shown.map(where))].sort((x, y) => Number(y === 'Toda la cadena') - Number(x === 'Toda la cadena') || x.localeCompare(y, 'es')).map(place => {
+          const group = shown.filter(b => where(b) === place)
+          return (
+            <section key={place} className={group.length > 1 ? 'ban-group is-group' : 'ban-group'} aria-label={place}>
+              <h2 className="group-title">{place} <span>{group.length}</span></h2>
+              <CardCarousel label={`Banners de ${place}`} itemWidth={340}>
+          {group.map(b => {
             const selected = dialog?.banner?.id === b.id
             return (
-              <li key={b.id} className={`panel ban-card ban-card-${status(b)}${selected ? ' ban-card-selected' : ''}`} aria-current={selected || undefined}>
+              <article key={b.id} className={`panel ban-card ban-card-${status(b)}${selected ? ' ban-card-selected' : ''}`} aria-current={selected || undefined}>
                 <BannerPreview title={b.title} imageUrl={b.imageUrl} />
                 <div className="ban-card-body">
                   <h3>{b.title}</h3>
@@ -131,10 +144,14 @@ export default function ContentView() {
                     <button type="button" className="btn btn-ghost btn-small ban-delete" disabled={busy} aria-label={`Eliminar ${b.title}`} onClick={() => void askDelete(b)}><Trash2 size={14} /> Eliminar</button>
                   </div>
                 )}
-              </li>
+              </article>
             )
           })}
-        </ul>
+              </CardCarousel>
+            </section>
+          )
+        })}
+        </div>
       </StateView>
 
       <BannerDialog open={!!dialog} banner={dialog?.banner ?? null} onClose={() => setDialog(null)} />
