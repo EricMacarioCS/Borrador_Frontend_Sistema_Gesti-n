@@ -1,10 +1,11 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { useQueries } from '@tanstack/react-query'
-import { Armchair, CalendarDays, CalendarPlus, CircleCheck, Clapperboard, History, Sparkles, Ticket, TriangleAlert } from 'lucide-react'
+import { Armchair, ArrowUpRight, CalendarDays, CalendarPlus, CircleCheck, Clapperboard, History, Sparkles, Ticket, TriangleAlert } from 'lucide-react'
 import DashboardHero from './DashboardHero'
 import SoldOutPanel from './SoldOutPanel'
 import ProgressRing from '@/shared/ui/ProgressRing'
+import ComplexPicker from '@/shared/ui/ComplexPicker'
 import { keys, useMovies, useScreenings } from '@/app/queries'
 import { useServices } from '@/app/services'
 import { useSession } from '@/app/stores/session'
@@ -56,10 +57,13 @@ export default function DashboardView() {
   const canSchedule = store.can('screenings.manage')
   const firstName = store.session.user?.name.split(' ')[0] ?? ''
   const metrics = [
-    { label: 'Funciones hoy', value: week.isPending ? '—' : count(todays.length), Icon: Ticket, tone: 'blue' },
-    { label: 'En cartelera', value: movies.isPending || week.isPending ? '—' : count(showing.length), Icon: Clapperboard, tone: 'mint' },
-    { label: 'Estrenos', value: movies.isPending ? '—' : count(releases.length), Icon: Sparkles, tone: 'butter' },
-    { label: 'Salas', value: count(scopeComplexes.reduce((sum, c) => sum + c.roomCount, 0)), Icon: Armchair, tone: 'lilac' }
+    {
+      label: 'Funciones hoy', value: week.isPending ? '—' : count(todays.length), Icon: Ticket, tone: 'blue', can: store.can('screenings.manage'),
+      to: `/funciones?${new URLSearchParams({ modo: 'calendario', fecha: today, ...(complexId ? { complejo: complexId } : {}) })}`
+    },
+    { label: 'En cartelera', value: movies.isPending || week.isPending ? '—' : count(showing.length), Icon: Clapperboard, tone: 'mint', can: store.can('movies.manage'), to: '/peliculas?con-funciones=1' },
+    { label: 'Estrenos', value: movies.isPending ? '—' : count(releases.length), Icon: Sparkles, tone: 'butter', can: store.can('movies.manage'), to: '/peliculas?categoria=estreno' },
+    { label: 'Salas', value: count(scopeComplexes.reduce((sum, c) => sum + c.roomCount, 0)), Icon: Armchair, tone: 'lilac', can: store.can('complexes.manage'), to: '/complejos' }
   ]
 
   /* Anillos: cómo va el día. */
@@ -72,12 +76,8 @@ export default function DashboardView() {
     <section className="dashboard-view">
       <div className="dash-top">
         <DashboardHero firstName={firstName} today={today} scope={store.complexes.length > 1 && (
-          <div className="field scope">
-            <label htmlFor="d-complejo" className="visually-hidden">Complejo</label>
-            <select id="d-complejo" value={complexId} onChange={event => setComplexId(event.target.value)} className="select">
-              <option value="">Toda la cadena</option>
-              {store.complexes.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-            </select>
+          <div className="scope">
+            <ComplexPicker id="d-complejo" value={complexId} onChange={setComplexId} allLabel="Toda la cadena" />
           </div>
         )} />
         <article className="panel dash-rings" aria-labelledby="dash-dia">
@@ -89,13 +89,19 @@ export default function DashboardView() {
       </div>
 
       <div className="metrics">
-        {metrics.map(({ label, value, Icon, tone }) => (
-          <article key={label} className={`metric pastel-${tone}`}>
-            <span className="metric-icon"><Icon size={22} strokeWidth={1.9} aria-hidden="true" /></span>
-            <span className="label">{label}</span>
-            <strong>{value}</strong>
-          </article>
-        ))}
+        {metrics.map(({ label, value, Icon, tone, can, to }) => {
+          const body = (
+            <>
+              <span className="metric-icon"><Icon size={22} strokeWidth={1.9} aria-hidden="true" /></span>
+              <span className="label">{label}</span>
+              <strong>{value}</strong>
+            </>
+          )
+          // Cada cifra lleva a su módulo, ya filtrado, si el usuario tiene acceso a él.
+          return can
+            ? <Link key={label} to={to} className={`metric is-link pastel-${tone}`} aria-label={`${label}: ${value}. Ver detalle`}>{body}<ArrowUpRight size={18} className="metric-go" aria-hidden="true" /></Link>
+            : <article key={label} className={`metric pastel-${tone}`}>{body}</article>
+        })}
       </div>
 
       <div className="grid">

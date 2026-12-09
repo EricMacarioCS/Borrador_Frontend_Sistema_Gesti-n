@@ -7,3 +7,6 @@
   .shell .main-area { margin-left: 0; }
   .shell .scrim { position: fixed; inset: 0; z-index: 55; display: block; background: rgba(11, 21, 48, .45); }
 }
+
+/* Cambio de módulo: puntos de carga arriba, al centro, mientras llega el código del módulo. */
+.route-loading { position: fixed; z-index: 60; top: 18px; left: 50%; translate: -50% 0; padding: 8px; border-radius: 999px; background: var(--surface); box-shadow: var(--shadow-card); }

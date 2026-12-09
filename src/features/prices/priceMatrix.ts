@@ -153,3 +153,24 @@ export function overCap(rows: MatrixRow[]): Set<string> {
   }
   return keys
 }
+
+/** Proyección que menciona el nombre de un tipo de boleto («Niño 3D» → «3d»), o null. */
+export const mentionedProjection = (name: string) => name.toLowerCase().match(/\b([234]d)\b/)?.[1] ?? null
+/** Nombre para comparar repetidos: sin acentos, sin «2D/3D» y en singular («Niños» = «Niño»). */
+export const baseName = (name: string) => name.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\b[234]d\b/g, ' ')
+  .split(/[^a-z0-9]+/).filter(Boolean).map(word => word.length > 3 && word.endsWith('s') ? word.slice(0, -1) : word).join(' ')
+
+/**
+ * Tipos de boleto que se muestran en una tarjeta (sala + proyección):
+ * - un tipo que dice otra proyección en su nombre («General 3D» en la tarjeta 2D) no aparece;
+ * - si hay repetidos («Niño» y «Niños», o «Niño» dos veces), queda uno: el que tiene precio en esa tarjeta, luego el que dice esa proyección, luego el primero.
+ * Los ocultos no se borran: sus precios se guardan tal cual.
+ */
+export function typesForRow(row: MatrixRow, types: TicketType[]): TicketType[] {
+  const projection = row.projection.code.toLowerCase()
+  const fits = types.filter(type => { const said = mentionedProjection(type.name); return !said || said === projection || said === row.projection.name.toLowerCase() })
+  const groups = new Map<string, TicketType[]>()
+  for (const type of fits) groups.set(baseName(type.name), [...(groups.get(baseName(type.name)) ?? []), type])
+  return [...groups.values()].map(list => list.find(type => row.prices[type.id] != null && mentionedProjection(type.name))
+    ?? list.find(type => row.prices[type.id] != null) ?? list.find(type => mentionedProjection(type.name)) ?? list[0]!)
+}

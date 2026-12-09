@@ -16,6 +16,9 @@ La primera pantalla al entrar, la configuración de la propia cuenta, la bitáco
 - El inicio saluda por nombre y muestra la fecha; se quitaron los accesos rápidos repetidos del menú.
 - "Últimos cambios" en el inicio lleva directo a la bitácora completa.
 - "Agotados" muestra los primeros 5 con su total y "Ver todos" (la lista completa se desplaza dentro del panel). El botón de minimizar deja solo el encabezado y se recuerda en el navegador. "Últimos cambios" tiene su propia columna, así que no se mueve aunque la lista crezca.
+- Las cifras del inicio (Funciones hoy, En cartelera, Estrenos, Salas) son botones: llevan al calendario de hoy, a Películas con funciones, a Películas en estreno y a Complejos. Si el usuario no tiene ese módulo, la cifra se ve pero no lleva a ningún lado.
+- Configuración: sin «Tu cuenta», sin contar cuántos módulos hay en total y sin frases de organización interna; «Permisos» en lista con el ícono de cada módulo, ciudades en lista con cuántos complejos tienen, zona horaria con su desfase (UTC−6) y la hora local. La versión y el ambiente van en una línea discreta al pie: sirven a soporte, no al trabajo diario.
+- Los filtros de la bitácora usan un solo tono (el de la marca) con el ícono de cada módulo.
 - La bitácora se filtra con un clic por área (Cartelera, Funciones, Tarifas, Promociones, Banners, Personal…). El área elegida queda resaltada.
 - Las horas se leen como "hace 5 min", "ayer 18:20".
 - Errores 403, 404 y fallos al cargar usan el mismo diseño: código grande, título y una sola acción.

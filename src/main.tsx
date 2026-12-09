@@ -9,6 +9,7 @@ import { createRoot } from 'react-dom/client'
 import { RouterProvider } from 'react-router/dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import BootError from './app/BootError'
+import BootLoading from './app/BootLoading'
 import { applyTheme } from './app/theme/theme'
 import { loadConfig } from './app/config'
 import { setEnabledModules } from './app/navigation'
@@ -19,6 +20,8 @@ import { ApiError } from './shared/lib/errors'
 
 applyTheme()
 const root = createRoot(document.getElementById('root')!)
+// Mientras se cargan la configuración, la sesión y los catálogos se ve la animación de carga, no una página en blanco.
+root.render(<BootLoading />)
 
 async function start() {
   const config = await loadConfig()

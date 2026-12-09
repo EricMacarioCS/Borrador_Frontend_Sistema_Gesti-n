@@ -206,6 +206,11 @@ Consecuencias:
 - **Cargo en línea por fila**: en la base es por precio, pero la pantalla lo maneja uno por fila (sala + proyección) y lo copia a todos los tipos de boleto de esa fila.
 - **Regla de niños**: el boleto Niño no se vende en clasificación B15, C y D. Lo aplica el servidor de ventas, no la tarifa.
 - **Redondeo**: la calculadora redondea al peso; a mano se aceptan centavos.
+- **Vista por sala y proyección**: la tarifa se filtra por tipo de sala (Tradicional por omisión, o Todas) y por proyección (2D, 3D o ambas). Cada combinación es una tarjeta con un renglón por tipo de boleto, el cargo en línea y, en 3D, cuánto cuesta más que 2D y el cargo por lentes.
+- **Repetidos y proyección equivocada**: si un tipo de boleto dice otra proyección en su nombre («General 3D» en la tarjeta 2D) no aparece ahí, y si hay dos con el mismo nombre, también en singular y plural («Niño» y «Niños»), queda uno: el que tiene precio en esa tarjeta. No se borra nada.
+- **Muchas combinaciones**: cada tarjeta muestra primero los tipos de boleto que ya tienen precio (General arriba) y solo los tres primeros; «Ver más (n)» enseña el resto, el cargo en línea y los lentes 3D, y «Abrir todas» las abre juntas. Una tarjeta con cambios o errores siempre se ve abierta.
+- **Otros sin precio**: los tipos de boleto sin precio en esa tarjeta no se ven hasta pulsar «Otros sin precio (n)»; ahí se les puede poner uno. Una tarjeta sin ningún precio dice «Sin precios todavía».
+- **Ocultas**: se esconden las combinaciones que ninguna sala ofrece y lo que parece de prueba (nombres con «prueba», «test», «demo» o «ejemplo», en tipos de sala, proyecciones o tipos de boleto). No se borra nada: el botón «Ver ocultas» las muestra, y al guardar se conservan tal cual.
 
 ## Recomendaciones
 

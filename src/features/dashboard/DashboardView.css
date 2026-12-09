@@ -1,4 +1,4 @@
-/* Inicio: saludo con ilustración, anillos del día, cifras en tarjetas pastel y listas. */
+/* Inicio: saludo con ilustración, anillos del día, cifras con acceso directo y listas. */
 .dashboard-view .dash-activity-body { padding: 4px 20px 14px; }
 .dashboard-view .scope { margin-top: 18px; max-width: 260px; }
 
@@ -36,19 +36,26 @@
 .ring-mint .ring-bar { stroke: var(--pastel-mint-ink); }
 .ring-butter .ring-bar { stroke: var(--pastel-butter-ink); }
 
-/* Cifras en tarjetas pastel */
+/* Cifras: tarjetas blancas (o de superficie en oscuro) con borde; el tono va solo en el ícono y la cifra,
+   para que no parezcan bloques de colores. Cada una lleva a su módulo ya filtrado. */
 .dashboard-view .metrics { margin-top: 18px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
-.dashboard-view .metric { padding: 18px 20px; display: grid; gap: 4px; border-radius: var(--radius-l); transition: transform .2s, box-shadow .2s; }
-.dashboard-view .metric:hover { transform: translateY(-3px); box-shadow: var(--shadow-hover); }
-.dashboard-view .metric-icon { width: 42px; height: 42px; margin-bottom: 10px; display: grid; place-items: center; border-radius: 12px; background: rgba(255, 255, 255, .7); }
-.dashboard-view .metric .label { font-size: 13px; font-weight: 500; opacity: .85; }
-.dashboard-view .metric strong { font: 700 32px/1.1 var(--font-body); }
-.pastel-blue { background: var(--pastel-blue); color: var(--pastel-blue-ink); }
-.pastel-peach { background: var(--pastel-peach); color: var(--pastel-peach-ink); }
-.pastel-lilac { background: var(--pastel-lilac); color: var(--pastel-lilac-ink); }
-.pastel-mint { background: var(--pastel-mint); color: var(--pastel-mint-ink); }
-.pastel-butter { background: var(--pastel-butter); color: var(--pastel-butter-ink); }
-:root[data-theme='dark'] .dashboard-view .metric-icon { background: rgba(255, 255, 255, .08); }
+.dashboard-view .metric {
+  position: relative; padding: 18px 20px; display: grid; gap: 4px; border: 1px solid var(--line); border-radius: var(--radius-l);
+  background: var(--surface); color: var(--ink); box-shadow: var(--shadow-card); text-decoration: none; transition: transform .2s, box-shadow .2s, border-color .2s;
+}
+.dashboard-view .metric.is-link:hover { transform: translateY(-3px); box-shadow: var(--shadow-hover); border-color: var(--tone); }
+.dashboard-view .metric.is-link:focus-visible { outline: 2px solid var(--tone); outline-offset: 2px; }
+.dashboard-view .metric-icon { width: 42px; height: 42px; margin-bottom: 10px; display: grid; place-items: center; border-radius: 12px; background: var(--tone-soft); color: var(--tone); }
+.dashboard-view .metric .label { color: var(--muted); font-size: 13px; font-weight: 500; }
+.dashboard-view .metric strong { color: var(--tone); font: 700 32px/1.1 var(--font-body); font-variant-numeric: tabular-nums; }
+.dashboard-view .metric-go { position: absolute; top: 18px; right: 18px; color: var(--muted); opacity: 0; transition: opacity .2s, translate .2s; }
+.dashboard-view .metric.is-link:hover .metric-go, .dashboard-view .metric.is-link:focus-visible .metric-go { opacity: 1; translate: 2px -2px; color: var(--tone); }
+.pastel-blue { --tone: var(--pastel-blue-ink); --tone-soft: var(--pastel-blue); }
+.pastel-peach { --tone: var(--pastel-peach-ink); --tone-soft: var(--pastel-peach); }
+.pastel-lilac { --tone: var(--pastel-lilac-ink); --tone-soft: var(--pastel-lilac); }
+.pastel-mint { --tone: var(--pastel-mint-ink); --tone-soft: var(--pastel-mint); }
+.pastel-butter { --tone: var(--pastel-butter-ink); --tone-soft: var(--pastel-butter); }
+@media (prefers-reduced-motion: reduce) { .dashboard-view .metric, .dashboard-view .metric-go { transition: none; } .dashboard-view .metric.is-link:hover { transform: none; } }
 
 /* Listas */
 /* Columnas fijas: Últimos cambios ocupa su propia columna y no se mueve aunque crezca Agotados. */

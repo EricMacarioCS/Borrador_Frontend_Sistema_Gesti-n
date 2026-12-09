@@ -1,0 +1,36 @@
+/* Carga: flecha circular con cola de guiones y puntos (gira), o cuatro círculos que se abren y se juntan. */
+.loader { display: inline-grid; justify-items: center; gap: 10px; color: var(--brand-fill); }
+:root[data-theme='dark'] .loader { color: var(--brand); }
+.loader-label { color: var(--muted); font: 500 13px var(--font-body); }
+
+.loader-arrow { width: var(--loader-size); height: var(--loader-size); overflow: visible; animation: loader-turn 1.6s linear infinite; }
+.loader-arrow path { fill: none; stroke: currentColor; stroke-width: 4; stroke-linecap: round; }
+.loader-arrow .loader-dots-tail { stroke-width: 3.2; stroke-dasharray: .1 5.2; opacity: .75; }
+.loader-arrow .loader-dash { stroke-dasharray: 6 4.5; }
+.loader-arrow .loader-head { fill: currentColor; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; }
+@keyframes loader-turn { to { rotate: 360deg; } }
+
+.loader-orbs { --d: calc(var(--loader-size) * .26); position: relative; isolation: isolate; width: var(--loader-size); height: var(--loader-size); animation: orbs-turn 2.6s cubic-bezier(.6, 0, .4, 1) infinite; }
+.loader-orbs i {
+  position: absolute; top: 50%; left: 50%; width: 38%; height: 38%; margin: -19% 0 0 -19%; border-radius: 50%;
+  background: currentColor; opacity: .92; animation: orbs-open 2.6s cubic-bezier(.6, 0, .4, 1) infinite;
+}
+.loader-orbs .orb-b, .loader-orbs .orb-d { z-index: -1; background: var(--line-strong); opacity: .85; }
+.loader-orbs .orb-a { --x: 0px; --y: calc(var(--d) * -1); }
+.loader-orbs .orb-b { --x: var(--d); --y: 0px; }
+.loader-orbs .orb-c { --x: 0px; --y: var(--d); }
+.loader-orbs .orb-d { --x: calc(var(--d) * -1); --y: 0px; }
+@keyframes orbs-open {
+  0%, 12% { translate: 0 0; }
+  38%, 62% { translate: var(--x) var(--y); }
+  88%, 100% { translate: 0 0; }
+}
+@keyframes orbs-turn {
+  0%, 20% { rotate: 0deg; }
+  70%, 100% { rotate: 90deg; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .loader-arrow { animation-duration: 3.2s; }
+  .loader-orbs, .loader-orbs i { animation-duration: 5s; }
+}

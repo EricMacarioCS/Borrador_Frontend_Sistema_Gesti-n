@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildMatrix, calculate, toPrices } from './priceMatrix'
+import { baseName, buildMatrix, calculate, toPrices, typesForRow } from './priceMatrix'
 import type { Room, TicketType } from '@/domain/models'
 
 const L = (code: string) => ({ code, name: code.toUpperCase() })
@@ -33,5 +33,31 @@ describe('matriz de tarifas', () => {
     const result = calculate(row!, { baseCents: 8500, roomSurcharges: { imax: 4500 }, projectionSurcharges: { '3d': 2500 }, percents: { general: 100, nino: 75 }, onlineFeeCents: 600 })
     expect(result.prices).toEqual({ general: 15500, nino: 11600 })
     expect(result.onlineFeeCents).toBe(600)
+  })
+})
+
+describe('typesForRow', () => {
+  const type = (id: string, name: string) => ({ id, name, description: '', isPromotional: false, fixedPriceCents: null, version: 1 })
+  const row = (projection: string, prices: Record<string, number | null>) => ({
+    roomType: { code: 'traditional', name: 'Tradicional' }, projection: { code: projection, name: projection.toUpperCase() }, prices, onlineFeeCents: 600, inUse: true
+  })
+  const types = [type('1', 'General'), type('2', 'Niño'), type('3', 'Niño'), type('4', 'General 3D'), type('5', 'Adulto mayor')]
+
+  it('quita los que dicen otra proyección y deja un solo repetido, el que tiene precio', () => {
+    const shown = typesForRow(row('2d', { 1: 8500, 2: null, 3: 6400, 4: 11000, 5: 6800 }), types).map(t => t.id)
+    expect(shown).toEqual(['1', '3', '5'])
+  })
+
+  it('en 3D prefiere el tipo que dice 3D si tiene precio', () => {
+    const shown = typesForRow(row('3d', { 1: null, 2: 8300, 3: null, 4: 11000, 5: 8800 }), types).map(t => t.id)
+    expect(shown).toEqual(['4', '2', '5'])
+  })
+})
+
+describe('baseName', () => {
+  it('junta singular y plural, acentos y la proyección', () => {
+    expect(baseName('Niños')).toBe(baseName('Niño'))
+    expect(baseName('Admisión General 3D')).toBe(baseName('Admision general'))
+    expect(baseName('Adulto mayor')).not.toBe(baseName('Adulto'))
   })
 })

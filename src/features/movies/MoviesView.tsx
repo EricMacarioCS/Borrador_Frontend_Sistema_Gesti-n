@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import {
   Archive, CalendarCheck, CalendarDays, CalendarPlus, ChevronLeft, ChevronRight, Clapperboard, Clock, Film, Flame, History, LayoutGrid, Pencil, Plus,
@@ -45,8 +45,10 @@ export default function MoviesView() {
   const movies = useMovies()
   const [search, setSearch] = useState('')
   // "all" o un código de pelicula.categoria.
-  const [filter, setFilter] = useState('all')
-  const [onlyScheduled, setOnlyScheduled] = useState(false)
+  // El Inicio puede abrir la vista ya filtrada: ?categoria=estreno o ?con-funciones=1.
+  const [params] = useSearchParams()
+  const [filter, setFilter] = useState(() => params.get('categoria') ?? 'all')
+  const [onlyScheduled, setOnlyScheduled] = useState(() => params.get('con-funciones') === '1')
   /** Por defecto solo las que están en cartelera; las viejas se ven aparte para que no llenen el catálogo. */
   const [archived, setArchived] = useState(false)
   const [slide, setSlide] = useState(0)
