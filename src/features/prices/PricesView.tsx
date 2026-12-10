@@ -108,6 +108,9 @@ export default function PricesView() {
   const [showHidden, setShowHidden] = useState(false)
   const isTestRow = (row: MatrixRow) => looksLikeTest(row.roomType.name, row.roomType.code, row.projection.name)
   const testTypes = rateTypes.filter(type => looksLikeTest(type.name, type.description))
+  // En el catálogo no se muestran los inactivos ni los de prueba (no se borran: «Ver los que no se usan» los enseña).
+  const unusedType = (type: TicketType) => type.active === false || looksLikeTest(type.name, type.description)
+  const hiddenTypeCount = (ticketTypes.data ?? []).filter(unusedType).length
   const shownTypes = showHidden ? rateTypes : rateTypes.filter(type => !testTypes.includes(type))
   const hiddenRows = rows.filter(row => !row.inUse || isTestRow(row)).length
   /** Precios vacíos solo entre los tipos que se ven en cada tarjeta (los repetidos ocultos no cuentan). */
@@ -442,16 +445,16 @@ export default function PricesView() {
         </>
       ) : (
         <>
-          {(ticketTypes.data ?? []).some(type => looksLikeTest(type.name, type.description)) && (
+          {hiddenTypeCount > 0 && (
             <button type="button" className="btn btn-ghost btn-small tar-spaced" aria-pressed={showHidden} onClick={() => setShowHidden(value => !value)}>
               {showHidden ? <EyeOff size={15} aria-hidden="true" /> : <Eye size={15} aria-hidden="true" />}
-              {showHidden ? 'Ocultar los de prueba' : 'Ver los de prueba'}
+              {showHidden ? 'Ocultar los que no se usan' : `Ver los que no se usan (${hiddenTypeCount})`}
             </button>
           )}
           {!store.chainAdmin && <p className="notice small tar-spaced">Los tipos de boleto son de toda la cadena: solo el administrador los crea o modifica.</p>}
           <StateView loading={ticketTypes.isPending} error={ticketTypes.error} skeleton="cards" empty={!ticketTypes.data?.length} emptyTitle="Sin tipos de boleto" onRetry={() => void ticketTypes.refetch()}>
             <ul className="tar-types" role="list">
-              {ticketTypes.data?.filter(type => showHidden || !looksLikeTest(type.name, type.description)).map(type => (
+              {ticketTypes.data?.filter(type => showHidden || !unusedType(type)).map(type => (
                 <li key={type.id} className={`tar-type${typeDialog?.type?.id === type.id ? ' tar-type-selected' : ''}`}>
                   <div className="tar-type-icon" aria-hidden="true">{type.isPromotional ? <BadgePercent size={22} /> : <Ticket size={22} />}</div>
                   <div className="tar-type-copy">
