@@ -21,7 +21,7 @@ public static class ProductMapper
 
 /// <summary>Productos de dulcería de toda la cadena, con sus reglas de personalización.</summary>
 public sealed class ProductsService(
-    IProductRepository products, ICurrentUser user, IAuditLog audit, IUnitOfWork unitOfWork)
+    IProductRepository products, ICatalogRepository catalogs, ICurrentUser user, IAuditLog audit, IUnitOfWork unitOfWork)
 {
     private const string ChainOnly = "Solo el administrador define los productos y sus categorías.";
 
@@ -82,6 +82,14 @@ public sealed class ProductsService(
             await SaveRulesAsync(productId, input.Structure!, rules, existing, token);
             await audit.RecordAsync("Dulcería", $"{(existing is null ? "Creó" : "Actualizó")} el producto {name}.", "producto_dulceria",
                 productId.ToString(), existing is null ? AuditAction.Insert : AuditAction.Update, token);
+            if (existing is not null && input.SellNewInComplexes == true)
+            {
+                var (options, complexes) = await SellNewOptionsAsync(existing, productId, token);
+                if (complexes > 0)
+                    await audit.RecordAsync("Dulcería",
+                        $"Puso a la venta {Count(options, "opción nueva", "opciones nuevas")} de {name} en {Count(complexes, "complejo", "complejos")}.",
+                        "producto_dulceria", productId.ToString(), AuditAction.Update, token);
+            }
             return productId;
         }, ct);
 
@@ -158,6 +166,41 @@ public sealed class ProductsService(
             }
         }
     }
+
+    /// <summary>
+    /// Pone a la venta (renglón activo con el adicional de la cadena) las opciones nuevas en los menús que ya tienen el producto.
+    /// Para no revivir lo que un complejo quitó a propósito: una opción nueva de una regla que ya existía solo entra donde esa
+    /// regla está en el menú; una regla nueva, donde su componente lo está, o en todos si el componente también es nuevo.
+    /// Devuelve cuántas opciones nuevas había y en cuántos complejos entró al menos una.
+    /// </summary>
+    private async Task<(int Options, int Complexes)> SellNewOptionsAsync(ProductRecord before, int productId, CancellationToken ct)
+    {
+        var after = (await products.ProductsAsync(productId, ct)).Single();
+        var oldOptions = before.Rules.SelectMany(r => r.Options).Select(o => o.Id).ToHashSet();
+        var oldRules = after.Rules.Where(r => before.Rules.Any(b => b.Id == r.Id)).ToList();
+        var fresh = after.Rules.SelectMany(r => r.Options.Where(o => !oldOptions.Contains(o.Id)).Select(o => (Rule: r, Option: o))).ToList();
+        if (fresh.Count == 0) return (0, 0);
+
+        static (string, int) Component(RuleRecord r) => ((r.Group ?? "").Trim(), r.GroupOrder);
+        var complexes = 0;
+        foreach (var menu in await catalogs.ProductCatalogsAsync(productId, ct))
+        {
+            bool Listed(RuleRecord r) => r.Options.Any(o => menu.ListedOptionIds.Contains(o.Id));
+            bool Sells(RuleRecord r)
+            {
+                if (oldRules.Contains(r)) return Listed(r);
+                var siblings = oldRules.Where(o => Component(o) == Component(r)).ToList();
+                return siblings.Count == 0 || siblings.Any(Listed);
+            }
+            var settings = fresh.Where(f => Sells(f.Rule)).Select(f => new OptionSettingRecord(f.Option.Id, true, f.Option.Extra)).ToList();
+            if (settings.Count == 0) continue;
+            await catalogs.UpsertOptionSettingsAsync(menu.CatalogId, settings, ct);
+            complexes++;
+        }
+        return (fresh.Count, complexes);
+    }
+
+    private static string Count(int n, string one, string many) => $"{n} {(n == 1 ? one : many)}";
 
     private async Task<string> ApiIdAsync(string? requested, string name, ProductRecord? existing, CancellationToken ct)
     {

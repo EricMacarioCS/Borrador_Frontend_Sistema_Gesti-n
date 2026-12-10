@@ -43,15 +43,31 @@ public sealed class StatsRepository(DbSession db) : Repository(db), IStatsReposi
         scoped as (select * from s where @complexIds::int[] is null or complex_id = any(@complexIds))
         """;
 
-    /// <summary>Funciones activas del rango (por <c>fecha_funcion</c>) con sus asientos y lo vendido en ventas pagadas.</summary>
+    /// <summary>
+    /// Funciones activas del rango (por <c>fecha_funcion</c>) con sus asientos y lo vendido en ventas pagadas.
+    /// Los asientos son los de cada función (<c>asiento</c>, sin los bloqueados), no la capacidad actual de la sala:
+    /// si el plano de la sala cambió después de programarla, la función conserva el suyo y ahí se vendió. Solo si la
+    /// función no tiene asientos generados se usa <c>sala.capacidad_asientos</c>.
+    /// </summary>
     private const string Screenings = """
-        with f as (
+        with base as (
             select f.funcion_id, f.pelicula_id, f.formato_id, f.fecha_funcion, f.hora_inicio, f.idioma, s.tipo_sala, s.complejo_id,
-                   s.capacidad_asientos as seats
+                   s.capacidad_asientos as capacity
             from funcion f
             join sala s on s.sala_id = f.sala_id
             where f.activa and f.fecha_funcion between @From and @To
+              and (@StartedBy::time is null or f.fecha_funcion < @To or f.hora_inicio <= @StartedBy)
               and (@complexIds::int[] is null or s.complejo_id = any(@complexIds))
+        ),
+        own_seats as (
+            select a.funcion_id, (count(*) filter (where a.estado <> 'bloqueado'))::int as n
+            from asiento a
+            where a.funcion_id in (select funcion_id from base)
+            group by a.funcion_id
+        ),
+        f as (
+            select base.*, coalesce(nullif(own_seats.n, 0), base.capacity) as seats
+            from base left join own_seats on own_seats.funcion_id = base.funcion_id
         ),
         sold as (
             select a.funcion_id, count(*)::int as n, sum(d.precio_unitario) as amt
@@ -72,7 +88,7 @@ public sealed class StatsRepository(DbSession db) : Repository(db), IStatsReposi
         "count(*) filter (where x.n = 0)::int as Empty";
 
     private static object Args(StatsQuery q) =>
-        new { q.From, q.To, Until = q.To.AddDays(1), complexIds = q.ComplexIds?.ToArray() };
+        new { q.From, q.To, Until = q.To.AddDays(1), complexIds = q.ComplexIds?.ToArray(), q.StartedBy };
 
     private sealed class DayRow
     {

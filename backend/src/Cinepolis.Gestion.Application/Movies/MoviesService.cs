@@ -37,7 +37,7 @@ public interface IMovieRepository
     Task<int> InsertAsync(MovieWrite movie, CancellationToken ct);
     Task UpdateAsync(int movieId, MovieWrite movie, CancellationToken ct);
     Task ReplaceCastAsync(int movieId, IReadOnlyList<CastDto> cast, CancellationToken ct);
-    /// <summary>Fechas de las funciones que todavía no empiezan.</summary>
+    /// <summary>Fechas de las funciones activas que todavía no empiezan.</summary>
     Task<IReadOnlyList<DateOnly>> UpcomingScreeningDatesAsync(int movieId, DateOnly today, TimeOnly now, CancellationToken ct);
     Task<bool> HasScreeningsAsync(int movieId, CancellationToken ct);
     Task DeleteAsync(int movieId, CancellationToken ct);
@@ -109,7 +109,7 @@ public sealed class MoviesService(
             var scheduled = await movies.UpcomingScreeningDatesAsync(id, clock.Today, clock.TimeOfDay, token);
             if (scheduled.Count > 0) throw Fail.InUse($"Tiene {scheduled.Count} funciones programadas. Retíralas primero en Funciones y horarios.");
             if (await movies.HasScreeningsAsync(id, token))
-                throw Fail.InUse("Tiene funciones pasadas. Se conserva como historial.");
+                throw Fail.InUse("Tiene funciones pasadas o desactivadas: se conserva como historial. Las desactivadas sin ventas se pueden retirar en Funciones y horarios.");
             await movies.DeleteAsync(id, token);
             await audit.RecordAsync("Películas", $"Retiró {title} del catálogo.", "pelicula", id.ToString(), AuditAction.Delete, token);
             return true;

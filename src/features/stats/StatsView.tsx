@@ -17,6 +17,7 @@ import {
   formatCount, formatPercent, grossCents, occupancy, peakHour, peakSlots, productMix, rangeEnding, ratio, revenueParts, spendPerBuyer, ticketsPerSale
 } from './statsMath'
 import './StatsView.css'
+import ComplexPicker from '@/shared/ui/ComplexPicker'
 
 const MAX_DAYS = 366
 const TOP = 10
@@ -50,11 +51,8 @@ export default function StatsView() {
       <div className="panel st-filters">
         {store.complexes.length > 1 && (
           <div className="field st-scope">
-            <label htmlFor="st-complejo">Complejo</label>
-            <select id="st-complejo" className="select" value={complexId} onChange={event => setComplexId(event.target.value)}>
-              <option value="">Todos los complejos</option>
-              {store.complexes.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-            </select>
+            <span className="field-label">Complejo</span>
+            <ComplexPicker id="st-complejo" value={complexId} onChange={setComplexId} allLabel="Todos los complejos" />
           </div>
         )}
         <div className="field st-period">

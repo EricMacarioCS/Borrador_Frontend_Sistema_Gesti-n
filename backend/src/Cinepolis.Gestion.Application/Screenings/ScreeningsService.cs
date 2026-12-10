@@ -158,6 +158,10 @@ public sealed class ScreeningsService(
             var moves = roomId != screening.RoomId || date != screening.Date || start != screening.StartTime || !active;
             if (moves && (screening.HasTicketsSold || screening.HasReservedSeats))
                 throw Fail.InUse("La función ya tiene boletos vendidos o apartados: no se puede mover ni desactivar.");
+            // Igual que al desactivar por día o semana: alguien a medio pago no debe quedarse con una función que ya no se vende.
+            if (moves && screening.Active &&
+                (await screenings.InLiveCartIdsAsync([id], clock.Today.ToDateTime(clock.TimeOfDay), token)).Count > 0)
+                throw Fail.InUse("Alguien está comprando boletos de esta función en este momento: inténtalo cuando termine o expire su carrito.");
             // Quien ya compró pagó esa proyección (2D, 3D, con o sin lentes) y ese idioma: no se le cambian.
             var changesWhatWasSold = format.FormatId != screening.FormatId || !string.Equals(language, screening.Language, StringComparison.OrdinalIgnoreCase);
             if (changesWhatWasSold && (screening.HasTicketsSold || screening.HasReservedSeats))

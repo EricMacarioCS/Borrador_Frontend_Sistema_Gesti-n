@@ -331,7 +331,8 @@ export interface Product extends Versioned {
   complexCount: number
 }
 
-export type ProductInput = Omit<Product, 'id' | 'version' | 'category' | 'complexCount'> & { categoryId: Id }
+/** `sellNewInComplexes`: al editar, pone a la venta lo nuevo en los complejos que ya tienen el producto en su menú. */
+export type ProductInput = Omit<Product, 'id' | 'version' | 'category' | 'complexCount'> & { categoryId: Id; sellNewInComplexes?: boolean }
 
 export interface OptionSetting {
   optionId: Id

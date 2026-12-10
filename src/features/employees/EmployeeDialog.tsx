@@ -18,6 +18,7 @@ import ActionButton, { actionStatus, DONE_PAUSE_MS } from '@/shared/ui/ActionBut
 import { useDraft } from '@/shared/hooks/draft'
 import { confirmAction, toast, toastError } from '@/shared/hooks/feedback'
 import { addDays, formatDateTime } from '@/shared/lib/datetime'
+import ComplexPicker from '@/shared/ui/ComplexPicker'
 
 interface Draft {
   firstName: string; lastName: string; secondLastName: string; email: string; phone: string; birthDate: string; hiredOn: string
@@ -130,10 +131,8 @@ export default function EmployeeDialog({ open, employee: initial, access, canTou
 
         {store.complexes.length > 1 && (
           <div className="field">
-            <label htmlFor={`${id}-complex`}>Complejo</label>
-            <select id={`${id}-complex`} value={d.complexId} onChange={e => update({ complexId: e.target.value })} className="select">
-              {store.complexes.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-            </select>
+            <span className="field-label">Complejo</span>
+            <ComplexPicker id={`${id}-complex`} value={d.complexId} onChange={complexId => update({ complexId })} block />
           </div>
         )}
         <div className="field"><label htmlFor={`${id}-hired`}>Contratación</label><input id={`${id}-hired`} value={d.hiredOn} onChange={e => update({ hiredOn: e.target.value })} className="input" type="date" /></div>

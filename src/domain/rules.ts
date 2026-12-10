@@ -40,6 +40,15 @@ export function pesosToCents(value: string | number): number | null {
   return Number(whole) * 100 + Number(decimals.padEnd(2, '0'))
 }
 
+/** Por qué no se acepta un importe escrito, en palabras de quien captura. `null` si está bien o vacío. */
+export function moneyProblem(text: string): string | null {
+  const clean = text.trim().replace(/[$,\s]/g, '')
+  if (!clean || pesosToCents(clean) !== null) return null
+  if (clean.startsWith('-')) return 'No se aceptan cantidades negativas: el mínimo es $0. Si no cuesta extra, deja 0.'
+  if (/^\d*\.\d{3,}$/.test(clean)) return 'Usa máximo dos decimales (por ejemplo, 15.50).'
+  return 'Escribe solo el importe, por ejemplo 15 o 15.50.'
+}
+
 export function centsToPesos(cents: number): string {
   return cents % 100 === 0 ? String(cents / 100) : (cents / 100).toFixed(2)
 }

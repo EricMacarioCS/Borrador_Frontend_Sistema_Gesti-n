@@ -156,7 +156,9 @@ public sealed record GroupedOccupancyRecord(string Key, string Name, OccupancyRe
 public sealed record SlotRecord(int Weekday, int Hour, OccupancyRecord Figures);
 
 /// <param name="ComplexIds"><c>null</c>: toda la cadena.</param>
-public sealed record StatsQuery(DateOnly From, DateOnly To, IReadOnlyList<int>? ComplexIds);
+/// <param name="StartedBy">Si se indica, del último día (<c>To</c>) solo cuentan las funciones que empezaron a esa hora o antes:
+/// las de más tarde todavía pueden venderse y bajarían la ocupación.</param>
+public sealed record StatsQuery(DateOnly From, DateOnly To, IReadOnlyList<int>? ComplexIds, TimeOnly? StartedBy = null);
 
 public interface IStatsRepository
 {
@@ -231,7 +233,8 @@ public sealed class StatsService(IStatsRepository stats, ICurrentUser user, IBus
         IReadOnlyList<GroupedOccupancyRecord> complexOccupancy = [];
         if (through >= start)
         {
-            var held = new StatsQuery(start, through, complexes);
+            // Hoy solo cuentan las funciones que ya empezaron.
+            var held = new StatsQuery(start, through, complexes, through == clock.Today ? clock.TimeOfDay : null);
             movies = await stats.MoviesAsync(held, ct);
             formats = await stats.FormatsAsync(held, ct);
             roomTypes = await stats.RoomTypesAsync(held, ct);

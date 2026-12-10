@@ -112,7 +112,7 @@ export const toProduct = (dto: Out<typeof S.ProductDto>): M.Product => ({
 
 export const fromProduct = (input: M.ProductInput & { version?: number }) => ({
   version: input.version, apiId: input.apiId, name: input.name, description: input.description, imageUrl: input.imageUrl,
-  categoryId: input.categoryId, structure: input.structure,
+  categoryId: input.categoryId, structure: input.structure, sellNewInComplexes: input.sellNewInComplexes,
   rules: input.rules.map(rule => ({
     id: rule.id, title: rule.title, kind: rule.kind, min: rule.min, max: rule.max, group: rule.group, groupOrder: rule.groupOrder,
     options: rule.options.map(option => ({ id: option.id, apiId: option.apiId, name: option.name, extra: money(option.extraCents), isDefault: option.isDefault }))

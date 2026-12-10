@@ -3,7 +3,7 @@
  * cada sala y cuánto queda libre. Desde aquí se agregan, editan (y desactivan una por una), cancelan o se
  * activan y desactivan por día o semana. Ya no se borran: una desactivada sin ventas se reemplaza al programar a su hora.
  */
-import { useState, type CSSProperties } from 'react'
+import { useEffect, useState, type CSSProperties } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { Ban, CalendarDays, CalendarPlus, ChevronLeft, ChevronRight, Power, X } from 'lucide-react'
 import CancelDialog from './CancelDialog'
@@ -22,6 +22,8 @@ import StateView from '@/shared/ui/StateView'
 import { toast } from '@/shared/hooks/feedback'
 import { addDays, formatDate, isIsoDate } from '@/shared/lib/datetime'
 import './CalendarView.css'
+import ComplexPicker from '@/shared/ui/ComplexPicker'
+import { initialComplex, rememberComplex } from './lastComplex'
 
 /** Cancelar: funciones con o sin boletos que no han terminado. */
 type Mode = 'cancel' | null
@@ -45,7 +47,9 @@ export default function CalendarView() {
 
   // Complejo y día viven en la dirección: se puede compartir y volver al mismo lugar.
   const complexParam = params.get('complejo')
-  const complexId = store.complexes.some(c => c.id === complexParam) ? complexParam! : store.complexes[0]?.id ?? ''
+  // Sin complejo en la dirección: el último que se vio en Funciones (al cambiar de pestaña se conserva).
+  const complexId = initialComplex(complexParam, store.complexes.map(c => c.id))
+  useEffect(() => rememberComplex(complexId), [complexId])
   const dateParam = params.get('fecha') ?? ''
   const date = isIsoDate(dateParam) ? dateParam : today
   const exitMode = () => { setMode(null); setSelected([]) }
@@ -122,12 +126,10 @@ export default function CalendarView() {
       <ScheduleTabs current="calendario" />
 
       <div className="cal-bar">
-        <label className="field cal-complex">
+        <div className="field cal-complex">
           <span className="field-label">Complejo</span>
-          <select className="select" value={complexId} onChange={e => go({ complejo: e.target.value })}>
-            {store.complexes.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-          </select>
-        </label>
+          <ComplexPicker value={complexId} onChange={next => go({ complejo: next })} />
+        </div>
         <div className="cal-week" role="group" aria-label={`Semana de cartelera ${weekLabel(week[0]!)}`}>
           <button type="button" className="cal-arrow" aria-label="Semana anterior" onClick={() => go({ fecha: addDays(date, -7) })}><ChevronLeft size={18} /></button>
           {week.map(day => (

@@ -393,6 +393,17 @@ describe('folios y banners ligados', () => {
     const cancelled = await ports.promotions.cancelFolio(folio.id, folio.version)
     expect(cancelled.status).toBe('expired')
     expect((await rejection(ports.promotions.cancelFolio(folio.id, cancelled.version))).code).toBe('RESOURCE_IN_USE')
+    // Cancelado ya no se cambia.
+    expect((await rejection(ports.promotions.updateFolio(folio.id, { version: cancelled.version, expiresOn: null, maxUses: 5 }))).code).toBe('RESOURCE_IN_USE')
+  })
+
+  it('un folio usado vuelve a activo al darle más usos; el vencimiento no puede ser pasado', async () => {
+    const ports = await signedIn('admin-fu')
+    const used = (await ports.promotions.listFolios({ promotionId: 'promo-imax', status: 'used' })).items[0]!
+    const reopened = await ports.promotions.updateFolio(used.id, { version: used.version, expiresOn: null, maxUses: used.uses + 1 })
+    expect(reopened.status).toBe('active')
+    expect((await rejection(ports.promotions.updateFolio(used.id, { version: reopened.version, expiresOn: addDays(today(), -1), maxUses: 9 }))).code)
+      .toBe('VALIDATION_FAILED')
   })
 
   it('un banner ligado lleva a la tarjeta de su promoción y pasa a la copia', async () => {
@@ -451,15 +462,17 @@ describe('dulcería', () => {
     expect((await ports.products.catalog('ver-boulevard')).find(e => e.product.id === 'p-3')!.priceCents).toBe(other.priceCents)
   })
 
-  it('no se deja una regla obligatoria sin opciones activas', async () => {
+  it('el personal decide qué opciones se venden y la disponibilidad la marca a mano', async () => {
     const ports = await signedIn('admin-j')
     const entry = (await ports.products.catalog('xal-centro')).find(e => e.product.id === 'p-4')!
     const sizes = entry.product.rules.find(rule => rule.kind === 'size')!.options.map(o => o.id)
-    const error = await rejection(ports.products.saveCatalogEntry('xal-centro', 'p-4', {
+    const saved = await ports.products.saveCatalogEntry('xal-centro', 'p-4', {
       version: entry.version, priceCents: entry.priceCents, available: true,
       optionSettings: entry.optionSettings.map(s => sizes.includes(s.optionId) ? { ...s, active: false } : s)
-    }))
-    expect(error.code).toBe('VALIDATION_FAILED')
+    })
+    expect(saved.available).toBe(true)
+    expect(saved.optionSettings.filter(s => sizes.includes(s.optionId)).every(s => !s.active)).toBe(true)
+    expect((await ports.products.setAvailability('xal-centro', 'p-4', saved.version, false)).available).toBe(false)
   })
 })
 

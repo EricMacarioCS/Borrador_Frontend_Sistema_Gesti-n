@@ -165,6 +165,45 @@ public sealed class ScreeningsTests(ApiFixture api)
     }
 
     [Fact]
+    public async Task No_se_desactiva_ni_se_mueve_una_funcion_mientras_alguien_la_esta_comprando()
+    {
+        using var admin = await api.SignedInAsync(ApiFixture.Admin);
+        var movieId = (await TestData.CreateMovieAsync(admin)).Text("id");
+        var date = TestData.Date(41);
+        var screening = (await admin.PostAsync("screening-batches", TestData.Schedule(movieId, "1", date, "10:00"), Guid.NewGuid().ToString()))
+            .Expect(HttpStatusCode.Created).Items[0];
+        var id = int.Parse(screening.GetProperty("id").GetString()!);
+        var cart = await api.ScalarAsync<int>("insert into carrito (fecha_expiracion, estado) values (now() + interval '1 day', 'activo') returning carrito_id");
+        await api.ExecuteAsync(
+            "insert into detalle_carrito (carrito_id, tipo_item, cantidad, precio_unitario, asiento_id) " +
+            "select @cart, 'boleto', 1, 80, min(asiento_id) from asiento where funcion_id = @id", new { cart, id });
+        try
+        {
+            object Body(string startTime, bool active) => new
+            {
+                version = screening.GetProperty("version").GetInt64(), roomId = screening.GetProperty("room").GetProperty("id").GetString(),
+                date, startTime, projection = "2d", language = "es", active
+            };
+            var refused = await admin.PutAsync($"screenings/{id}", Body("10:00", false));
+            refused.ExpectProblem(HttpStatusCode.Conflict, "RESOURCE_IN_USE");
+            Assert.Contains("comprando", refused.Text("detail"));
+            (await admin.PutAsync($"screenings/{id}", Body("11:00", true))).ExpectProblem(HttpStatusCode.Conflict, "RESOURCE_IN_USE");
+            Assert.True(await api.ScalarAsync<bool>("select activa from funcion where funcion_id = @id", new { id }));
+
+            // Cambiar solo el idioma no le quita nada a quien está comprando.
+            (await admin.PutAsync($"screenings/{id}", new
+            {
+                version = screening.GetProperty("version").GetInt64(), roomId = screening.GetProperty("room").GetProperty("id").GetString(),
+                date, startTime = "10:00", projection = "2d", language = "sub", active = true
+            })).Expect(HttpStatusCode.OK);
+        }
+        finally
+        {
+            await api.ExecuteAsync("delete from detalle_carrito where carrito_id = @cart; delete from carrito where carrito_id = @cart", new { cart });
+        }
+    }
+
+    [Fact]
     public async Task Mover_una_funcion_encima_de_otra_da_conflicto_de_horario()
     {
         using var admin = await api.SignedInAsync(ApiFixture.Admin);

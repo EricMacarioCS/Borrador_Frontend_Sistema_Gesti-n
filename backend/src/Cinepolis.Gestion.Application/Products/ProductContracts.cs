@@ -16,9 +16,10 @@ public sealed record ProductDto(
 public sealed record OptionInput(string? Id, string? ApiId, string? Name, MoneyInput? Extra, bool? IsDefault);
 public sealed record RuleInput(string? Id, string? Title, string? Kind, int? Min, int? Max, IReadOnlyList<OptionInput>? Options, string? Group = null, int? GroupOrder = null);
 
+/// <param name="SellNewInComplexes">Al editar: pone a la venta las opciones nuevas en los complejos que ya tienen el producto en su menú.</param>
 public sealed record ProductInput(
     long? Version, string? ApiId, string? Name, string? Description, string? ImageUrl, string? CategoryId, string? Structure,
-    IReadOnlyList<RuleInput>? Rules);
+    IReadOnlyList<RuleInput>? Rules, bool? SellNewInComplexes = null);
 
 public sealed record OptionSettingDto(string OptionId, bool Active, MoneyDto Extra);
 public sealed record CatalogEntryDto(string ComplexId, long Version, ProductDto Product, MoneyDto Price, bool Available, IReadOnlyList<OptionSettingDto> OptionSettings);
@@ -42,6 +43,8 @@ public sealed record RuleWrite(int? Id, string Title, string Kind, int Min, int 
 public sealed record OptionWrite(int? Id, string ApiId, string Name, decimal Extra, bool IsDefault);
 
 public sealed record OptionSettingRecord(int OptionId, bool Active, decimal Extra);
+/// <summary>Menú de un complejo que tiene el producto, con las opciones que tienen renglón en él (activas o agotadas).</summary>
+public sealed record ProductCatalogRecord(int CatalogId, IReadOnlySet<int> ListedOptionIds);
 public sealed record CatalogEntryRecord(int DetailId, long Version, int ProductId, decimal Price, bool Available, IReadOnlyList<OptionSettingRecord> Settings);
 public sealed record PriceChangeRecord(int Id, string ProductName, decimal Previous, decimal Current, DateTime ChangedAt);
 
@@ -71,11 +74,15 @@ public interface ICatalogRepository
     /// <summary>Catálogo vigente del complejo (el primero). Si no hay y se pide, se crea.</summary>
     Task<int?> CatalogIdAsync(int complexId, bool createIfMissing, CancellationToken ct);
     Task<IReadOnlyList<CatalogEntryRecord>> EntriesAsync(int catalogId, int? productId, CancellationToken ct);
+    /// <summary>Todos los menús (de cualquier complejo) que tienen el producto.</summary>
+    Task<IReadOnlyList<ProductCatalogRecord>> ProductCatalogsAsync(int productId, CancellationToken ct);
     Task<long?> LockEntryAsync(int detailId, CancellationToken ct);
     Task<int> InsertEntryAsync(int catalogId, int productId, decimal price, bool available, CancellationToken ct);
     Task UpdateEntryAsync(int detailId, decimal price, bool available, CancellationToken ct);
     Task SetAvailabilityAsync(int detailId, bool available, CancellationToken ct);
     Task UpsertOptionSettingsAsync(int catalogId, IReadOnlyList<OptionSettingRecord> settings, CancellationToken ct);
+    /// <summary>Quita las opciones del menú del complejo: sin renglón, el sitio no las muestra.</summary>
+    Task RemoveOptionSettingsAsync(int catalogId, IReadOnlyList<int> optionIds, CancellationToken ct);
     Task DeleteEntryAsync(int detailId, int catalogId, IReadOnlyList<int> optionIds, CancellationToken ct);
     Task<IReadOnlyList<PriceChangeRecord>> PriceHistoryAsync(int complexId, int limit, CancellationToken ct);
 }

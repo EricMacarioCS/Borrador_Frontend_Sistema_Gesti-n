@@ -74,7 +74,7 @@ export function movieJson(state: MockState, movie: MovieRec, now: number): Movie
     durationMinutes: movie.durationMinutes, synopsis: movie.synopsis, category: movie.category, isSpecialEvent: movie.isSpecialEvent,
     media: { posterUrl: movie.posterUrl, bannerUrl: movie.bannerUrl, trailerUrl: movie.trailerUrl }, vistaId: movie.vistaId,
     cast: movie.cast,
-    upcomingScreenings: upcoming(state, now, s => s.movieId === movie.id).length,
+    upcomingScreenings: upcoming(state, now, s => s.movieId === movie.id && s.active).length,
     ...showing(state, movie, now)
   }
 }
@@ -116,7 +116,11 @@ export function catalogJson(state: MockState, complexId: string, entry: CatalogR
   const product = state.products.find(p => p.id === entry.productId)!
   return {
     complexId, version: entry.version, product: productJson(state, product), price: money(entry.priceCents), available: entry.available,
-    optionSettings: entry.options.map(option => ({ optionId: option.optionId, active: option.active, extra: money(option.extraCents) }))
+    // Como el servidor (y la web): una opción sin ajuste en el complejo no se vende ahí.
+    optionSettings: product.rules.flatMap(rule => rule.options).map(option => {
+      const own = entry.options.find(o => o.optionId === option.id)
+      return { optionId: option.id, active: own?.active ?? false, extra: money(own?.extraCents ?? option.extraCents) }
+    })
   }
 }
 

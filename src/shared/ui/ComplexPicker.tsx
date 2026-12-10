@@ -19,13 +19,19 @@ interface Props {
   label?: string
   id?: string
   className?: string
+  /** Solo estos complejos (por ejemplo, los elegidos en un formulario). Sin él, todos los de la cuenta. */
+  ids?: string[]
+  /** A todo lo ancho de su campo, para formularios. */
+  block?: boolean
 }
 
-export default function ComplexPicker({ value, onChange, allLabel, label = 'Complejo', id, className }: Props) {
+export default function ComplexPicker({ value, onChange, allLabel, label = 'Complejo', id, className, ids, block }: Props) {
   const store = useSession()
   const autoId = useId()
   const listId = `${id ?? autoId}-lista`
   const [open, setOpen] = useState(false)
+  /** Dónde va la lista: dentro de una ventana modal (<dialog>) va en la ventana; en <body> quedaría detrás de ella. */
+  const [host, setHost] = useState<HTMLElement | null>(null)
   const [query, setQuery] = useState('')
   const [active, setActive] = useState(0)
   const root = useRef<HTMLDivElement>(null)
@@ -52,9 +58,10 @@ export default function ComplexPicker({ value, onChange, allLabel, label = 'Comp
     return () => { window.removeEventListener('resize', update); window.removeEventListener('scroll', update, true) }
   }, [open])
 
-  const selected = store.complexes.find(complex => complex.id === value)
+  const complexes = ids ? store.complexes.filter(complex => ids.includes(complex.id)) : store.complexes
+  const selected = complexes.find(complex => complex.id === value)
   const term = normalizeText(query.trim())
-  const matches = store.complexes.filter(complex => !term || normalizeText(`${complex.name} ${complex.cityName}`).includes(term))
+  const matches = complexes.filter(complex => !term || normalizeText(`${complex.name} ${complex.cityName}`).includes(term))
   const groups = useMemo(() => {
     const byCity = new Map<string, typeof matches>()
     for (const complex of matches) byCity.set(complex.cityName, [...(byCity.get(complex.cityName) ?? []), complex])
@@ -92,13 +99,16 @@ export default function ComplexPicker({ value, onChange, allLabel, label = 'Comp
   }
 
   const title = selected?.name ?? allLabel ?? 'Elige un complejo'
-  const hint = selected ? selected.cityName : allLabel ? `${store.complexes.length} complejos` : ''
+  const hint = selected ? selected.cityName : allLabel ? `${complexes.length} complejos` : ''
   let index = 0
 
   return (
-    <div ref={root} className={`cpick${open ? ' is-open' : ''}${className ? ` ${className}` : ''}`} onKeyDown={event => { if (event.key === 'Escape') setOpen(false) }}>
+    <div ref={root} className={`cpick${block ? ' cpick-block' : ''}${open ? ' is-open' : ''}${className ? ` ${className}` : ''}`} onKeyDown={event => { if (event.key === 'Escape') setOpen(false) }}>
       <button ref={trigger} id={id} type="button" className="cpick-trigger" aria-haspopup="listbox" aria-expanded={open} aria-controls={listId} aria-label={`${label}: ${title}`}
-        onClick={() => { if (!open) setActive(Math.max(0, options.indexOf(value))); setOpen(!open) }}>
+        onClick={event => {
+          if (!open) { setActive(Math.max(0, options.indexOf(value))); setHost(event.currentTarget.closest('dialog') ?? document.body) }
+          setOpen(!open)
+        }}>
         <span className="cpick-pin" aria-hidden="true">{selected ? (selected.kind === 'vip' ? <Crown size={16} /> : <MapPin size={16} />) : <Network size={16} />}</span>
         <span className="cpick-text">
           <strong>{title}</strong>
@@ -107,7 +117,7 @@ export default function ComplexPicker({ value, onChange, allLabel, label = 'Comp
         <ChevronDown size={18} className="cpick-chevron" aria-hidden="true" />
       </button>
 
-      {open && createPortal(
+      {open && host && createPortal(
         <div ref={pop} className="cpick-pop" style={place} role="dialog" aria-label={`Elegir ${label.toLowerCase()}`} onKeyDown={onKey}>
           <div className="cpick-head">
             <span>Elige un complejo</span>
@@ -144,7 +154,7 @@ export default function ComplexPicker({ value, onChange, allLabel, label = 'Comp
             {!options.length && <p className="cpick-empty">Ningún complejo coincide con «{query}».</p>}
           </div>
         </div>,
-        document.body
+        host
       )}
     </div>
   )

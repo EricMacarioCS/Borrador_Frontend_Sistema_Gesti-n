@@ -100,10 +100,10 @@ export default function FoliosPanel({ canEdit }: { canEdit: boolean }) {
                       <td><span className={`fol-status is-${f.status}`}>{STATUS_LABEL[f.status]}</span></td>
                       {canEdit && (
                         <td className="actions-col">
-                          {f.status === 'active' && (
+                          {f.status !== 'expired' && (
                             <div className="row-actions">
-                              <button type="button" className="action" aria-label={`Cambiar el folio ${f.code}`} onClick={() => setEditing(f)}><CalendarClock size={15} /> Cambiar</button>
-                              <button type="button" className="action danger" aria-label={`Cancelar el folio ${f.code}`} disabled={cancel.isPending} onClick={() => void askCancel(f)}><Ban size={15} /> Cancelar</button>
+                              <button type="button" className="action" aria-label={`Cambiar el folio ${f.code}`} onClick={() => setEditing(f)}><CalendarClock size={15} /> {f.status === 'used' ? 'Dar más usos' : 'Cambiar'}</button>
+                              {f.status === 'active' && <button type="button" className="action danger" aria-label={`Cancelar el folio ${f.code}`} disabled={cancel.isPending} onClick={() => void askCancel(f)}><Ban size={15} /> Cancelar</button>}
                             </div>
                           )}
                         </td>
@@ -124,7 +124,7 @@ export default function FoliosPanel({ canEdit }: { canEdit: boolean }) {
   )
 }
 
-/** Cambiar vencimiento o usos de un folio activo; los usos no bajan de los que ya tiene. */
+/** Cambiar vencimiento o usos de un folio activo o usado; los usos no bajan de los que ya tiene. Con más usos, un usado vuelve a activo. */
 function FolioEditDialog({ folio, onClose }: { folio: Folio | null; onClose: () => void }) {
   const store = useSession()
   const { promotions: port } = useServices()
@@ -164,7 +164,10 @@ function FolioEditDialog({ folio, onClose }: { folio: Folio | null; onClose: () 
       </>}>
       {folio && (
         <div className="fol-form">
-          <p className="muted small">De {folio.promotionName}. Se ha usado {folio.uses} {folio.uses === 1 ? 'vez' : 'veces'}.</p>
+          <p className="muted small">
+            De {folio.promotionName}. Se ha usado {folio.uses} {folio.uses === 1 ? 'vez' : 'veces'}.
+            {folio.status === 'used' && ' Ya llegó a su máximo: súbelo para que se pueda volver a usar.'}
+          </p>
           <div className="field">
             <label htmlFor={`${id}-expires`}>Vence</label>
             <input id={`${id}-expires`} type="date" className="input" min={store.today()} value={expiresOn} onChange={e => setExpiresOn(e.target.value)} />

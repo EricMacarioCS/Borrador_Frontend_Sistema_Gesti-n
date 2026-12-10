@@ -25,6 +25,10 @@ public sealed class PostgresExceptionTranslator : IExceptionTranslator
             // Los disparadores (por ejemplo, trg_check_funcion_formato_sala) avisan con RAISE EXCEPTION.
             PostgresErrorCodes.RaiseException => Fail.Validation(pg.MessageText),
             PostgresErrorCodes.LockNotAvailable => Fail.InUse("Otro usuario está modificando el mismo registro. Inténtalo de nuevo."),
+            // Dos cambios simultáneos se bloquearon entre sí (por ejemplo, editar una función mientras otro programa en esa sala):
+            // Postgres cancela uno y no se guardó nada de él.
+            PostgresErrorCodes.DeadlockDetected or PostgresErrorCodes.SerializationFailure =>
+                Fail.InUse("Otro usuario estaba guardando cambios en lo mismo al mismo tiempo. No se guardó nada: inténtalo de nuevo."),
             _ => null
         };
     }

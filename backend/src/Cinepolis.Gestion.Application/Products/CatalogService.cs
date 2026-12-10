@@ -41,13 +41,7 @@ public sealed class CatalogService(
                 return new OptionSettingRecord(optionId, s.Active != false, Money.ToPesos(MoneyInput.Read(s.Extra, "Un precio adicional", "optionSettings")));
             }).DistinctBy(s => s.OptionId).ToList();
 
-            // Cada regla obligatoria debe conservar suficientes opciones activas.
-            foreach (var rule in product.Rules)
-            {
-                var active = rule.Options.Count(o => settings.FirstOrDefault(s => s.OptionId == o.Id)?.Active ?? true);
-                var needed = Math.Max(rule.Min, 1);
-                if (active < needed) throw Fail.Validation($"{rule.Title}: deja al menos {needed} opción activa.", "optionSettings");
-            }
+            // Qué opciones se venden lo decide el personal; si el producto ya no se puede armar, lo marca no disponible a mano.
 
             var catalogId = (await catalogs.CatalogIdAsync(complex, createIfMissing: true, token))!.Value;
             var entry = (await catalogs.EntriesAsync(catalogId, productKey, token)).SingleOrDefault();
@@ -72,7 +66,16 @@ public sealed class CatalogService(
                 detailId = await catalogs.InsertEntryAsync(catalogId, productKey, price, available, token);
                 await audit.RecordAsync("Dulcería", $"Agregó {product.Name} al catálogo del complejo.", "detalle_catalogo", detailId.ToString(), AuditAction.Insert, token);
             }
-            await catalogs.UpsertOptionSettingsAsync(catalogId, settings, token);
+            // El sitio no muestra una opción sin renglón en disponibilidad_modificador y muestra «Agotado» la de renglón
+            // apagado; si toda una pregunta obligatoria queda así, el combo sale agotado. Por eso lo apagado en una
+            // pregunta que sigue a la venta conserva su renglón (sale «Agotado»), y una pregunta apagada completa se
+            // quita del menú (desaparece). Una opción que nunca estuvo en el menú del complejo sigue sin renglón.
+            var ruleOf = product.Rules.SelectMany(r => r.Options.Select(o => (Option: o.Id, Rule: r.Id))).ToDictionary(x => x.Option, x => x.Rule);
+            var selling = settings.Where(s => s.Active).Select(s => ruleOf[s.OptionId]).ToHashSet();
+            var listed = (entry?.Settings ?? []).Select(s => s.OptionId).ToHashSet();
+            bool Keep(OptionSettingRecord s) => s.Active || (selling.Contains(ruleOf[s.OptionId]) && listed.Contains(s.OptionId));
+            await catalogs.UpsertOptionSettingsAsync(catalogId, settings.Where(Keep).ToList(), token);
+            await catalogs.RemoveOptionSettingsAsync(catalogId, settings.Where(s => !Keep(s)).Select(s => s.OptionId).ToList(), token);
             return detailId;
         }, ct);
         return await GetAsync(complex, productKey, ct);
@@ -108,8 +111,9 @@ public sealed class CatalogService(
             var entry = (await catalogs.EntriesAsync(catalogId, productKey, token)).SingleOrDefault() ?? throw Fail.NotFound();
             var current = await catalogs.LockEntryAsync(entry.DetailId, token) ?? throw Fail.NotFound();
             if (current != version) throw Fail.VersionConflict(current);
+            var product = (await products.ProductsAsync(productKey, token)).Single();
             await catalogs.SetAvailabilityAsync(entry.DetailId, available, token);
-            var name = (await products.ProductsAsync(productKey, token)).Single().Name;
+            var name = product.Name;
             await audit.RecordAsync("Dulcería", $"Marcó {name} como {(available ? "disponible" : "no disponible")}.", "detalle_catalogo",
                 entry.DetailId.ToString(), AuditAction.Update, token);
             return true;
@@ -140,10 +144,11 @@ public sealed class CatalogService(
         {
             var product = all[entry.ProductId];
             var settings = entry.Settings.ToDictionary(s => s.OptionId);
-            // Una opción sin ajuste en el complejo está activa con el precio adicional de la cadena.
+            // Una opción sin renglón en disponibilidad_modificador no sale en el sitio. Su precio adicional es el de la
+            // cadena, que se copia si alguien la activa. Un renglón apagado (de la importación) también cuenta como no vendida.
             var optionSettings = product.Rules.SelectMany(r => r.Options).Select(o => settings.TryGetValue(o.Id, out var s)
                 ? new OptionSettingDto(o.Id.ToString(), s.Active, MoneyDto.FromPesos(s.Extra))
-                : new OptionSettingDto(o.Id.ToString(), true, MoneyDto.FromPesos(o.Extra))).ToList();
+                : new OptionSettingDto(o.Id.ToString(), false, MoneyDto.FromPesos(o.Extra))).ToList();
             return new CatalogEntryDto(complexId.ToString(), entry.Version,
                 ProductMapper.ToDto(product),
                 MoneyDto.FromPesos(entry.Price), entry.Available, optionSettings);

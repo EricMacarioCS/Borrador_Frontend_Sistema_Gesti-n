@@ -123,7 +123,10 @@ public sealed partial class FoliosService(IFolioRepository folios, ICurrentUser 
         }, ct);
     }
 
-    /// <summary>Cambia el vencimiento o los usos máximos (nunca por debajo de los usos que ya tiene).</summary>
+    /// <summary>
+    /// Cambia el vencimiento o los usos máximos (nunca por debajo de los usos que ya tiene). Un folio usado al que se le
+    /// suben los usos vuelve a activo; uno vencido o cancelado ya no se cambia.
+    /// </summary>
     public async Task<FolioDto> UpdateAsync(string routeId, FolioUpdateInput input, CancellationToken ct)
     {
         user.RequireChain(ChainOnly);
@@ -131,9 +134,11 @@ public sealed partial class FoliosService(IFolioRepository folios, ICurrentUser 
         var version = Input.Version(input.Version);
         var expiresOn = ClockTime.ParseOptionalDate(input.ExpiresOn, "expiresOn", "Vencimiento");
         var maxUses = ReadMaxUses(input.MaxUses, input.Unlimited);
+        if (expiresOn < clock.Today) throw Fail.Validation("El vencimiento ya pasó.", "expiresOn");
         await unitOfWork.InTransactionAsync(async token =>
         {
             var folio = await LockEditableAsync(id, version, token);
+            if (folio.Status == "vencido") throw Fail.InUse("El folio está vencido o cancelado: ya no se cambia.");
             if (maxUses < folio.Uses) throw Fail.Validation($"Ya se usó {folio.Uses} {(folio.Uses == 1 ? "vez" : "veces")}: el máximo no puede ser menor.", "maxUses");
             await folios.UpdateAsync(id, expiresOn, maxUses, token);
             await audit.RecordAsync("Promociones", $"Cambió el folio {folio.Code}.", "folio", id.ToString(), AuditAction.Update, token,

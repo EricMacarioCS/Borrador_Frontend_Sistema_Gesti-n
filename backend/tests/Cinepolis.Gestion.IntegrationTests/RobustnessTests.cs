@@ -125,6 +125,27 @@ public sealed class RobustnessTests(ApiFixture api)
         var updated = (await admin.PutAsync($"folios/{folio.Text("id")}", new { version = current.GetProperty("version").GetInt64(), maxUses = 2 })).Expect(HttpStatusCode.OK);
         // Llegó a su máximo: queda usado.
         Assert.Equal("used", updated.Text("status"));
+
+        // Al darle más usos vuelve a activo, y la página web lo puede seguir aceptando.
+        var reopened = (await admin.PutAsync($"folios/{folio.Text("id")}", new { version = updated.Body.GetProperty("version").GetInt64(), maxUses = 4 })).Expect(HttpStatusCode.OK);
+        Assert.Equal("active", reopened.Text("status"));
+        Assert.Equal("activo", await api.ScalarAsync<string>("select estado from folio where folio_id = @id", new { id = int.Parse(folio.Text("id")) }));
+    }
+
+    [Fact]
+    public async Task Un_folio_no_se_cambia_a_una_fecha_pasada_ni_despues_de_cancelado()
+    {
+        using var admin = await api.SignedInAsync(ApiFixture.Admin);
+        var promotionId = (await admin.PostAsync("promotions", Promotion(TestData.Unique("Vencimiento")))).Expect(HttpStatusCode.Created).Text("id");
+        var folio = (await admin.PostAsync("folios", new { kind = "promotional", use = "tickets", promotionId })).Expect(HttpStatusCode.Created);
+        var version = folio.Body.GetProperty("version").GetInt64();
+
+        (await admin.PutAsync($"folios/{folio.Text("id")}", new { version, expiresOn = TestData.Date(-1), maxUses = 1 }))
+            .ExpectProblem(HttpStatusCode.UnprocessableEntity, "VALIDATION_FAILED");
+        var cancelled = (await admin.PutAsync($"folios/{folio.Text("id")}/cancel", new { version })).Expect(HttpStatusCode.OK);
+        Assert.Equal("expired", cancelled.Text("status"));
+        (await admin.PutAsync($"folios/{folio.Text("id")}", new { version = cancelled.Body.GetProperty("version").GetInt64(), maxUses = 3 }))
+            .ExpectProblem(HttpStatusCode.Conflict, "RESOURCE_IN_USE");
     }
 
     [Fact]
@@ -167,6 +188,69 @@ public sealed class RobustnessTests(ApiFixture api)
         (await admin.PostAsync("folios", new { code = code.ToLowerInvariant(), kind = "promotional", use = "tickets", promotionId })).ExpectProblem(HttpStatusCode.Conflict, "DUPLICATE");
     }
 
+    [Fact]
+    public async Task La_ocupacion_se_mide_con_los_asientos_de_la_funcion_aunque_la_sala_haya_cambiado_de_plano()
+    {
+        using var admin = await api.SignedInAsync(ApiFixture.Admin);
+        var movieId = (await TestData.CreateMovieAsync(admin, TestData.Unique("Plano viejo"))).Text("id");
+        var room = await api.ScalarAsync<int>("select sala_id from sala where complejo_id = 1 order by sala_id limit 1");
+        var capacity = await api.ScalarAsync<int>("select capacidad_asientos from sala where sala_id = @room", new { room });
+        // Una función de ayer que se programó con un plano más grande que el actual de la sala (como pasó en Vice City):
+        // asientos de más, y uno bloqueado que no cuenta.
+        var screening = await api.ScalarAsync<int>("""
+            insert into funcion (fecha_funcion, hora_inicio, hora_termino, idioma, formato_id, sala_id, pelicula_id, activa)
+            values (@day, '05:00', '06:40', 'Español', (select min(formato_id) from formato_sala), @room, @movie, true)
+            returning funcion_id
+            """, new { day = TestData.Today.AddDays(-1), room, movie = int.Parse(movieId) });
+        try
+        {
+            await api.ExecuteAsync("""
+                insert into asiento (fila, columna, tipo_asiento, estado, funcion_id)
+                select 'Z', g, 'Tradicional', case when g = 1 then 'bloqueado' else 'disponible' end, @screening
+                from generate_series(1, @n) g
+                """, new { screening, n = capacity + 6 });
+
+            // La base ya le genera a la función los asientos del plano actual (trigger); con los de arriba tiene de más.
+            var own = await api.ScalarAsync<int>("select count(*) from asiento where funcion_id = @screening and estado <> 'bloqueado'", new { screening });
+            Assert.True(own > capacity);
+
+            var stats = (await admin.GetAsync($"stats?from={TestData.Date(-1)}&to={TestData.Date(-1)}&complexId=1")).Expect(HttpStatusCode.OK).Body;
+            var movie = stats.GetProperty("movies").EnumerateArray().Single(m => m.GetProperty("movieId").GetString() == movieId);
+            Assert.Equal(own, movie.GetProperty("figures").GetProperty("seats").GetInt32());
+        }
+        finally
+        {
+            await api.ExecuteAsync("delete from asiento where funcion_id = @screening; delete from funcion where funcion_id = @screening", new { screening });
+        }
+    }
+
+    [Fact]
+    public async Task La_ocupacion_de_hoy_no_cuenta_las_funciones_que_todavia_no_empiezan()
+    {
+        using var admin = await api.SignedInAsync(ApiFixture.Admin);
+        var movieId = (await TestData.CreateMovieAsync(admin, TestData.Unique("Esta noche"))).Text("id");
+        var room = await api.ScalarAsync<int>("select sala_id from sala where complejo_id = 1 order by sala_id limit 1");
+        // Una de ayer (ya pasó) y una de hoy a las 23:59 (todavía no empieza, salvo que la prueba corra en ese minuto).
+        var ids = new List<int>();
+        foreach (var (day, start) in new[] { (TestData.Today.AddDays(-1), "06:00"), (TestData.Today, "23:59") })
+            ids.Add(await api.ScalarAsync<int>("""
+                insert into funcion (fecha_funcion, hora_inicio, hora_termino, idioma, formato_id, sala_id, pelicula_id, activa)
+                values (@day, @start::time, @start::time + interval '100 minutes', 'Español', (select min(formato_id) from formato_sala), @room, @movie, true)
+                returning funcion_id
+                """, new { day, start, room, movie = int.Parse(movieId) }));
+        try
+        {
+            var stats = (await admin.GetAsync($"stats?from={TestData.Date(-1)}&to={TestData.Date(0)}&complexId=1")).Expect(HttpStatusCode.OK).Body;
+            var movie = stats.GetProperty("movies").EnumerateArray().Single(m => m.GetProperty("movieId").GetString() == movieId);
+            Assert.Equal(1, movie.GetProperty("figures").GetProperty("screenings").GetInt32());
+            Assert.Equal(1, movie.GetProperty("figures").GetProperty("empty").GetInt32());
+        }
+        finally
+        {
+            await api.ExecuteAsync("delete from asiento where funcion_id = any(@ids); delete from funcion where funcion_id = any(@ids)", new { ids = ids.ToArray() });
+        }
+    }
+
     /* Banners */
 
     [Fact]
@@ -176,8 +260,9 @@ public sealed class RobustnessTests(ApiFixture api)
         var promotionId = (await admin.PostAsync("promotions", Promotion(TestData.Unique("Se termina")))).Expect(HttpStatusCode.Created).Text("id");
         var banner = (await admin.PostAsync("banners", Banner(TestData.Unique("Ligado"), promotionId))).Expect(HttpStatusCode.Created);
         // La promoción termina después (por ejemplo, con «Terminar hoy» de ayer).
-        await api.ExecuteAsync("update promocion set fecha_inicio_vigencia = current_date - 10, fecha_fin_vigencia = current_date - 1 where promocion_id = @id",
-            new { id = int.Parse(promotionId) });
+        // Fechas del negocio (México), no current_date de la base, que va en UTC y de noche ya es mañana.
+        await api.ExecuteAsync("update promocion set fecha_inicio_vigencia = @from, fecha_fin_vigencia = @to where promocion_id = @id",
+            new { id = int.Parse(promotionId), from = TestData.Today.AddDays(-10), to = TestData.Today.AddDays(-1) });
 
         (await admin.PutAsync($"banners/{banner.Text("id")}", new { version = banner.Version, title = "Ligado editado", imageUrl = "https://example.test/banner.jpg",
             targetUrl = "/x", startsOn = TestData.Date(0), endsOn = TestData.Date(10), active = true, appliesToAll = true, complexIds = Array.Empty<string>(), promotionId }))

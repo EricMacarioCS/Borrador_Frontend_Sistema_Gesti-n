@@ -11,6 +11,8 @@ import StateView from '@/shared/ui/StateView'
 import { addDays, formatDate } from '@/shared/lib/datetime'
 import { normalizeText } from '@/shared/lib/text'
 import './ScreeningsView.css'
+import ComplexPicker from '@/shared/ui/ComplexPicker'
+import { initialListComplex, rememberListComplex } from './lastComplex'
 
 const RANGES = [{ days: 1, label: 'Hoy' }, { days: 7, label: '7 días' }, { days: 14, label: '14 días' }]
 
@@ -21,7 +23,7 @@ export default function ScreeningsView() {
 
   const [from, setFrom] = useState(today)
   const [to, setTo] = useState(addDays(today, 6))
-  const [complexId, setComplexId] = useState('')
+  const [complexId, setComplexId] = useState(() => initialListComplex(store.complexes.map(c => c.id)))
   const [projection, setProjection] = useState('')
   const [search, setSearch] = useState('')
   const [editing, setEditing] = useState<Screening | null>(null)
@@ -65,11 +67,8 @@ export default function ScreeningsView() {
 
       <div className="panel filters">
         <div className="field">
-          <label htmlFor="f-complejo">Complejo</label>
-          <select id="f-complejo" value={complexId} onChange={e => setComplexId(e.target.value)} className="select">
-            <option value="">Todos</option>
-            {store.complexes.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-          </select>
+          <span className="field-label">Complejo</span>
+          <ComplexPicker id="f-complejo" value={complexId} onChange={next => { setComplexId(next); rememberListComplex(next) }} allLabel="Todos los complejos" />
         </div>
         <div className="field">
           <label htmlFor="f-proyeccion">Proyección</label>

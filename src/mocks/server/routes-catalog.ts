@@ -256,7 +256,7 @@ route('PUT', '/movies/:id', 'movies.manage', ctx => {
   const movie = ctx.state.movies.find(m => m.id === ctx.params[0]) ?? fail(404, 'NOT_FOUND')
   checkVersion(movie, body(ctx).version)
   const next = readMovie(ctx, movie)
-  const scheduled = upcoming(ctx.state, ctx.now, s => s.movieId === movie.id)
+  const scheduled = upcoming(ctx.state, ctx.now, s => s.movieId === movie.id && s.active)
   if (scheduled.length && next.durationMinutes !== movie.durationMinutes) {
     fail(409, 'RESOURCE_IN_USE', `Tiene ${scheduled.length} funciones programadas. Retíralas para cambiar la duración.`)
   }
@@ -268,10 +268,10 @@ route('PUT', '/movies/:id', 'movies.manage', ctx => {
 route('DELETE', '/movies/:id', 'movies.manage', ctx => {
   const movie = ctx.state.movies.find(m => m.id === ctx.params[0]) ?? fail(404, 'NOT_FOUND')
   checkVersion(movie, Number(ctx.request.query.get('version')))
-  const scheduled = upcoming(ctx.state, ctx.now, s => s.movieId === movie.id)
+  const scheduled = upcoming(ctx.state, ctx.now, s => s.movieId === movie.id && s.active)
   if (scheduled.length) fail(409, 'RESOURCE_IN_USE', `Tiene ${scheduled.length} funciones programadas. Retíralas primero en Funciones y horarios.`)
   if (ctx.state.screenings.some(s => s.movieId === movie.id)) {
-    fail(409, 'RESOURCE_IN_USE', 'Tiene funciones pasadas con ventas registradas. Se conserva como historial.')
+    fail(409, 'RESOURCE_IN_USE', 'Tiene funciones pasadas o desactivadas: se conserva como historial. Las desactivadas sin ventas se pueden retirar en Funciones y horarios.')
   }
   ctx.state.movies = ctx.state.movies.filter(m => m.id !== movie.id)
   logActivity(ctx, 'Películas', `Retiró ${movie.title} del catálogo.`)

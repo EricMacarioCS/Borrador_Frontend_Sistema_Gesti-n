@@ -57,7 +57,7 @@ function problemsOf(d: Draft): string[] {
     if (!rule.title.trim()) list.push(`${where}: escribe el título que verá el cliente.`)
     if (!(rule.min >= 0 && rule.max >= 1 && rule.min <= rule.max)) list.push(`${where}: el mínimo debe ser menor o igual al máximo.`)
     if (rule.options.some(o => !o.name.trim())) list.push(`${where}: hay opciones sin nombre.`)
-    if (rule.options.some(o => o.extraCents === null)) list.push(`${where}: revisa los precios adicionales.`)
+    if (rule.options.some(o => o.extraCents === null)) list.push(`${where}: hay un precio adicional que no se acepta (negativo o mal escrito).`)
     if (rule.min > rule.options.length) list.push(`${where}: pide más opciones de las que existen.`)
     // La base no admite dos reglas con el mismo título y tipo dentro del mismo componente.
     const key = JSON.stringify([rule.groupKey, rule.title.trim(), rule.kind])
@@ -74,7 +74,7 @@ export default function ProductDialog({ open, product, onClose }: { open: boolea
   const id = useId()
   const { draft, setDraft, update, dirty, touched, setTouched } = useDraft<Draft>(open, () => product
     ? { apiId: product.apiId, name: product.name, description: product.description, imageUrl: product.imageUrl, categoryId: product.category.id,
-        structure: product.structure, rules: clone(product.rules).map(rule => ({ ...rule, groupKey: groupKey(rule) })) }
+        structure: product.structure, rules: clone(product.rules).map(rule => ({ ...rule, groupKey: groupKey(rule) })), sellNewInComplexes: true }
     : { ...blank(), categoryId: categories.data?.[0]?.id ?? '' })
 
   const setRules = (change: (rules: RuleDraft[]) => RuleDraft[]) => setDraft(current => ({ ...current, rules: change(current.rules) }))
@@ -181,7 +181,7 @@ export default function ProductDialog({ open, product, onClose }: { open: boolea
             aria-label={`Quitar la regla ${rule.title || r + 1}`} onClick={() => setRules(rules => rules.filter(item => item !== rule))}><Trash2 size={16} /></button>
         </div>
         <table className="data options">
-          <thead><tr><th>Opción</th><th>Precio adicional</th><th>Predeterminada</th>{showVista && <th>ID en Vista</th>}<th className="actions-col"><span className="visually-hidden">Quitar</span></th></tr></thead>
+          <thead><tr><th>Opción</th><th>Adicional sugerido</th><th>Predeterminada</th>{showVista && <th>ID en Vista</th>}<th className="actions-col"><span className="visually-hidden">Quitar</span></th></tr></thead>
           <tbody>
             {rule.options.map((option, o) => (
               <tr key={option.id}>
@@ -206,12 +206,16 @@ export default function ProductDialog({ open, product, onClose }: { open: boolea
   }
 
   const problems = problemsOf(draft)
+  /* Lo nuevo de un producto que ya está en menús nace sin renglón en ellos: el sitio no lo muestra hasta activarlo. */
+  const newOptions = product ? draft.rules.flatMap(rule => rule.options).filter(o => o.id.startsWith('tmp-')).length : 0
+  const offerSell = newOptions > 0 && (product?.complexCount ?? 0) > 0
+  const sellNew = offerSell && draft.sellNewInComplexes !== false
 
   const save = useMutation({
     mutationFn: () => {
       const d = draft
       const input: ProductInput = {
-        ...d, name: d.name.trim(), description: d.description.trim(), imageUrl: d.imageUrl?.trim() || null, apiId: d.apiId?.trim() || null,
+        ...d, sellNewInComplexes: sellNew, name: d.name.trim(), description: d.description.trim(), imageUrl: d.imageUrl?.trim() || null, apiId: d.apiId?.trim() || null,
         rules: d.rules.map(({ groupKey: _key, ...rule }) => ({
           ...rule, title: rule.title.trim(), group: rule.group?.trim() || null,
           options: rule.options.map(o => ({ ...o, name: o.name.trim(), extraCents: o.extraCents ?? 0 }))
@@ -223,7 +227,10 @@ export default function ProductDialog({ open, product, onClose }: { open: boolea
       void queryClient.invalidateQueries({ queryKey: keys.products() })
       void queryClient.invalidateQueries({ queryKey: ['catalog'] })
       void queryClient.invalidateQueries({ queryKey: keys.activity() })
-      toast(product ? `${saved.name} se actualizó en toda la cadena.` : `${saved.name} se creó. Agrégalo al catálogo de cada complejo.`)
+      toast(!product ? `${saved.name} se creó. Agrégalo al catálogo de cada complejo.`
+        : sellNew ? `${saved.name} se actualizó en toda la cadena y lo nuevo quedó a la venta en los complejos que ya lo venden.`
+          : offerSell ? `${saved.name} se actualizó. Lo nuevo no sale en el sitio hasta activarlo en el menú de cada complejo.`
+            : `${saved.name} se actualizó en toda la cadena.`)
       close()
     },
     onError: toastError
@@ -242,7 +249,7 @@ export default function ProductDialog({ open, product, onClose }: { open: boolea
         <button type="submit" form={`${id}-form`} className="btn btn-primary" disabled={save.isPending}>{save.isPending ? 'Guardando…' : 'Guardar producto'}</button>
       </>}>
       <form id={`${id}-form`} className="form-grid product-form" noValidate onSubmit={submit}>
-        <p className="notice full small">Nombre, opciones y reglas son iguales en todos los complejos. Precio y disponibilidad se definen en el catálogo de cada complejo.</p>
+        <p className="notice full small">Nombre, opciones y reglas son iguales en todos los complejos. Precio, disponibilidad y precio adicional de cada opción se definen en el menú de cada complejo; el precio adicional de aquí es el sugerido al agregarlo a un menú.</p>
         <div className="field">
           <label htmlFor={`${id}-name`}>Nombre *</label>
           <input id={`${id}-name`} value={draft.name} onChange={e => update({ name: e.target.value })} className="input" maxLength={120} />
@@ -328,6 +335,18 @@ export default function ProductDialog({ open, product, onClose }: { open: boolea
           </div>
           {options.length > 0 && <p className="field-hint">Los IDs de cada opción aparecen como columna en las tablas de opciones mientras esta sección está abierta.</p>}
         </details>
+        {offerSell && product && (
+          <div className="field full">
+            <label className="check">
+              <input type="checkbox" checked={draft.sellNewInComplexes !== false} onChange={e => update({ sellNewInComplexes: e.target.checked })} />
+              Poner {newOptions === 1 ? 'la opción nueva' : `las ${newOptions} opciones nuevas`} a la venta en {product.complexCount === 1 ? 'el complejo que ya vende' : `los ${product.complexCount} complejos que ya venden`} este producto
+            </label>
+            <p className="field-hint">
+              Entran activas con el adicional sugerido. No se agregan donde el complejo quitó esa pregunta o ese componente de su menú.
+              Sin esta casilla, lo nuevo no sale en el sitio hasta activarlo en el menú de cada complejo.
+            </p>
+          </div>
+        )}
         {touched && problems.length > 0 && (
           <ul className="notice danger full problems" role="alert">
             {problems.map(problem => <li key={problem}>{problem}</li>)}

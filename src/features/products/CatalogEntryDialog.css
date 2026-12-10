@@ -14,6 +14,9 @@
 .catalog-form .dul-rule legend { width: 100%; margin-bottom: 8px; padding: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; font: 600 15px var(--font-title); }
 .catalog-form .dul-rule legend small { color: var(--muted); font: 400 12px var(--font-body); }
 .catalog-form .dul-rule legend .action { margin-left: auto; color: var(--blue); }
+/* Lo que el sitio web no muestra (sin opciones a la venta o componente repetido): se ve, pero apagado. */
+.catalog-form .dul-rule legend .dul-web-note { color: var(--warning); font-weight: 600; }
+.catalog-form .dul-rule.off-web .dul-options { opacity: .6; }
 .catalog-form .dul-options { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; }
 .catalog-form .dul-option { padding: 10px 12px; display: grid; gap: 8px; border: 1.5px solid var(--line); border-radius: var(--radius-s); background: var(--surface-soft); transition: border-color .2s, background .2s; }
 .catalog-form .dul-option.checked { border-color: var(--blue); background: var(--accent-soft); }
@@ -21,7 +24,7 @@
 .catalog-form .dul-option-name { display: flex; align-items: center; gap: 10px; cursor: pointer; font-weight: 500; font-size: 14px; }
 .catalog-form .dul-option-name input { flex: none; width: 17px; height: 17px; accent-color: var(--blue); }
 .catalog-form .dul-option-name small { color: var(--muted); font-size: 12px; }
-.catalog-form .dul-option-extra { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; }
+.catalog-form .dul-option-extra { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; }
 .catalog-form .dul-option-extra .money-input { flex: 1; }
 .catalog-form .dul-option-extra .input { min-height: 34px; background: var(--surface); }
 @media (max-width: 520px) { .catalog-form .dul-summary { grid-template-columns: 80px minmax(0, 1fr); } }

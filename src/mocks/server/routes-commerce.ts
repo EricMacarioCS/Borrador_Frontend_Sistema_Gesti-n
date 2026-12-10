@@ -1,5 +1,6 @@
 /** Tarifas, dulcería, promociones y Club. */
-import { PROJECTIONS, PROMOTION_KINDS, ROOM_TYPES, emptyPromotionRules } from '../fixtures'
+import { PROJECTIONS, PROMOTION_KINDS, ROOM_TYPES, TIME_ZONE, emptyPromotionRules } from '../fixtures'
+import { dateInZone } from '@/shared/lib/datetime'
 import type { CatalogRec, FolioRec, PriceRec, ProductRec, PromotionRec, PromotionRulesRec, RuleRec, TicketPriceHistoryRec } from '../store'
 import {
   body, cents, checkVersion, fail, integer, invalid, isoDate, list, logActivity, money, nextId, noContent, nullableText, ok,
@@ -232,13 +233,29 @@ function readProduct(ctx: Context, current: ProductRec | null): Omit<ProductRec,
   }
 }
 
-/** Al cambiar las opciones de un producto, los catálogos de los complejos se ajustan: las nuevas entran activas. */
-function syncCatalogs(ctx: Context, product: ProductRec) {
+/**
+ * Como el servidor: los menús pierden las opciones que ya no existen y, si se pide, las nuevas entran activas donde el
+ * producto ya está. Una opción nueva de una regla existente solo entra si esa regla está en el menú; una regla nueva, si
+ * su componente lo está, o siempre si el componente también es nuevo.
+ */
+function syncCatalogs(ctx: Context, before: ProductRec, product: ProductRec, sellNew: boolean) {
   const options = product.rules.flatMap(rule => rule.options)
+  const oldOptions = new Set(before.rules.flatMap(rule => rule.options.map(o => o.id)))
+  const oldRules = product.rules.filter(rule => before.rules.some(b => b.id === rule.id))
+  const component = (rule: RuleRec) => `${(rule.group ?? '').trim()} | ${rule.groupOrder}`
   for (const entries of Object.values(ctx.state.catalogs)) {
     const entry = entries.find(e => e.productId === product.id)
     if (!entry) continue
-    entry.options = options.map(option => entry.options.find(o => o.optionId === option.id) ?? { optionId: option.id, active: true, extraCents: option.extraCents })
+    entry.options = entry.options.filter(o => options.some(option => option.id === o.optionId))
+    if (!sellNew) continue
+    const listed = (rule: RuleRec) => rule.options.some(o => entry.options.some(s => s.optionId === o.id))
+    for (const rule of product.rules) {
+      const siblings = oldRules.filter(o => component(o) === component(rule))
+      const sells = oldRules.includes(rule) ? listed(rule) : !siblings.length || siblings.some(listed)
+      if (!sells) continue
+      for (const option of rule.options.filter(o => !oldOptions.has(o.id)))
+        entry.options.push({ optionId: option.id, active: true, extraCents: option.extraCents })
+    }
   }
 }
 
@@ -254,8 +271,9 @@ route('PUT', '/products/:id', 'products.manage', ctx => {
   requireChainProducts(ctx)
   const product = ctx.state.products.find(p => p.id === ctx.params[0]) ?? fail(404, 'NOT_FOUND')
   checkVersion(product, body(ctx).version)
+  const before = structuredClone(product)
   Object.assign(product, readProduct(ctx, product), { version: product.version + 1 })
-  syncCatalogs(ctx, product)
+  syncCatalogs(ctx, before, product, body(ctx).sellNewInComplexes === true)
   logActivity(ctx, 'Dulcería', `Actualizó el producto ${product.name}.`)
   return ok(productJson(ctx.state, product))
 })
@@ -281,13 +299,15 @@ route('PUT', '/complexes/:id/catalog/:productId', 'products.manage', ctx => {
     if (!optionIds.includes(String(o.optionId))) invalid('Opción desconocida.', 'optionSettings')
     return { optionId: String(o.optionId), active: o.active !== false, extraCents: cents(o.extra, 'Un precio adicional', 'optionSettings') }
   })
-  // Cada regla obligatoria debe conservar suficientes opciones activas.
-  for (const rule of product.rules) {
-    const active = rule.options.filter(option => options.find(o => o.optionId === option.id)?.active ?? true).length
-    if (active < Math.max(rule.min, 1)) invalid(`${rule.title}: deja al menos ${Math.max(rule.min, 1)} opción activa.`, 'optionSettings')
-  }
-  const complexName = ctx.state.complexes.find(c => c.id === complexId)?.name
   let entry = entries.find(e => e.productId === productId)
+  // Como el servidor: lo apagado en una pregunta que sigue a la venta conserva su renglón (el sitio lo muestra
+  // «Agotado»); una pregunta apagada completa se quita del menú, y lo que nunca estuvo en él no se agrega.
+  const ruleOf = new Map(product.rules.flatMap(rule => rule.options.map(option => [option.id, rule.id] as const)))
+  const selling = new Set(options.filter(o => o.active).map(o => ruleOf.get(o.optionId)))
+  const listed = new Set(entry?.options.map(o => o.optionId) ?? [])
+  const keep = (o: { optionId: string; active: boolean }) => o.active || (selling.has(ruleOf.get(o.optionId)) && listed.has(o.optionId))
+  // Igual que el servidor: qué opciones se venden lo decide el personal; la disponibilidad se marca a mano.
+  const complexName = ctx.state.complexes.find(c => c.id === complexId)?.name
   if (entry) {
     checkVersion(entry, input.version)
     if (entry.priceCents !== priceCents) {
@@ -295,9 +315,11 @@ route('PUT', '/complexes/:id/catalog/:productId', 'products.manage', ctx => {
       (ctx.state.priceHistory[complexId] ??= []).unshift({ id: nextId(ctx.state, 'ph'), productId, previousCents: entry.priceCents, newCents: priceCents, changedAt: new Date(ctx.now).toISOString() })
       logActivity(ctx, 'Dulcería', `Cambió el precio de ${product.name} en ${complexName}.`)
     }
-    Object.assign(entry, { priceCents, available: input.available !== false, options, version: entry.version + 1 })
+    // Como el servidor: las opciones que no vienen conservan su ajuste.
+    const kept = entry.options.filter(old => !options.some(o => o.optionId === old.optionId))
+    Object.assign(entry, { priceCents, available: input.available !== false, options: [...kept, ...options.filter(keep)], version: entry.version + 1 })
   } else {
-    entry = { productId, version: 1, priceCents, available: input.available !== false, options } satisfies CatalogRec
+    entry = { productId, version: 1, priceCents, available: input.available !== false, options: options.filter(keep) } satisfies CatalogRec
     entries.push(entry)
     logActivity(ctx, 'Dulcería', `Agregó ${product.name} al catálogo de ${complexName}.`)
   }
@@ -331,8 +353,9 @@ route('PUT', '/complexes/:id/catalog/:productId/availability', 'products.manage'
   const input = body(ctx)
   checkVersion(entry, input.version)
   if (typeof input.available !== 'boolean') invalid('Indica si el producto está disponible.', 'available')
+  const product = ctx.state.products.find(p => p.id === productId)
   Object.assign(entry, { available: input.available, version: entry.version + 1 })
-  const productName = ctx.state.products.find(p => p.id === productId)?.name
+  const productName = product?.name
   const complexName = ctx.state.complexes.find(c => c.id === complexId)?.name
   logActivity(ctx, 'Dulcería', `Marcó ${productName} como ${input.available ? 'disponible' : 'no disponible'} en ${complexName}.`)
   return ok(catalogJson(ctx.state, complexId, entry))
@@ -472,7 +495,8 @@ const newCode = (prefix: string | null) => {
   const body = Array.from({ length: 8 }, () => CODE_ALPHABET[Math.floor(Math.random() * CODE_ALPHABET.length)]).join('')
   return prefix ? `${prefix}-${body}` : body
 }
-const todayOf = (ctx: Context) => new Date(ctx.now).toISOString().slice(0, 10)
+/** Hoy en la zona del negocio (en UTC, de noche ya sería mañana). */
+const todayOf = (ctx: Context) => dateInZone(new Date(ctx.now), TIME_ZONE)
 const folioStatus = (ctx: Context, f: FolioRec) => (f.status === 'active' && f.expiresOn && f.expiresOn < todayOf(ctx) ? 'expired' : f.status)
 const folioJson = (ctx: Context, f: FolioRec) => ({ ...f, status: folioStatus(ctx, f) })
 
@@ -541,8 +565,11 @@ route('PUT', '/folios/:id', 'promotions.manage', ctx => {
   checkVersion(folio, input.version)
   const expiresOn = isoDate(input, 'expiresOn', 'Vencimiento', true)
   const maxUses = input.unlimited === true ? null : integer({ maxUses: input.maxUses ?? 1 }, 'maxUses', 'Los usos por folio', 1, 100_000)
+  if (expiresOn && expiresOn < todayOf(ctx)) invalid('El vencimiento ya pasó.', 'expiresOn')
+  if (folioStatus(ctx, folio) === 'expired') fail(409, 'RESOURCE_IN_USE', 'El folio está vencido o cancelado: ya no se cambia.')
   if (maxUses !== null && maxUses < folio.uses) invalid(`Ya se usó ${folio.uses} ${folio.uses === 1 ? 'vez' : 'veces'}: el máximo no puede ser menor.`, 'maxUses')
-  Object.assign(folio, { expiresOn, maxUses, status: folio.status === 'active' && maxUses !== null && folio.uses >= maxUses ? 'used' : folio.status, version: folio.version + 1 })
+  // Igual que el servidor: un usado al que se le suben los usos vuelve a activo.
+  Object.assign(folio, { expiresOn, maxUses, status: maxUses !== null && folio.uses >= maxUses ? 'used' : 'active', version: folio.version + 1 })
   logActivity(ctx, 'Promociones', `Cambió el folio ${folio.code}.`)
   return ok(folioJson(ctx, folio))
 })

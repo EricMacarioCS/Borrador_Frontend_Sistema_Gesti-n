@@ -27,6 +27,7 @@ import { confirmAction, toast, toastError } from '@/shared/hooks/feedback'
 import { addDays, formatDate } from '@/shared/lib/datetime'
 import { newIdempotencyKey } from '@/shared/lib/ids'
 import './ScheduleView.css'
+import ComplexPicker from '@/shared/ui/ComplexPicker'
 
 const STEPS = [
   { title: 'Complejos y fechas', question: '¿Dónde y qué días?', help: 'Elige uno o varios complejos y los días de la semana de cartelera en que se proyecta.' },
@@ -503,9 +504,7 @@ function ScheduleWizard() {
                 <div className="day-preview-head">
                   <h3 className="field-label">Así quedaría el día</h3>
                   {draft.complexIds.length > 1 && (
-                    <select className="input" value={viewComplex} aria-label="Complejo a ver" onChange={e => setViewComplex(e.target.value)}>
-                      {draft.complexIds.map(id => <option key={id} value={id}>{store.complexName(id)}</option>)}
-                    </select>
+                    <ComplexPicker value={viewComplex} onChange={setViewComplex} ids={draft.complexIds} label="Complejo a ver" />
                   )}
                   {sortedDates.length > 1 ? (
                     <select className="input" value={viewDate} aria-label="Día a ver" onChange={e => setViewDate(e.target.value)}>

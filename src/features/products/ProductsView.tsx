@@ -18,6 +18,7 @@ import { formatMoney } from '@/shared/lib/money'
 import { normalizeText } from '@/shared/lib/text'
 import { local } from '@/shared/lib/storage'
 import './ProductsView.css'
+import ComplexPicker from '@/shared/ui/ComplexPicker'
 
 type Tab = 'catalog' | 'products' | 'history'
 type Layout = 'cards' | 'list'
@@ -203,10 +204,8 @@ export default function ProductsView() {
       <div className="dul-bar">
         {tab !== 'products' && (
           <div className="field dul-complex">
-            <label htmlFor="dulceria-complejo">Complejo</label>
-            <select id="dulceria-complejo" value={complexId} onChange={e => setComplexId(e.target.value)} className="select">
-              {store.complexes.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-            </select>
+            <span className="field-label">Complejo</span>
+            <ComplexPicker id="dulceria-complejo" value={complexId} onChange={setComplexId} />
           </div>
         )}
         {searchable && (

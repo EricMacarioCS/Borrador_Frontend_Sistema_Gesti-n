@@ -83,7 +83,10 @@ public sealed class FolioRepository(DbSession db) : Repository(db), IFolioReposi
     public Task UpdateAsync(int folioId, DateOnly? expiresOn, int? maxUses, CancellationToken ct) =>
         ExecuteAsync($"""
             update folio f set fecha_vencimiento = @expiresOn, usos_max = @maxUses,
-                   estado = case when f.estado = 'activo' and @maxUses::int is not null and f.usos >= @maxUses then 'usado' else f.estado end
+                   -- Con el nuevo máximo, un activo que ya lo alcanzó queda usado y un usado con usos libres vuelve a activo.
+                   estado = case when f.estado in ('activo', 'usado')
+                                 then case when @maxUses::int is not null and f.usos >= @maxUses then 'usado' else 'activo' end
+                                 else f.estado end
             where f.folio_id = @folioId and {Managed}
             """, new { folioId, expiresOn, maxUses }, ct);
 

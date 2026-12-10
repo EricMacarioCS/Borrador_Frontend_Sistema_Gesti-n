@@ -11,6 +11,7 @@ import type { CatalogEntry, Product } from '@/domain/models'
 import { formatMoney } from '@/shared/lib/money'
 import { hashHue, plural } from '@/shared/lib/text'
 import { ruleTags } from './ruleGroups'
+import { ownRules, webDuplicates } from './webMenu'
 
 /** Imagen del producto (`producto_dulceria.imagen_url`); si no hay o no carga, la tarjeta de color con la inicial. */
 export function ProductArt({ product, className = '' }: { product: Product; className?: string }) {
@@ -32,8 +33,12 @@ export function ProductArt({ product, className = '' }: { product: Product; clas
 
 /** Opciones que se venden en el complejo, de las que tiene el producto. */
 export function activeOptions(entry: CatalogEntry): { active: number; total: number } {
-  const total = entry.product.rules.reduce((sum, rule) => sum + rule.options.length, 0)
-  return { active: entry.optionSettings.filter(s => s.active).length, total }
+  // Sin los componentes repetidos del scraping, que el sitio no muestra.
+  const active = new Set(entry.optionSettings.filter(s => s.active).map(s => s.optionId))
+  const duplicates = webDuplicates(entry.product, id => active.has(id))
+  const ids = new Set(ownRules(entry.product, duplicates).flatMap(rule => rule.options.map(option => option.id))
+    .filter(id => !duplicates.options.has(id)))
+  return { active: entry.optionSettings.filter(s => s.active && ids.has(s.optionId)).length, total: ids.size }
 }
 
 interface AvailabilitySwitchProps { entry: CatalogEntry; complexName: string; busy: boolean; onToggle: () => void }

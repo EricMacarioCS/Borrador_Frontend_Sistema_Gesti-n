@@ -1,5 +1,6 @@
 /* Selector de complejo: píldora con el elegido y ventana redondeada con buscador y lista por ciudad. */
 .cpick { position: relative; display: inline-block; min-width: 260px; max-width: 100%; }
+.cpick-block { display: block; width: 100%; min-width: 0; }
 .cpick-trigger {
   width: 100%; min-height: 48px; padding: 6px 14px 6px 6px; display: flex; align-items: center; gap: 10px;
   border: 1px solid var(--line-strong); border-radius: 999px; background: var(--surface); color: var(--ink); text-align: left; cursor: pointer;

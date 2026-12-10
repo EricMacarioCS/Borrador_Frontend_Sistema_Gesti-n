@@ -75,4 +75,29 @@ public sealed class MoviesTests(ApiFixture api)
         (await admin.PutAsync($"movies/{id}", TestData.Movie(title, 150, movie.Version))).ExpectProblem(HttpStatusCode.Conflict, "RESOURCE_IN_USE");
         (await admin.DeleteAsync($"movies/{id}?version={movie.Version}")).ExpectProblem(HttpStatusCode.Conflict, "RESOURCE_IN_USE");
     }
+
+    [Fact]
+    public async Task Las_funciones_desactivadas_no_cuentan_como_programadas()
+    {
+        using var admin = await api.SignedInAsync(ApiFixture.Admin);
+        var title = TestData.Unique("Desactivada");
+        var movie = await TestData.CreateMovieAsync(admin, title);
+        var id = movie.Text("id");
+        var screening = (await admin.PostAsync("screening-batches", TestData.Schedule(id, "1", TestData.Date(16), "09:00"), Guid.NewGuid().ToString()))
+            .Expect(HttpStatusCode.Created).Items[0];
+        (await admin.PutAsync($"screenings/{screening.GetProperty("id").GetString()}", new
+        {
+            version = screening.GetProperty("version").GetInt64(), roomId = screening.GetProperty("room").GetProperty("id").GetString(),
+            date = TestData.Date(16), startTime = "09:00", projection = "2d", language = "es", active = false
+        })).Expect(HttpStatusCode.OK);
+
+        var listed = (await admin.GetAsync("movies")).Expect(HttpStatusCode.OK).Items.Single(m => m.GetProperty("id").GetString() == id);
+        Assert.Equal(0, listed.GetProperty("upcomingScreenings").GetInt32());
+        // La duración ya se puede cambiar: la hora de fin de cada función sale de la duración de la película.
+        var updated = (await admin.PutAsync($"movies/{id}", TestData.Movie(title, 150, movie.Version))).Expect(HttpStatusCode.OK);
+        // Pero no se borra: la función desactivada sigue registrada.
+        var refused = await admin.DeleteAsync($"movies/{id}?version={updated.Version}");
+        refused.ExpectProblem(HttpStatusCode.Conflict, "RESOURCE_IN_USE");
+        Assert.Contains("desactivadas", refused.Text("detail"));
+    }
 }

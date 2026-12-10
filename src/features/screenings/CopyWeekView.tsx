@@ -2,7 +2,7 @@
  * Copiar la programación de una semana de cartelera a otra: misma sala, mismo día de la semana,
  * misma hora. Se quitan las películas que salen y el servidor revisa cada función antes de crear.
  */
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, Check, Copy } from 'lucide-react'
@@ -18,6 +18,8 @@ import { toast, toastError } from '@/shared/hooks/feedback'
 import { addDays, formatDate } from '@/shared/lib/datetime'
 import { newIdempotencyKey } from '@/shared/lib/ids'
 import './ScheduleView.css'
+import ComplexPicker from '@/shared/ui/ComplexPicker'
+import { initialComplex, rememberComplex } from './lastComplex'
 
 interface MovieGroup { movieId: string; title: string; count: number }
 
@@ -30,7 +32,8 @@ export default function CopyWeekView() {
   const thisWeek = weekStart(today)
   const idempotencyKey = useRef<string | null>(null)
 
-  const [complexId, setComplexId] = useState(store.complexes[0]?.id ?? '')
+  const [complexId, setComplexId] = useState(() => initialComplex(null, store.complexes.map(c => c.id)))
+  useEffect(() => rememberComplex(complexId), [complexId])
   const [source, setSource] = useState(thisWeek)
   const [target, setTarget] = useState(addDays(thisWeek, 7))
   const [leaving, setLeaving] = useState<string[]>([])
@@ -120,12 +123,10 @@ export default function CopyWeekView() {
       <div className="wizard wide">
         <div className="panel panel-pad main">
           <div className="form-grid">
-            <label className="field full">
+            <div className="field full">
               <span className="field-label">Complejo *</span>
-              <select className="input" value={complexId} onChange={e => change(() => { setComplexId(e.target.value); setLeaving([]) })}>
-                {store.complexes.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-              </select>
-            </label>
+              <ComplexPicker value={complexId} onChange={next => change(() => { setComplexId(next); setLeaving([]) })} block />
+            </div>
             <label className="field">
               <span className="field-label">Copiar de</span>
               <select className="input" value={source} onChange={e => change(() => { setSource(e.target.value); setLeaving([]) })}>

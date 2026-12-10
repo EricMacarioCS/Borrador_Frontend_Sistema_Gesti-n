@@ -26,6 +26,8 @@ import { confirmAction, toast, toastError } from '@/shared/hooks/feedback'
 import { addDays, formatDate, isIsoDate } from '@/shared/lib/datetime'
 import { newIdempotencyKey } from '@/shared/lib/ids'
 import './ScheduleView.css'
+import ComplexPicker from '@/shared/ui/ComplexPicker'
+import { initialComplex, rememberComplex } from './lastComplex'
 
 interface Version { id: string; language: string; roomType: string; projection: string; count: number }
 interface Slot { id: string; versionId: string; roomId: string; start: number }
@@ -58,7 +60,8 @@ export default function AddScreeningsView() {
   /* Complejo, película y día */
   const complexParam = params.get('complejo')
   const dateParam = params.get('fecha') ?? ''
-  const [complexId, setComplexId] = useState(store.complexes.some(c => c.id === complexParam) ? complexParam! : store.complexes[0]?.id ?? '')
+  const [complexId, setComplexId] = useState(() => initialComplex(complexParam, store.complexes.map(c => c.id)))
+  useEffect(() => rememberComplex(complexId), [complexId])
   // Si hay borrador, sus días mandan: son los de todas sus películas.
   const [savedDays] = useState(() => {
     const key = draftKey(store.session.user?.id ?? 'anonimo', complexId)
@@ -590,12 +593,10 @@ export default function AddScreeningsView() {
 
         {/* 1. Qué, dónde y cuándo */}
         <div className="form-grid three">
-          <label className="field">
+          <div className="field">
             <span className="field-label">Complejo *</span>
-            <select className="input" value={complexId} onChange={e => change(() => switchComplex(e.target.value))}>
-              {store.complexes.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-            </select>
-          </label>
+            <ComplexPicker value={complexId} onChange={next => change(() => switchComplex(next))} block />
+          </div>
           <MoviePicker movies={movies.data ?? []} value={movieId} categoryName={categoryName}
             onChange={next => {
               const inDraft = entries.find(e => e.movieId === next && e.id !== editingEntry)

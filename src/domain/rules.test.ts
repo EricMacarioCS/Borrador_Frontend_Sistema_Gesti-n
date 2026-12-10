@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { can, canManageComplex, isChainAdmin, centsToPesos, endTime, pesosToCents, slugify } from './rules'
+import { can, canManageComplex, isChainAdmin, centsToPesos, endTime, moneyProblem, pesosToCents, slugify } from './rules'
 import type { Session } from './models'
 
 describe('reglas del dominio', () => {
@@ -11,6 +11,16 @@ describe('reglas del dominio', () => {
     expect(pesosToCents('-5')).toBeNull()
     expect(centsToPesos(8550)).toBe('85.50')
     expect(centsToPesos(9000)).toBe('90')
+  })
+
+  it('explica por qué no se acepta un importe', () => {
+    expect(moneyProblem('')).toBeNull()
+    expect(moneyProblem('15.50')).toBeNull()
+    expect(moneyProblem('$1,200')).toBeNull()
+    expect(moneyProblem('-5')).toContain('negativas')
+    expect(moneyProblem('-0.50')).toContain('negativas')
+    expect(moneyProblem('1.234')).toContain('dos decimales')
+    expect(moneyProblem('quince')).toContain('por ejemplo')
   })
 
   it('hora de término y cruce de medianoche', () => {

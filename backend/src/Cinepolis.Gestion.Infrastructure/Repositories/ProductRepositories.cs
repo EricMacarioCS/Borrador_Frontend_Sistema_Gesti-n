@@ -167,6 +167,12 @@ public sealed class CatalogRepository(DbSession db) : Repository(db), ICatalogRe
 
     private sealed record SettingJson(int OptionId, bool Active, decimal Extra);
 
+    private sealed class ProductCatalogRow
+    {
+        public int CatalogId { get; set; }
+        public int[] Listed { get; set; } = [];
+    }
+
     private sealed class HistoryRow
     {
         public int Id { get; set; }
@@ -205,6 +211,19 @@ public sealed class CatalogRepository(DbSession db) : Repository(db), ICatalogRe
                 .Select(s => new OptionSettingRecord(s.OptionId, s.Active, s.Extra)).ToList()))
         .ToList();
 
+    public async Task<IReadOnlyList<ProductCatalogRecord>> ProductCatalogsAsync(int productId, CancellationToken ct) =>
+        (await QueryAsync<ProductCatalogRow>("""
+            select d.catalogo_id as CatalogId,
+                   coalesce(array_agg(dm.opcion_id) filter (where dm.opcion_id is not null), '{}') as Listed
+            from detalle_catalogo d
+            left join disponibilidad_modificador dm on dm.catalogo_id = d.catalogo_id and dm.opcion_id in (
+                select o.opcion_id from modificador_opcion o join modificador_regla r on r.regla_id = o.regla_id where r.producto_id = @productId)
+            where d.producto_id = @productId
+            group by d.catalogo_id
+            order by d.catalogo_id
+            """, new { productId }, ct))
+        .Select(r => new ProductCatalogRecord(r.CatalogId, r.Listed.ToHashSet())).ToList();
+
     public Task<long?> LockEntryAsync(int detailId, CancellationToken ct) => LockRowAsync("detalle_catalogo", "detalle_id", detailId, ct);
 
     public Task<int> InsertEntryAsync(int catalogId, int productId, decimal price, bool available, CancellationToken ct) =>
@@ -235,10 +254,14 @@ public sealed class CatalogRepository(DbSession db) : Repository(db), ICatalogRe
                 extras = settings.Select(s => s.Extra).ToArray()
             }, ct);
 
+    public Task RemoveOptionSettingsAsync(int catalogId, IReadOnlyList<int> optionIds, CancellationToken ct) =>
+        optionIds.Count == 0 ? Task.CompletedTask : ExecuteAsync(
+            "delete from disponibilidad_modificador where catalogo_id = @catalogId and opcion_id = any(@optionIds)",
+            new { catalogId, optionIds = optionIds.ToArray() }, ct);
+
     public async Task DeleteEntryAsync(int detailId, int catalogId, IReadOnlyList<int> optionIds, CancellationToken ct)
     {
-        await ExecuteAsync("delete from disponibilidad_modificador where catalogo_id = @catalogId and opcion_id = any(@optionIds)",
-            new { catalogId, optionIds = optionIds.ToArray() }, ct);
+        await RemoveOptionSettingsAsync(catalogId, optionIds, ct);
         await ExecuteAsync("delete from detalle_catalogo where detalle_id = @detailId", new { detailId }, ct);
     }
 

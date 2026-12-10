@@ -114,8 +114,8 @@ public sealed class ClubLevelsTests(ApiFixture api)
         {
             await api.ExecuteAsync("""
                 insert into detalle_puntos (fecha_movimiento, tipo_movimiento, cantidad_puntos, socio_id) values
-                    (now(), 'acumulacion', 50, @memberId), (now(), 'canje', 20, @memberId)
-                """, new { memberId });
+                    (@at, 'acumulacion', 50, @memberId), (@at, 'canje', 20, @memberId)
+                """, new { memberId, at = TestData.Today.ToDateTime(new TimeOnly(12, 0)) });
             // La base recalcula el saldo con los movimientos (un trigger): se compara contra lo que quedó.
             var balance = await api.ScalarAsync<decimal>("select puntos_acumulados from cuenta_club where socio_id = @memberId", new { memberId });
             var after = (await admin.GetAsync(url)).Expect(HttpStatusCode.OK).Body;

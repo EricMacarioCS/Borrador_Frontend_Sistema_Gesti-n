@@ -48,7 +48,8 @@ public sealed class MovieRepository(DbSession db) : Repository(db), IMovieReposi
             left join (
                 select pelicula_id, count(*)::int as total
                 from funcion
-                where (fecha_funcion > @today or (fecha_funcion = @today and hora_inicio > @now))
+                -- Solo las activas: una desactivada no se vende ni ocupa la sala.
+                where activa and (fecha_funcion > @today or (fecha_funcion = @today and hora_inicio > @now))
                   and (@movieId::int is null or pelicula_id = @movieId)
                 group by pelicula_id
             ) u on u.pelicula_id = p.pelicula_id
@@ -110,7 +111,7 @@ public sealed class MovieRepository(DbSession db) : Repository(db), IMovieReposi
     public Task<IReadOnlyList<DateOnly>> UpcomingScreeningDatesAsync(int movieId, DateOnly today, TimeOnly now, CancellationToken ct) =>
         QueryAsync<DateOnly>("""
             select fecha_funcion from funcion
-            where pelicula_id = @movieId and (fecha_funcion > @today or (fecha_funcion = @today and hora_inicio > @now))
+            where pelicula_id = @movieId and activa and (fecha_funcion > @today or (fecha_funcion = @today and hora_inicio > @now))
             """, new { movieId, today, now }, ct);
 
     public Task<bool> HasScreeningsAsync(int movieId, CancellationToken ct) =>
