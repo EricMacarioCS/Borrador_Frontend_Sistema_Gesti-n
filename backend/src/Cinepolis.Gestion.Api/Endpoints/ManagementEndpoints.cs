@@ -49,6 +49,8 @@ public static class ManagementEndpoints
         api.MapPut("/complexes/{id}", (string id, ComplexInput input, ComplexesService s, CancellationToken ct) => s.UpdateComplexAsync(id, input, ct))
             .Need(P.ComplexesManage);
         api.MapGet("/complexes/{id}/rooms", (string id, ComplexesService s, CancellationToken ct) => s.ListRoomsAsync(id, ct));
+        api.MapPost("/complexes/{id}/rooms", async (string id, NewRoomInput input, ComplexesService s, CancellationToken ct) =>
+            TypedResults.Created((string?)null, await s.CreateRoomAsync(id, input, ct))).Need(P.ComplexesManage);
         api.MapPut("/rooms/{id}", (string id, RoomInput input, ComplexesService s, CancellationToken ct) => s.UpdateRoomAsync(id, input, ct))
             .Need(P.ComplexesManage);
         api.MapGet("/rooms/{id}/seat-template", (string id, ComplexesService s, CancellationToken ct) => s.GetSeatTemplateAsync(id, ct));
@@ -89,6 +91,8 @@ public static class ManagementEndpoints
             .Need(P.ScreeningsManage);
         api.MapPost("/screenings/cancellations", (CancellationInput input, [FromHeader(Name = "Idempotency-Key")] string? key, CancellationsService s, CancellationToken ct) =>
             s.CancelAsync(input, key, ct)).Need(P.ScreeningsManage);
+        api.MapPost("/screenings/status", (StatusInput input, ScreeningsService s, CancellationToken ct) => s.SetStatusAsync(input, ct))
+            .Need(P.ScreeningsManage);
         api.MapPost("/screenings/removals", async (RemovalInput input, ScreeningsService s, CancellationToken ct) =>
         {
             await s.RemoveAsync(input, ct);
@@ -143,7 +147,23 @@ public static class ManagementEndpoints
             TypedResults.Created((string?)null, await s.SaveAsync(null, input, ct))).Need(P.PromotionsManage);
         api.MapPut("/promotions/{id}", (string id, PromotionInput input, PromotionsService s, CancellationToken ct) => s.SaveAsync(id, input, ct))
             .Need(P.PromotionsManage);
+        api.MapPut("/promotions/{id}/active", (string id, PromotionStatusInput input, PromotionsService s, CancellationToken ct) =>
+            s.SetActiveAsync(id, input, ct)).Need(P.PromotionsManage);
+        api.MapGet("/promotion-kinds", (PromotionsService s, CancellationToken ct) => s.ListKindsAsync(ct));
+        // Folios (cupones) de las promociones que piden uno.
+        api.MapGet("/folios", (string? promotionId, string? status, string? search, FoliosService s, CancellationToken ct) =>
+            s.ListAsync(promotionId, status, search, ct)).Need(P.PromotionsManage);
+        api.MapPost("/folios", async (FolioInput input, FoliosService s, CancellationToken ct) =>
+            TypedResults.Created((string?)null, await s.CreateAsync(input, ct))).Need(P.PromotionsManage);
+        api.MapPost("/folios/batch", async (FolioBatchInput input, FoliosService s, CancellationToken ct) =>
+            TypedResults.Created((string?)null, new { codes = await s.CreateBatchAsync(input, ct) })).Need(P.PromotionsManage);
+        api.MapPut("/folios/{id}", (string id, FolioUpdateInput input, FoliosService s, CancellationToken ct) => s.UpdateAsync(id, input, ct))
+            .Need(P.PromotionsManage);
+        api.MapPut("/folios/{id}/cancel", (string id, FolioCancelInput input, FoliosService s, CancellationToken ct) => s.CancelAsync(id, input, ct))
+            .Need(P.PromotionsManage);
         api.MapGet("/club-levels", (PromotionsService s, CancellationToken ct) => s.ListClubLevelsAsync(ct));
+        api.MapGet("/club/stats", (string? from, string? to, StatsService s, CancellationToken ct) => s.GetClubAsync(from, to, ct))
+            .Need(P.PromotionsManage);
         api.MapPut("/club-levels", (ClubLevelsInput input, PromotionsService s, CancellationToken ct) => s.SaveClubLevelsAsync(input, ct))
             .Need(P.PromotionsManage);
         api.MapPut("/club-levels/{id}", (string id, ClubLevelInput input, PromotionsService s, CancellationToken ct) => s.SaveClubLevelAsync(id, input, ct))
@@ -156,6 +176,8 @@ public static class ManagementEndpoints
         api.MapPost("/banners", async (BannerInput input, ContentService s, CancellationToken ct) =>
             TypedResults.Created((string?)null, await s.SaveBannerAsync(null, input, ct))).Need(P.ContentManage);
         api.MapPut("/banners/{id}", (string id, BannerInput input, ContentService s, CancellationToken ct) => s.SaveBannerAsync(id, input, ct))
+            .Need(P.ContentManage);
+        api.MapPost("/banners/relink", (BannerRelinkInput input, ContentService s, CancellationToken ct) => s.RelinkBannersAsync(input, ct))
             .Need(P.ContentManage);
         api.MapDelete("/banners/{id}", async (string id, long? version, ContentService s, CancellationToken ct) =>
         {

@@ -13,7 +13,7 @@ import MoviePicker from './MoviePicker'
 import TimeField from './TimeField'
 import RoomDayGrid, { type GridBlock, type GridDrag } from './RoomDayGrid'
 import { dayLetter, dayName, isWeekend, weekDates, weekLabel, weekStart } from './carteleraWeek'
-import { blocksFor, clock, minutesOf, moveProblem, movieHue } from './dayCalendar'
+import { blocksFor, clock, existingLook, inactiveStarts, minutesOf, moveProblem, movieHue } from './dayCalendar'
 import { clashes, freeRoom, roomsFor, suggest, type Busy, type SuggestRoom } from './suggest'
 import { draftBlocksOn, draftBusy, draftCount, draftKey, loadDraft, loadDraftDays, saveDraft, saveDraftDays, type DraftEntry } from './screeningDraft'
 import { keys, useMovies, useRooms, useScreenings } from '@/app/queries'
@@ -157,9 +157,12 @@ export default function AddScreeningsView() {
     const previous = addDays(day, -1)
     return chosenDays.includes(previous) ? slotsOf(previous).filter(s => s.start + duration + cleaning > 1440) : []
   }
-  /** Lo ya programado ese día (funciones activas), con su limpieza. */
-  const bookedBusy = (day: string): Busy[] => roomList.flatMap(room => blocksFor(room.id, (booked.data ?? []).filter(s => s.active), day, cleaning)
-    .map(b => ({ roomId: room.id, start: b.start, end: b.cleanEnd })))
+  /** Lo ya programado ese día (funciones activas), con su limpieza, y las horas de inicio de las inactivas. */
+  const bookedBusy = (day: string): Busy[] => [
+    ...roomList.flatMap(room => blocksFor(room.id, (booked.data ?? []).filter(s => s.active), day, cleaning)
+      .map(b => ({ roomId: room.id, start: b.start, end: b.cleanEnd }))),
+    ...inactiveStarts(booked.data ?? [], day)
+  ]
   /**
    * Los días elegidos aplican a todo el borrador: las funciones de cada película se vuelven a armar con sus
    * horarios guardados en los días de ahora. Donde su sala esté ocupada (lo programado o las películas anteriores
@@ -288,11 +291,14 @@ export default function AddScreeningsView() {
 
   /* Calendario */
   const gridBlocks: GridBlock[] = [
-    ...roomList.flatMap(room => blocksFor(room.id, booked.data ?? [], viewDate, cleaning).map(b => ({
-      id: b.screening.id, roomId: room.id, start: b.start, end: b.end, cleanEnd: b.cleanEnd, hue: movieHue(b.screening.movieId), carried: b.carried,
-      title: b.screening.movieTitle, detail: `${b.carried ? 'Del día anterior · ' : ''}${b.screening.startTime}–${b.screening.endTime} · ya programada`,
-      kind: b.screening.active ? 'existing' as const : 'inactive' as const, label: `${b.screening.movieTitle}, ya programada a las ${b.screening.startTime}`
-    }))),
+    ...roomList.flatMap(room => blocksFor(room.id, booked.data ?? [], viewDate, cleaning).map(b => {
+      const { kind, note } = existingLook(b.screening)
+      return {
+        id: b.screening.id, roomId: room.id, start: b.start, end: b.end, cleanEnd: b.cleanEnd, hue: movieHue(b.screening.movieId), carried: b.carried,
+        title: b.screening.movieTitle, detail: `${b.carried ? 'Del día anterior · ' : ''}${b.screening.startTime}–${b.screening.endTime} · ${note}`,
+        kind, label: `${b.screening.movieTitle}, ${note}, a las ${b.screening.startTime}`
+      }
+    })),
     ...slots.map(s => {
       const v = versionOf(s.versionId)
       return {
@@ -331,7 +337,7 @@ export default function AddScreeningsView() {
       if (!slot) return 'Esta función ya no está en la propuesta.'
       const v = versionOf(slot.versionId)
       // Lo que ya se dibuja en esa sala: programadas activas, las demás nuevas y las de la noche anterior.
-      const occupied = gridBlocks.filter(b => b.roomId === roomId && b.kind !== 'inactive')
+      const occupied = gridBlocks.filter(b => b.roomId === roomId && b.kind !== 'inactive' && b.kind !== 'cancelled')
         .map(b => ({ id: b.id, start: b.start, cleanEnd: b.cleanEnd, title: b.title }))
       return moveProblem({
         start, length: duration + cleaning, occupied, movingId: id,
@@ -828,7 +834,7 @@ export default function AddScreeningsView() {
                           <td><span className="stack"><span>{dayName(row.date)} {formatDate(row.date, 'short')}</span><small>{row.startTime}–{row.endTime}{row.endsNextDay ? ' (+1 día)' : ''}</small></span></td>
                           <td>Sala {row.roomNumber ?? roomNumber(allItems[index]!.roomId)}</td>
                           <td>{row.language.name} · {row.roomType.name} {row.projection.name}{allItems[index]?.isPresale && <> <span className="pill info">Preventa</span></>}</td>
-                          <td>{row.problem ? <span className="problem">{row.problem}</span> : <span className={`pill ${off ? 'muted' : 'success'}`}>{off ? 'No se creará' : 'Lista'}</span>}</td>
+                          <td>{row.problem ? <span className="problem">{row.problem}</span> : <><span className={`pill ${off ? 'muted' : 'success'}`}>{off ? 'No se creará' : 'Lista'}</span>{row.replacesInactive && !off && <small className="replaces">Reemplaza una desactivada</small>}</>}</td>
                         </tr>
                       )
                     })}

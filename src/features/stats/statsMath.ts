@@ -2,7 +2,7 @@
  * Cálculos de la pantalla de estadísticas. El servidor manda totales; aquí solo se derivan proporciones,
  * comparaciones y agrupaciones para dibujar.
  */
-import type { Occupancy, SalesFigures, Stats } from '@/domain/models'
+import type { ClubStats, Occupancy, SalesFigures, Stats } from '@/domain/models'
 import { addDays } from '@/shared/lib/datetime'
 
 /** Rangos rápidos: terminan hoy. */
@@ -34,14 +34,74 @@ export function change(current: number, previous: number): number | null {
 export const averageSale = (f: SalesFigures) => (f.sales ? Math.round(f.revenueCents / f.sales) : 0)
 export const concessionsPerTicket = (f: SalesFigures) => (f.tickets ? Math.round(f.concessionsCents / f.tickets) : 0)
 
-/** Las cuatro partes del ingreso, en el orden de la gráfica. «Cargos y otros» junta cargo en línea y lo demás. */
+/** Precio promedio de un boleto (sin cargos ni dulcería) y boletos por compra. */
+export const averageTicketPrice = (f: SalesFigures) => (f.tickets ? Math.round(f.ticketRevenueCents / f.tickets) : 0)
+export const ticketsPerSale = (f: SalesFigures) => (f.sales ? f.tickets / f.sales : 0)
+
+/** Gasto promedio por persona: lo que gastaron los compradores identificados entre cuántos son. */
+export const spendPerBuyer = (c: Stats['customers']) => (c.buyers ? Math.round(c.buyersRevenueCents / c.buyers) : 0)
+
+/** Socios del Club contra el resto: cuántas ventas, cuánto gasta cada uno por compra y cuántos boletos lleva. */
+export function memberSplit(s: ClubStats['sales']) {
+  const side = (sales: number, cents: number, tickets: number) => ({
+    sales, cents, average: sales ? Math.round(cents / sales) : 0, ticketsPerSale: sales ? tickets / sales : 0
+  })
+  return { members: side(s.memberSales, s.memberRevenueCents, s.memberTickets), others: side(s.otherSales, s.otherRevenueCents, s.otherTickets) }
+}
+
+/** La hora con más ventas (la primera si empatan); `null` si no hubo ventas. */
+export function peakHour(hours: number[]) {
+  const max = Math.max(0, ...hours)
+  return max > 0 ? hours.indexOf(max) : null
+}
+
+/** Conversión de los carritos de la página: los que siguen abiertos aún no se deciden y no cuentan. */
+export const cartConversion = (c: Stats['carts']) => ratio(c.converted, c.converted + c.abandoned)
+
+/** Boletos por anticipación de compra, en el orden en que se leen. */
+export function advanceRows(a: Stats['advance']) {
+  return [
+    { key: 'same', label: 'El mismo día', tickets: a.sameDay },
+    { key: 'two', label: '1 a 2 días antes', tickets: a.upToTwoDays },
+    { key: 'six', label: '3 a 6 días antes', tickets: a.upToSixDays },
+    { key: 'week', label: 'Una semana o más', tickets: a.weekOrMore }
+  ] as const
+}
+
+/** Dulcería por categoría, de mayor a menor ingreso. */
+export function categoryMix(products: Stats['products']) {
+  const groups = new Map<string, { units: number; cents: number }>()
+  for (const p of products) {
+    const key = p.category || 'Sin categoría'
+    const current = groups.get(key) ?? { units: 0, cents: 0 }
+    current.units += p.units
+    current.cents += p.revenueCents
+    groups.set(key, current)
+  }
+  return [...groups].map(([name, g]) => ({ name, ...g })).sort((a, b) => b.cents - a.cents || a.name.localeCompare(b.name, 'es'))
+}
+
+/** Los horarios (día y hora) más llenos, con al menos `minScreenings` funciones para que no gane uno con una sola función llena. */
+export function peakSlots(slots: Stats['slots'], count = 3, minScreenings = 2) {
+  const eligible = slots.filter(s => s.figures.screenings >= minScreenings && s.figures.seats > 0)
+  const pool = eligible.length >= count ? eligible : slots.filter(s => s.figures.seats > 0)
+  return [...pool].sort((a, b) => (occupancy(b.figures) ?? 0) - (occupancy(a.figures) ?? 0) || b.figures.sold - a.figures.sold).slice(0, count)
+}
+
+/**
+ * Las partes del ingreso antes de descuentos y reembolsos, en el orden de la gráfica. «Cargos y otros» junta el cargo en
+ * línea, los lentes 3D y lo demás. Las partes suman el ingreso más `discountCents` y `refundsCents` (ver `grossCents`).
+ */
 export function revenueParts(f: SalesFigures) {
   return [
     { key: 'tickets', label: 'Boletos', cents: f.ticketRevenueCents },
     { key: 'concessions', label: 'Dulcería', cents: f.concessionsCents },
-    { key: 'fees', label: 'Cargos y otros', cents: f.serviceFeesCents + f.otherCents }
+    { key: 'fees', label: 'Cargos y otros', cents: f.serviceFeesCents + f.extraChargesCents + f.otherCents }
   ] as const
 }
+
+/** Lo vendido antes de restar promociones y reembolsos: lo que suman las partes. */
+export const grossCents = (f: SalesFigures) => f.revenueCents + f.discountCents + f.refundsCents
 
 export interface DayBucket {
   key: string
@@ -55,8 +115,9 @@ const sumFigures = (list: SalesFigures[]): SalesFigures => list.reduce<SalesFigu
   sales: total.sales + f.sales, tickets: total.tickets + f.tickets, concessionUnits: total.concessionUnits + f.concessionUnits,
   revenueCents: total.revenueCents + f.revenueCents, ticketRevenueCents: total.ticketRevenueCents + f.ticketRevenueCents,
   concessionsCents: total.concessionsCents + f.concessionsCents, serviceFeesCents: total.serviceFeesCents + f.serviceFeesCents,
-  otherCents: total.otherCents + f.otherCents
-}), { sales: 0, tickets: 0, concessionUnits: 0, revenueCents: 0, ticketRevenueCents: 0, concessionsCents: 0, serviceFeesCents: 0, otherCents: 0 })
+  otherCents: total.otherCents + f.otherCents, discountCents: total.discountCents + f.discountCents,
+  extraChargesCents: total.extraChargesCents + f.extraChargesCents, refundsCents: total.refundsCents + f.refundsCents
+}), { sales: 0, tickets: 0, concessionUnits: 0, revenueCents: 0, ticketRevenueCents: 0, concessionsCents: 0, serviceFeesCents: 0, otherCents: 0, discountCents: 0, extraChargesCents: 0, refundsCents: 0 })
 
 /** Lunes de la semana de la fecha. */
 export function weekStart(isoDate: string) {

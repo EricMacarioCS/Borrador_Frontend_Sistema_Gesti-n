@@ -1,0 +1,15 @@
+/* Anillo de avance: lo usan el Inicio y Estadísticas, así que sus estilos viajan con el componente. */
+.ring { margin: 0; display: grid; grid-template-columns: 64px 1fr; align-items: center; gap: 14px; }
+.ring svg { width: 64px; height: 64px; }
+.ring-track { fill: none; stroke: var(--surface-muted); stroke-width: 8; }
+.ring-bar { fill: none; stroke-width: 8; stroke-linecap: round; transform: rotate(-90deg); transform-origin: 50% 50%; transition: stroke-dashoffset .8s cubic-bezier(.22, 1, .36, 1); }
+.ring text { fill: var(--ink); font: 700 15px var(--font-body); }
+.ring figcaption { display: grid; gap: 2px; }
+.ring figcaption strong { font-size: 14px; font-weight: 600; }
+.ring figcaption span { color: var(--muted); font-size: 13px; }
+.ring-blue .ring-bar { stroke: var(--pastel-blue-ink); }
+.ring-peach .ring-bar { stroke: var(--pastel-peach-ink); }
+.ring-lilac .ring-bar { stroke: var(--pastel-lilac-ink); }
+.ring-mint .ring-bar { stroke: var(--pastel-mint-ink); }
+.ring-butter .ring-bar { stroke: var(--pastel-butter-ink); }
+@media (prefers-reduced-motion: reduce) { .ring-bar { transition: none; } }

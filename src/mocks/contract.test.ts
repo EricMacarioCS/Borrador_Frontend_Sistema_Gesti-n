@@ -4,6 +4,7 @@
  * (sesión, permisos, CSRF, versiones, idempotencia, planeación sin traslapes, cancelación en cascada).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { defaultRules } from '@/domain/promotionRules'
 import { createMockBackend } from '@/mocks'
 import { resetForTests } from '@/mocks/store'
 import { createHttpAdapters } from '@/adapters/http/adapters'
@@ -333,6 +334,87 @@ describe('programación por lote', () => {
     }))
     expect(error.code).toBe('SCHEDULE_CONFLICT')
   })
+
+  it('desactivar el día no borra; la vista previa no cambia nada y las de boletos vendidos se quedan', async () => {
+    const ports = await signedIn('admin-q')
+    const day = addDays(today(), 2)
+    const input = { complexId: 'xal-centro', from: day, to: day }
+    const activeOf = async () => (await ports.screenings.list({ from: day, to: day, complexId: 'xal-centro' })).filter(s => s.active)
+    const before = await activeOf()
+    const sold = before.filter(s => s.hasTicketsSold).length
+
+    const preview = await ports.screenings.setStatus({ ...input, active: false, apply: false })
+    expect(preview).toMatchObject({ applied: false, changed: before.length - sold })
+    expect(await activeOf()).toHaveLength(before.length)
+
+    await ports.screenings.setStatus({ ...input, active: false, apply: true })
+    expect(await activeOf()).toHaveLength(sold)
+    const back = await ports.screenings.setStatus({ ...input, active: true, apply: true })
+    expect(back.changed).toBe(before.length - sold)
+    expect(await activeOf()).toHaveLength(before.length)
+  })
+})
+
+describe('promociones con reglas', () => {
+  it('guarda las reglas, rechaza un horario que cruza la medianoche y pausa sin tocar la vigencia', async () => {
+    const ports = await signedIn('admin-r')
+    const kinds = await ports.promotions.listKinds()
+    expect(kinds.map(k => k.code)).toContain('beneficio_nivel')
+
+    const rules = { ...defaultRules(), benefit: '2x1' as const, weekdays: [2], roomTypes: ['traditional'], projections: ['2d'], minTickets: 2 }
+    const input = {
+      name: 'Martes de prueba', kind: '2x1', description: 'Dos por uno.', restrictions: 'No es acumulable.', validFrom: today(), validTo: addDays(today(), 30),
+      appliesToAll: true, complexIds: [], clubLevelId: null, rules
+    }
+    const created = await ports.promotions.create(input)
+    expect(created).toMatchObject({ active: true, rules: { benefit: '2x1', weekdays: [2], roomTypes: ['traditional'], projections: ['2d'], minTickets: 2 } })
+
+    const night = { ...rules, benefit: 'percent' as const, percent: 20, startsFrom: '22:00', startsUntil: '01:00' }
+    expect((await rejection(ports.promotions.create({ ...input, rules: night }))).code).toBe('VALIDATION_FAILED')
+
+    const paused = await ports.promotions.setActive(created.id, false, created.version)
+    expect(paused).toMatchObject({ active: false, validTo: created.validTo })
+    expect((await rejection(ports.promotions.setActive(created.id, true, created.version))).code).toBe('VERSION_CONFLICT')
+  })
+})
+
+describe('folios y banners ligados', () => {
+  it('un lote de folios da códigos únicos con prefijo; cancelar deja el folio vencido', async () => {
+    const ports = await signedIn('admin-s')
+    const before = await ports.promotions.listFolios({ promotionId: 'promo-imax' })
+    const codes = await ports.promotions.createFolios({ count: 20, prefix: 'navi', kind: 'promotional', use: 'tickets', promotionId: 'promo-imax', expiresOn: null, maxUses: 1 })
+    expect(new Set(codes).size).toBe(20)
+    expect(codes.every(c => /^NAVI-[2-9A-HJKMNP-Z]{8}$/.test(c))).toBe(true)
+    expect((await ports.promotions.listFolios({ promotionId: 'promo-imax' })).total).toBe(before.total + 20)
+    expect((await rejection(ports.promotions.createFolio({ code: 'WEB-1234', kind: 'promotional', use: 'tickets', promotionId: 'promo-imax', expiresOn: null, maxUses: 1 }))).code)
+      .toBe('VALIDATION_FAILED')
+
+    const folio = await ports.promotions.createFolio({ code: null, kind: 'corporate', use: 'both', promotionId: 'promo-imax', expiresOn: null, maxUses: null })
+    const cancelled = await ports.promotions.cancelFolio(folio.id, folio.version)
+    expect(cancelled.status).toBe('expired')
+    expect((await rejection(ports.promotions.cancelFolio(folio.id, cancelled.version))).code).toBe('RESOURCE_IN_USE')
+  })
+
+  it('un banner ligado lleva a la tarjeta de su promoción y pasa a la copia', async () => {
+    const ports = await signedIn('admin-t')
+    const banner = await ports.content.createBanner({
+      title: 'Jueves IMAX', imageUrl: '/banners/imax.jpg', targetUrl: '/lo-que-sea', startsOn: today(), endsOn: null, active: true, appliesToAll: true,
+      complexIds: [], promotionId: 'promo-imax'
+    })
+    expect(banner.targetUrl).toBe('/promociones#promo-promo-imax')
+    expect(await ports.content.relinkBanners('promo-imax', 'promo-martes')).toBe(1)
+    const moved = (await ports.content.listBanners()).find(b => b.id === banner.id)!
+    expect(moved).toMatchObject({ promotionId: 'promo-martes', targetUrl: '/promociones#promo-promo-martes' })
+  })
+
+  it('las estadísticas reparten el descuento entre las promociones aplicadas', async () => {
+    const admin = await signedIn('admin')
+    const stats = await admin.stats.get({ from: addDays(today(), -6), to: today() })
+    const d = stats.discounts
+    expect(d.promotions.reduce((sum, p) => sum + p.discountCents, 0)).toBe(d.totalCents)
+    expect(d.salesWithDiscount).toBeLessThanOrEqual(stats.sales.sales)
+    expect(d.foliosUsed).toBeLessThanOrEqual(d.foliosIssued)
+  })
 })
 
 describe('dulcería', () => {
@@ -434,6 +516,17 @@ describe('salas', () => {
     const duplicated = current.rows.map((row, i) => i === 0 ? { ...row, seats: [...row.seats, row.seats[0]!] } : row)
     expect((await rejection(ports.complexes.saveSeatTemplate({ ...current, rows: duplicated }))).code).toBe('VALIDATION_FAILED')
   })
+  it('una sala nueva nace con su plano y no repite número', async () => {
+    const ports = await signedIn('admin-m')
+    const rows = [{ label: 'A', seats: [{ column: 1, kind: 'standard' as const }, { column: 3, kind: 'accessible' as const }] }]
+    const room = await ports.complexes.createRoom({ complexId: 'xal-centro-vip', number: 40, name: '', type: 'vip', projections: ['2d'], rows })
+    expect(room).toMatchObject({ number: 40, name: 'Sala 40', capacity: 2, hasSeatTemplate: true })
+    expect((await ports.complexes.getSeatTemplate(room.id)).rows).toEqual(rows)
+    expect((await ports.complexes.listRooms('xal-centro-vip')).some(r => r.id === room.id)).toBe(true)
+
+    expect((await rejection(ports.complexes.createRoom({ complexId: 'xal-centro-vip', number: 40, name: '', type: 'vip', projections: ['2d'], rows }))).code).toBe('DUPLICATE')
+    expect((await rejection(ports.complexes.createRoom({ complexId: 'xal-centro-vip', number: 41, name: '', type: 'vip', projections: [], rows }))).code).toBe('VALIDATION_FAILED')
+  })
 })
 
 describe('estadísticas', () => {
@@ -444,11 +537,57 @@ describe('estadísticas', () => {
     expect(stats.daily).toHaveLength(7)
     expect(stats.period).toMatchObject({ previousFrom: addDays(to, -13), previousTo: addDays(to, -7), screeningsThrough: to })
     const s = stats.sales
-    expect(s.ticketRevenueCents + s.concessionsCents + s.serviceFeesCents + s.otherCents).toBe(s.revenueCents)
+    // A precio de lista, las partes menos descuentos y reembolsos dan el ingreso; «otros» no sale negativo.
+    expect(s.ticketRevenueCents + s.extraChargesCents + s.concessionsCents + s.serviceFeesCents + s.otherCents - s.discountCents - s.refundsCents)
+      .toBe(s.revenueCents)
+    expect(s.otherCents).toBe(0)
+    expect(stats.discounts.totalCents).toBe(s.discountCents)
     expect(stats.daily.reduce((sum, d) => sum + d.figures.revenueCents, 0)).toBe(s.revenueCents)
     expect(stats.screenings.sold).toBeLessThanOrEqual(stats.screenings.seats)
     // Mismo resultado en cada consulta.
     expect((await admin.stats.get({ from: addDays(to, -6), to })).sales).toEqual(s)
+  })
+
+  it('canales y formas de pago reparten las mismas ventas; el ranking de complejos suma el total', async () => {
+    const admin = await signedIn('admin')
+    const to = today()
+    const stats = await admin.stats.get({ from: addDays(to, -6), to })
+    expect(stats.channels.reduce((sum, c) => sum + c.sales, 0)).toBe(stats.sales.sales)
+    expect(stats.payments.reduce((sum, c) => sum + c.sales, 0)).toBe(stats.sales.sales)
+    const advance = stats.advance
+    expect(advance.sameDay + advance.upToTwoDays + advance.upToSixDays + advance.weekOrMore).toBe(stats.sales.tickets)
+    expect(stats.customers.buyers).toBeLessThanOrEqual(stats.sales.sales)
+    expect(stats.complexes.length).toBeGreaterThan(1)
+    expect(stats.complexes.reduce((sum, c) => sum + c.revenueCents, 0)).toBe(stats.sales.revenueCents)
+    // Un solo complejo no tiene ranking.
+    expect((await admin.stats.get({ from: addDays(to, -6), to, complexId: 'xal-centro' })).complexes).toEqual([])
+  })
+
+  it('cifras nuevas: tipos de sala e idiomas reparten las funciones; horas y días suman las ventas', async () => {
+    const admin = await signedIn('admin')
+    const to = today()
+    const stats = await admin.stats.get({ from: addDays(to, -6), to })
+    const screenings = (items: typeof stats.formats) => items.reduce((sum, f) => sum + f.figures.screenings, 0)
+    expect(screenings(stats.roomTypes)).toBe(stats.screenings.screenings)
+    expect(screenings(stats.languages)).toBe(stats.screenings.screenings)
+    expect(stats.timing.hours).toHaveLength(24)
+    expect(stats.timing.weekdays).toHaveLength(7)
+    expect(stats.timing.hours.reduce((a, b) => a + b, 0)).toBe(stats.sales.sales)
+    expect(stats.timing.weekdays.reduce((a, b) => a + b, 0)).toBe(stats.sales.sales)
+    expect(stats.salesWithConcessions).toBeLessThanOrEqual(stats.sales.sales)
+    const c = stats.carts
+    expect(c.converted + c.abandoned + c.open).toBe(c.created)
+  })
+
+  it('estadísticas del Club: los niveles suman los socios y solo las ve el administrador de la cadena', async () => {
+    const admin = await signedIn('admin')
+    const to = today()
+    const club = await admin.stats.club({ from: addDays(to, -29), to })
+    expect(club.levels.reduce((sum, l) => sum + l.members, 0)).toBe(club.members)
+    expect(club.activeMembers).toBeLessThanOrEqual(club.members)
+    expect(club.points.redeemed).toBeLessThanOrEqual(club.points.earned)
+    const manager = await signedIn('gerente-club', MANAGER)
+    expect((await rejection(manager.stats.club({ from: addDays(to, -29), to }))).code).toBe('FORBIDDEN')
   })
 
   it('un periodo futuro no tiene ventas ni ocupación, y el rango tiene tope', async () => {

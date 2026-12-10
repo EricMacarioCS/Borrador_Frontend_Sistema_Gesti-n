@@ -91,7 +91,8 @@ export const toSchedulePlan = (dto: Out<typeof S.SchedulePlanDto>): M.SchedulePl
     key: row.key, movieId: row.movieId, movieTitle: row.movieTitle, complexId: row.complexId,
     roomId: row.room?.id ?? null, roomNumber: row.room?.number ?? null,
     roomType: row.roomType, projection: row.projection, language: row.language,
-    date: row.date, startTime: row.startTime, endTime: row.endTime, endsNextDay: row.endsNextDay, problem: row.problem
+    date: row.date, startTime: row.startTime, endTime: row.endTime, endsNextDay: row.endsNextDay, problem: row.problem,
+    replacesInactive: row.replacesInactive
   }))
 })
 
@@ -150,7 +151,20 @@ export const toTicketPriceHistory = (dto: Out<typeof S.TicketPriceHistoryDto>): 
   changes: dto.changes.map(c => ({ roomType: c.roomType, projection: c.projection, ticketType: c.ticketType, beforeCents: c.before ? cents(c.before) : null, afterCents: c.after ? cents(c.after) : null }))
 })
 
-export const toPromotion = (dto: Out<typeof S.PromotionDto>): M.Promotion => dto
+export const toPromotion = (dto: Out<typeof S.PromotionDto>): M.Promotion => {
+  const { amount, ...rules } = dto.rules
+  return { ...dto, rules: { ...rules, amountCents: amount ? cents(amount) : null } }
+}
+
+/** Las reglas como las espera el API: el dinero va como `{ amount, currency }`. */
+export const fromPromotionInput = (input: M.PromotionInput) => {
+  const { amountCents, ...rules } = input.rules
+  return { ...input, rules: { ...rules, amount: amountCents === null ? null : money(amountCents) } }
+}
+
+export const toPromotionKind = (dto: Out<typeof S.PromotionKindDto>): M.PromotionKind => dto
+
+export const toFolio = (dto: Out<typeof S.FolioDto>): M.Folio => dto
 
 export const toClubLevel = (dto: Out<typeof S.ClubLevelDto>): M.ClubLevel => dto
 
@@ -185,10 +199,14 @@ type OccupancyJson = Out<typeof S.StatsDto>['screenings']
 const toSalesFigures = (dto: SalesFiguresJson): M.SalesFigures => ({
   sales: dto.sales, tickets: dto.tickets, concessionUnits: dto.concessionUnits,
   revenueCents: cents(dto.revenue), ticketRevenueCents: cents(dto.ticketRevenue), concessionsCents: cents(dto.concessions),
-  serviceFeesCents: cents(dto.serviceFees), otherCents: cents(dto.other)
+  serviceFeesCents: cents(dto.serviceFees), otherCents: cents(dto.other), discountCents: cents(dto.discount),
+  extraChargesCents: cents(dto.extraCharges), refundsCents: cents(dto.refunds)
 })
 
-const toOccupancy = (dto: OccupancyJson): M.Occupancy => ({ screenings: dto.screenings, seats: dto.seats, sold: dto.sold, revenueCents: cents(dto.revenue) })
+const toOccupancy = (dto: OccupancyJson): M.Occupancy => ({
+  screenings: dto.screenings, seats: dto.seats, sold: dto.sold, revenueCents: cents(dto.revenue), empty: dto.empty
+})
+const toShare = (dto: Out<typeof S.StatsDto>['channels'][number]): M.ShareStat => ({ name: dto.name, sales: dto.sales, revenueCents: cents(dto.revenue) })
 
 export const toStats = (dto: Out<typeof S.StatsDto>): M.Stats => ({
   period: dto.period,
@@ -200,5 +218,39 @@ export const toStats = (dto: Out<typeof S.StatsDto>): M.Stats => ({
   screenings: toOccupancy(dto.screenings),
   movies: dto.movies.map(m => ({ id: m.movieId, title: m.title, figures: toOccupancy(m.figures) })),
   slots: dto.slots.map(s => ({ weekday: s.weekday, hour: s.hour, figures: toOccupancy(s.figures) })),
-  formats: dto.formats.map(f => ({ id: f.formatId, name: f.name, figures: toOccupancy(f.figures) }))
+  formats: dto.formats.map(f => ({ id: f.formatId, name: f.name, figures: toOccupancy(f.figures) })),
+  channels: dto.channels.map(toShare),
+  payments: dto.payments.map(toShare),
+  customers: {
+    buyers: dto.customers.buyers, buyersRevenueCents: cents(dto.customers.buyersRevenue), returningBuyers: dto.customers.returningBuyers,
+    memberSales: dto.customers.memberSales, memberRevenueCents: cents(dto.customers.memberRevenue)
+  },
+  advance: dto.advance,
+  refunds: { sales: dto.refunds.sales, amountCents: cents(dto.refunds.amount) },
+  complexes: dto.complexes.map(c => ({
+    id: c.complexId, name: c.name, sales: c.sales, tickets: c.tickets, revenueCents: cents(c.revenue), occupancy: toOccupancy(c.occupancy)
+  })),
+  discounts: {
+    totalCents: cents(dto.discounts.total), salesWithDiscount: dto.discounts.salesWithDiscount,
+    promotions: dto.discounts.promotions.map(p => ({ id: p.promotionId, name: p.name, sales: p.sales, discountCents: cents(p.discount) })),
+    foliosIssued: dto.discounts.foliosIssued, foliosUsed: dto.discounts.foliosUsed, folioRedemptions: dto.discounts.folioRedemptions
+  },
+  roomTypes: dto.roomTypes.map(f => ({ id: f.formatId, name: f.name, figures: toOccupancy(f.figures) })),
+  languages: dto.languages.map(f => ({ id: f.formatId, name: f.name, figures: toOccupancy(f.figures) })),
+  timing: dto.timing,
+  carts: dto.carts,
+  salesWithConcessions: dto.salesWithConcessions
+})
+
+export const toClubStats = (dto: Out<typeof S.ClubStatsDto>): M.ClubStats => ({
+  from: dto.from, to: dto.to, members: dto.members, newMembers: dto.newMembers, activeMembers: dto.activeMembers,
+  averageVisits: dto.averageVisits,
+  levels: dto.levels.map(({ levelId, ...l }) => ({ id: levelId, ...l })),
+  points: dto.points,
+  sales: {
+    memberSales: dto.sales.memberSales, memberRevenueCents: cents(dto.sales.memberRevenue), memberTickets: dto.sales.memberTickets,
+    otherSales: dto.sales.otherSales, otherRevenueCents: cents(dto.sales.otherRevenue), otherTickets: dto.sales.otherTickets
+  },
+  ages: dto.ages,
+  genders: dto.genders
 })

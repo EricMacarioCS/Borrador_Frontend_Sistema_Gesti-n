@@ -1,18 +1,25 @@
 using Cinepolis.Gestion.Application.Abstractions;
 using Cinepolis.Gestion.Application.Common;
+using Cinepolis.Gestion.Application.Reference;
 using Cinepolis.Gestion.Domain.Catalogs;
 using Cinepolis.Gestion.Domain.Errors;
 using Cinepolis.Gestion.Domain.Scheduling;
 
 namespace Cinepolis.Gestion.Application.Promotions;
 
+/// <param name="Active">Falso: pausada. Sigue con su vigencia, pero ni se muestra ni se aplica hasta reanudarla.</param>
 public sealed record PromotionDto(
     string Id, long Version, string Name, string Kind, string Description, string Restrictions, DateOnly ValidFrom, DateOnly? ValidTo,
-    bool AppliesToAll, IReadOnlyList<string> ComplexIds, string? ClubLevelId);
+    bool AppliesToAll, IReadOnlyList<string> ComplexIds, string? ClubLevelId, bool Active, PromotionRulesDto Rules);
 
 public sealed record PromotionInput(
     long? Version, string? Name, string? Kind, string? Description, string? Restrictions, string? ValidFrom, string? ValidTo,
-    bool? AppliesToAll, IReadOnlyList<string>? ComplexIds, string? ClubLevelId);
+    bool? AppliesToAll, IReadOnlyList<string>? ComplexIds, string? ClubLevelId, PromotionRulesInput? Rules = null);
+
+public sealed record PromotionStatusInput(long? Version, bool? Active);
+
+/// <summary>Un tipo de <c>cat_tipo_promocion</c>. Los inactivos no se ofrecen para promociones nuevas, pero se siguen mostrando.</summary>
+public sealed record PromotionKindDto(string Code, string Name, string Description, bool Active);
 
 public sealed record ClubLevelDto(string Id, long Version, string Name, int MinVisits, int? MaxVisits, decimal PointsPercent, string Benefits);
 public sealed record ClubLevelInput(long? Version, string? Name, int? MinVisits, int? MaxVisits, decimal? PointsPercent, string? Benefits, string? Id = null);
@@ -21,39 +28,59 @@ public sealed record ClubLevelsInput(IReadOnlyList<ClubLevelInput>? Levels);
 
 public sealed record PromotionRecord(
     int Id, long Version, string Name, string Kind, string? Description, string? Restrictions, DateOnly ValidFrom, DateOnly? ValidTo,
-    bool AppliesToAll, int? ClubLevelId, IReadOnlyList<int> ComplexIds);
+    bool AppliesToAll, int? ClubLevelId, IReadOnlyList<int> ComplexIds, bool Active, PromotionRulesRecord Rules);
 
 public sealed record PromotionWrite(
-    string Name, string Kind, string Description, string Restrictions, DateOnly ValidFrom, DateOnly? ValidTo, bool AppliesToAll, int? ClubLevelId);
+    string Name, string Kind, string Description, string Restrictions, DateOnly ValidFrom, DateOnly? ValidTo, bool AppliesToAll, int? ClubLevelId,
+    PromotionRulesRecord Rules);
+
+public sealed record PromotionKindRecord(string Code, string Name, string? Description, bool Active);
 
 public sealed record ClubLevelRecord(int Id, long Version, string Name, int MinVisits, int? MaxVisits, decimal PointsPercent, string? Benefits);
 
 public interface IPromotionRepository
 {
     Task<IReadOnlyList<PromotionRecord>> ListAsync(int? promotionId, CancellationToken ct);
+    Task<IReadOnlyList<PromotionKindRecord>> KindsAsync(CancellationToken ct);
     Task<long?> LockAsync(int promotionId, CancellationToken ct);
     Task<int> InsertAsync(PromotionWrite promotion, CancellationToken ct);
     Task UpdateAsync(int promotionId, PromotionWrite promotion, CancellationToken ct);
     Task ReplaceComplexesAsync(int promotionId, IReadOnlyList<int> complexIds, CancellationToken ct);
+    /// <summary>Reemplaza los formatos de <c>promocion_formato</c>. Sin filas: aplica en todos los formatos.</summary>
+    Task ReplaceFormatsAsync(int promotionId, IReadOnlyList<int> formatIds, CancellationToken ct);
+    Task SetActiveAsync(int promotionId, bool active, CancellationToken ct);
+    Task<bool> ProductExistsAsync(int productId, CancellationToken ct);
+    /// <summary>El producto pide elegir opciones (alguna regla con mínimo mayor que cero).</summary>
+    Task<bool> ProductRequiresChoicesAsync(int productId, CancellationToken ct);
     Task<IReadOnlyList<ClubLevelRecord>> ClubLevelsAsync(int? levelId, CancellationToken ct);
     Task<long?> LockClubLevelAsync(int levelId, CancellationToken ct);
     Task UpdateClubLevelAsync(ClubLevelRecord level, CancellationToken ct);
 }
 
-/// <summary>Promociones con vigencia, alcance por complejo y nivel del Club; niveles del Club.</summary>
+/// <summary>
+/// Promociones con vigencia, alcance por complejo, nivel del Club y reglas estructuradas que el motor de la página web
+/// aplica al cobro (contrato de promociones v1); niveles del Club. Gestión captura y valida, no aplica descuentos.
+/// </summary>
 public sealed class PromotionsService(
-    IPromotionRepository promotions, ICurrentUser user, IAuditLog audit, IUnitOfWork unitOfWork)
+    IPromotionRepository promotions, ProjectionCatalog projections, ICurrentUser user, IAuditLog audit, IUnitOfWork unitOfWork)
 {
     private const string ChainOnly = "Las promociones y el Club son de toda la cadena: solo el administrador los modifica.";
 
-    public async Task<ListDto<PromotionDto>> ListAsync(CancellationToken ct) =>
-        ListDto.Of((await promotions.ListAsync(null, ct)).Select(ToDto));
+    public async Task<ListDto<PromotionDto>> ListAsync(CancellationToken ct)
+    {
+        var list = await promotions.ListAsync(null, ct);
+        var formats = await projections.AllAsync(ct);
+        return ListDto.Of(list.Select(p => ToDto(p, formats)));
+    }
+
+    public async Task<ListDto<PromotionKindDto>> ListKindsAsync(CancellationToken ct) =>
+        ListDto.Of((await promotions.KindsAsync(ct)).Select(k => new PromotionKindDto(k.Code, k.Name, k.Description ?? "", k.Active)));
 
     public async Task<PromotionDto> SaveAsync(string? routeId, PromotionInput input, CancellationToken ct)
     {
         user.RequireChain(ChainOnly);
         int? id = routeId is null ? null : Input.RouteId(routeId);
-        if (!Codes.PromotionKinds.IsKnownCode(input.Kind)) throw Fail.Validation("Tipo de promoción desconocido.", "kind");
+        var kind = Input.Text(input.Kind, "el tipo de promoción", "kind", 50);
         var validFrom = ClockTime.ParseDate(input.ValidFrom, "validFrom", "Inicio de vigencia");
         var validTo = ClockTime.ParseOptionalDate(input.ValidTo, "validTo", "Fin de vigencia");
         if (validTo < validFrom) throw Fail.Validation("La vigencia termina antes de empezar.", "validTo");
@@ -62,6 +89,11 @@ public sealed class PromotionsService(
         if (!appliesToAll && complexIds.Count == 0) throw Fail.Validation("Elige los complejos o márcala para toda la cadena.", "complexIds");
         int? clubLevelId = string.IsNullOrEmpty(input.ClubLevelId) ? null : Input.BodyId(input.ClubLevelId, "El nivel del Club", "clubLevelId");
         var name = Input.Text(input.Name, "el nombre", "name", 150);
+        var parsed = PromotionRules.Read(input.Rules);
+        var formats = new List<ProjectionFormat>();
+        foreach (var code in parsed.ProjectionCodes) formats.Add(await projections.ByCodeAsync(code, "rules.projections", ct));
+        var rules = parsed.WithFormats(formats.Select(f => f.FormatId).Distinct().Order().ToList());
+        var allFormats = await projections.AllAsync(ct);
 
         var savedId = await unitOfWork.InTransactionAsync(async token =>
         {
@@ -73,22 +105,60 @@ public sealed class PromotionsService(
                 if (current != version) throw Fail.VersionConflict(current);
                 existing = (await promotions.ListAsync(existingId, token)).Single();
             }
+
+            // Tipos del catálogo: uno inactivo no se ofrece para promociones nuevas, pero la que ya lo tiene lo conserva.
+            var catalog = (await promotions.KindsAsync(token)).FirstOrDefault(k => k.Code == kind)
+                ?? throw Fail.Validation("Tipo de promoción desconocido.", "kind");
+            if (!catalog.Active && existing?.Kind != kind)
+                throw Fail.Validation($"El tipo «{catalog.Name}» ya no está disponible para promociones nuevas.", "kind");
             if (clubLevelId is { } level && (await promotions.ClubLevelsAsync(level, token)).Count == 0)
                 throw Fail.Validation("Nivel del Club desconocido.", "clubLevelId");
+            if (rules.GiftProductId is { } gift)
+            {
+                if (!await promotions.ProductExistsAsync(gift, token)) throw Fail.Validation("El producto de regalo no existe.", "rules.giftProductId");
+                // Un regalo que pide elegir (refresco, sabor…) no se puede entregar sin preguntarle al cliente: no se acepta.
+                if (await promotions.ProductRequiresChoicesAsync(gift, token))
+                    throw Fail.Validation("El producto de regalo pide elegir opciones (como el sabor o el refresco). Elige uno que no las pida.", "rules.giftProductId");
+            }
 
-            var write = new PromotionWrite(name, Codes.PromotionKinds.ToDb(input.Kind, "kind", existing?.Kind),
+            var write = new PromotionWrite(name, kind,
                 Input.Text(input.Description, "la descripción", "description", 2000),
                 Input.Text(input.Restrictions, "las restricciones", "restrictions", 2000),
-                validFrom, validTo, appliesToAll, clubLevelId);
+                validFrom, validTo, appliesToAll, clubLevelId, rules);
             var promotionId = existing?.Id ?? await promotions.InsertAsync(write, token);
             if (existing is not null) await promotions.UpdateAsync(promotionId, write, token);
             await promotions.ReplaceComplexesAsync(promotionId, complexIds, token);
+            await promotions.ReplaceFormatsAsync(promotionId, rules.FormatIds, token);
+            var after = (await promotions.ListAsync(promotionId, token)).Single();
             await audit.RecordAsync("Promociones", $"{(existing is null ? "Creó" : "Actualizó")} la promoción {name}.", "promocion",
-                promotionId.ToString(), existing is null ? AuditAction.Insert : AuditAction.Update, token);
+                promotionId.ToString(), existing is null ? AuditAction.Insert : AuditAction.Update, token,
+                details: new { antes = existing is null ? null : ToDto(existing, allFormats), despues = ToDto(after, allFormats) });
             return promotionId;
         }, ct);
 
-        return ToDto((await promotions.ListAsync(savedId, ct)).Single());
+        return ToDto((await promotions.ListAsync(savedId, ct)).Single(), allFormats);
+    }
+
+    /// <summary>Pausa o reanuda sin tocar la vigencia (<c>promocion.activo</c>).</summary>
+    public async Task<PromotionDto> SetActiveAsync(string routeId, PromotionStatusInput input, CancellationToken ct)
+    {
+        user.RequireChain(ChainOnly);
+        var id = Input.RouteId(routeId);
+        var version = Input.Version(input.Version);
+        var active = input.Active ?? throw Fail.Validation("Indica si se pausa o se reanuda.", "active");
+
+        await unitOfWork.InTransactionAsync(async token =>
+        {
+            var current = await promotions.LockAsync(id, token) ?? throw Fail.NotFound();
+            if (current != version) throw Fail.VersionConflict(current);
+            var promotion = (await promotions.ListAsync(id, token)).Single();
+            if (promotion.Active == active) return true;
+            await promotions.SetActiveAsync(id, active, token);
+            await audit.RecordAsync("Promociones", $"{(active ? "Reanudó" : "Pausó")} la promoción {promotion.Name}.", "promocion",
+                id.ToString(), AuditAction.Update, token, details: new { antes = new { activo = promotion.Active }, despues = new { activo = active } });
+            return true;
+        }, ct);
+        return ToDto((await promotions.ListAsync(id, ct)).Single(), await projections.AllAsync(ct));
     }
 
     public async Task<ListDto<ClubLevelDto>> ListClubLevelsAsync(CancellationToken ct) =>
@@ -175,9 +245,10 @@ public sealed class PromotionsService(
         return ToDto((await promotions.ClubLevelsAsync(id, ct)).Single());
     }
 
-    private static PromotionDto ToDto(PromotionRecord p) => new(
-        p.Id.ToString(), p.Version, p.Name, Codes.PromotionKinds.ToCode(p.Kind), p.Description ?? "", p.Restrictions ?? "",
-        p.ValidFrom, p.ValidTo, p.AppliesToAll, p.ComplexIds.Select(id => id.ToString()).ToList(), p.ClubLevelId?.ToString());
+    private static PromotionDto ToDto(PromotionRecord p, IReadOnlyList<ProjectionFormat> formats) => new(
+        p.Id.ToString(), p.Version, p.Name, p.Kind, p.Description ?? "", p.Restrictions ?? "",
+        p.ValidFrom, p.ValidTo, p.AppliesToAll, p.ComplexIds.Select(id => id.ToString()).ToList(), p.ClubLevelId?.ToString(), p.Active,
+        PromotionRules.ToDto(p.Rules, formatId => formats.FirstOrDefault(f => f.FormatId == formatId)?.Code ?? $"formato-{formatId}"));
 
     private static ClubLevelDto ToDto(ClubLevelRecord l) =>
         new(l.Id.ToString(), l.Version, l.Name, l.MinVisits, l.MaxVisits, l.PointsPercent, l.Benefits ?? "");

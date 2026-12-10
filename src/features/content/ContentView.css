@@ -35,3 +35,15 @@
 .ban-form .input:focus { border-color: var(--brand); box-shadow: 0 0 0 3px var(--brand-soft); outline: none; }
 
 @media (prefers-reduced-motion: reduce) { .ban-card { transition: none; transform: none !important; } }
+
+/* A dónde lleva el banner: una promoción u otra página */
+.ban-segmented { justify-self: start; display: inline-flex; flex-wrap: wrap; padding: 3px; gap: 2px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-muted); }
+.ban-segmented button {
+  min-height: 34px; padding: 0 14px; border: 0; border-radius: 9px; background: transparent; color: var(--muted);
+  font: 500 14px var(--font-body); cursor: pointer; white-space: nowrap; transition: background .15s, color .15s;
+}
+.ban-segmented button:hover { color: var(--ink); }
+.ban-segmented button[aria-checked='true'] { background: var(--surface); color: var(--ink); font-weight: 600; box-shadow: 0 1px 3px rgba(11, 21, 48, .14); }
+.ban-fieldset code { padding: 1px 5px; border-radius: 5px; background: var(--surface-muted); font-size: 12px; }
+.ban-link.is-promotion { color: var(--ink); font-weight: 600; }
+@media (prefers-reduced-motion: reduce) { .ban-segmented button { transition: none; } }

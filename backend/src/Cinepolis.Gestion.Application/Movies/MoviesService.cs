@@ -51,7 +51,7 @@ public sealed class MoviesService(
     /// Una película sigue en cartelera si tiene funciones por venir, si tuvo alguna en este periodo o si se registró hace
     /// menos de este periodo (todavía no la programan). Las demás se ocultan del catálogo, sin tocar la base.
     /// </summary>
-    public const int ShowingWindowDays = 30;
+    public const int ShowingWindowDays = 10;
 
     public async Task<ListDto<MovieDto>> ListAsync(CancellationToken ct)
     {

@@ -40,7 +40,7 @@ export const ReferenceDto = z.object({
   roomTypes: z.array(LabeledDto),
   projections: z.array(LabeledDto),
   languages: z.array(LabeledDto),
-  movieCategories: z.array(LabeledDto), promotionKinds: z.array(LabeledDto),
+  movieCategories: z.array(LabeledDto),
   ratings: z.array(z.object({ code: z.string(), description: z.string() })),
   genres: z.array(z.string()),
   limits: z.object({ maxScreeningsPerBatch: z.number().int().positive(), cleaningMinutes: z.number().int().min(0) })
@@ -89,6 +89,11 @@ export const CancellationSummaryDto = z.object({
   fullSales: z.number().int(), partialSales: z.number().int(), refund: MoneyDto
 })
 
+export const StatusSummaryDto = z.object({
+  active: z.boolean(), applied: z.boolean(), changed: z.number().int(),
+  skipped: z.array(z.object({ reason: z.string(), count: z.number().int() }))
+})
+
 export const SchedulePlanDto = z.object({
   tooMany: z.boolean(),
   rows: z.array(z.object({
@@ -96,7 +101,7 @@ export const SchedulePlanDto = z.object({
     room: z.object({ id: z.string(), number: z.number().int().positive() }).nullable(),
     roomType: LabeledDto, projection: LabeledDto, language: LabeledDto,
     date: BusinessDate, startTime: LocalTime, endTime: LocalTime, endsNextDay: z.boolean(),
-    problem: z.string().nullable()
+    problem: z.string().nullable(), replacesInactive: z.boolean().default(false)
   }))
 })
 
@@ -149,12 +154,27 @@ export const TicketPriceHistoryDto = z.object({
   }))
 })
 
+const HourMinute = z.string().regex(/^\d{2}:\d{2}$/)
+
+export const PromotionRulesDto = z.object({
+  appliesTo: z.enum(['tickets', 'concessions', 'both']),
+  benefit: z.enum(['2x1', 'percent', 'fixed-price', 'fixed-amount', 'free-product']).nullable(),
+  percent: z.number().nullable(), amount: MoneyDto.nullable(), giftProductId: z.string().nullable(),
+  weekdays: z.array(z.number().int().min(0).max(6)).nullable(), roomTypes: z.array(z.string()).nullable(), projections: z.array(z.string()),
+  startsFrom: HourMinute.nullable(), startsUntil: HourMinute.nullable(),
+  minTickets: z.number().int().nullable(), maxTickets: z.number().int().nullable(),
+  quotaPerMember: z.number().int().nullable(), quotaPeriod: z.enum(['day', 'week', 'month', 'semester', 'validity']).nullable(),
+  stackable: z.boolean(), online: z.boolean(), requiresCode: z.boolean()
+})
+
 export const PromotionDto = z.object({
-  id: z.string(), version: Version, name: z.string(), kind: z.enum(['descuento', '2x1', 'combo', 'beneficio-nivel', 'precio-especial']),
+  id: z.string(), version: Version, name: z.string(), kind: z.string(),
   description: z.string(), restrictions: z.string(),
   validFrom: BusinessDate, validTo: BusinessDate.nullable(), appliesToAll: z.boolean(), complexIds: z.array(z.string()),
-  clubLevelId: z.string().nullable(),
+  clubLevelId: z.string().nullable(), active: z.boolean(), rules: PromotionRulesDto
 })
+
+export const PromotionKindDto = z.object({ code: z.string(), name: z.string(), description: z.string(), active: z.boolean() })
 
 export const ClubLevelDto = z.object({
   id: z.string(), version: Version, name: z.string(), minVisits: z.number().int().min(0),
@@ -165,8 +185,17 @@ export const ClubLevelDto = z.object({
 
 export const BannerDto = z.object({
   id: z.string(), version: Version, title: z.string(), imageUrl: z.string(), targetUrl: z.string(),
-  startsOn: BusinessDate, endsOn: BusinessDate.nullable(), active: z.boolean(), appliesToAll: z.boolean(), complexIds: z.array(z.string())
+  startsOn: BusinessDate, endsOn: BusinessDate.nullable(), active: z.boolean(), appliesToAll: z.boolean(), complexIds: z.array(z.string()),
+  promotionId: z.string().nullable()
 })
+
+export const FolioDto = z.object({
+  id: z.string(), version: Version, code: z.string(), kind: z.enum(['promotional', 'corporate', 'cinepass', 'mastercard-2x1']),
+  use: z.enum(['tickets', 'concessions', 'both']), status: z.enum(['active', 'used', 'expired']),
+  promotionId: z.string().nullable(), promotionName: z.string().nullable(), expiresOn: BusinessDate.nullable(),
+  maxUses: z.number().int().nullable(), uses: z.number().int()
+})
+export const FolioListDto = z.object({ items: z.array(FolioDto), total: z.number().int(), shown: z.number().int() })
 
 /* Empleados y bitácora */
 
@@ -189,9 +218,11 @@ export const ActivityDto = z.object({ id: z.string(), at: Instant, actor: z.stri
 
 const SalesFiguresDto = z.object({
   sales: z.number().int(), tickets: z.number().int(), concessionUnits: z.number().int(),
-  revenue: MoneyDto, ticketRevenue: MoneyDto, concessions: MoneyDto, serviceFees: MoneyDto, other: MoneyDto
+  revenue: MoneyDto, ticketRevenue: MoneyDto, concessions: MoneyDto, serviceFees: MoneyDto, other: MoneyDto, discount: MoneyDto,
+  extraCharges: MoneyDto, refunds: MoneyDto
 })
-const OccupancyDto = z.object({ screenings: z.number().int(), seats: z.number().int(), sold: z.number().int(), revenue: MoneyDto })
+const OccupancyDto = z.object({ screenings: z.number().int(), seats: z.number().int(), sold: z.number().int(), revenue: MoneyDto, empty: z.number().int() })
+const ShareStatDto = z.object({ name: z.string(), sales: z.number().int(), revenue: MoneyDto })
 const IsoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
 
 export const StatsDto = z.object({
@@ -206,7 +237,46 @@ export const StatsDto = z.object({
   screenings: OccupancyDto,
   movies: z.array(z.object({ movieId: z.string(), title: z.string(), figures: OccupancyDto })),
   slots: z.array(z.object({ weekday: z.number().int().min(1).max(7), hour: z.number().int().min(0).max(23), figures: OccupancyDto })),
-  formats: z.array(z.object({ formatId: z.string(), name: z.string(), figures: OccupancyDto }))
+  formats: z.array(z.object({ formatId: z.string(), name: z.string(), figures: OccupancyDto })),
+  channels: z.array(ShareStatDto),
+  payments: z.array(ShareStatDto),
+  customers: z.object({
+    buyers: z.number().int(), buyersRevenue: MoneyDto, returningBuyers: z.number().int(), memberSales: z.number().int(), memberRevenue: MoneyDto
+  }),
+  advance: z.object({ sameDay: z.number().int(), upToTwoDays: z.number().int(), upToSixDays: z.number().int(), weekOrMore: z.number().int() }),
+  refunds: z.object({ sales: z.number().int(), amount: MoneyDto }),
+  complexes: z.array(z.object({
+    complexId: z.string(), name: z.string(), sales: z.number().int(), tickets: z.number().int(), revenue: MoneyDto, occupancy: OccupancyDto
+  })),
+  discounts: z.object({
+    total: MoneyDto, salesWithDiscount: z.number().int(),
+    promotions: z.array(z.object({ promotionId: z.string(), name: z.string(), sales: z.number().int(), discount: MoneyDto })),
+    foliosIssued: z.number().int(), foliosUsed: z.number().int(), folioRedemptions: z.number().int()
+  }),
+  roomTypes: z.array(z.object({ formatId: z.string(), name: z.string(), figures: OccupancyDto })).default([]),
+  languages: z.array(z.object({ formatId: z.string(), name: z.string(), figures: OccupancyDto })).default([]),
+  timing: z.object({ hours: z.array(z.number().int()), weekdays: z.array(z.number().int()) })
+    .default({ hours: Array<number>(24).fill(0), weekdays: Array<number>(7).fill(0) }),
+  carts: z.object({ created: z.number().int(), converted: z.number().int(), abandoned: z.number().int(), open: z.number().int() })
+    .default({ created: 0, converted: 0, abandoned: 0, open: 0 }),
+  salesWithConcessions: z.number().int().default(0)
+})
+
+const NamedCountDto = z.object({ name: z.string(), count: z.number().int() })
+export const ClubStatsDto = z.object({
+  from: IsoDate, to: IsoDate, members: z.number().int(), newMembers: z.number().int(), activeMembers: z.number().int(),
+  averageVisits: z.number(),
+  levels: z.array(z.object({
+    levelId: z.string(), name: z.string(), minVisits: z.number().int(), maxVisits: z.number().int().nullable(),
+    members: z.number().int(), nearNext: z.number().int()
+  })),
+  points: z.object({ balance: z.number(), earned: z.number(), redeemed: z.number(), expiring: z.number(), expiringMembers: z.number().int() }),
+  sales: z.object({
+    memberSales: z.number().int(), memberRevenue: MoneyDto, memberTickets: z.number().int(),
+    otherSales: z.number().int(), otherRevenue: MoneyDto, otherTickets: z.number().int()
+  }),
+  ages: z.array(NamedCountDto),
+  genders: z.array(NamedCountDto)
 })
 
 export type MoneyJson = z.input<typeof MoneyDto>

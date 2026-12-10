@@ -21,4 +21,12 @@ describe('buscar productos para el menú', () => {
     expect(findProducts(all, '122', null).map(p => p.name)).toEqual(['Salchipapas'])
     expect(findProducts(all, 'salchi', 'c')).toEqual([])
   })
+
+  it('primero los que se llaman así; las marcas (®) y apóstrofos no estorban', () => {
+    const drinks = [product('4', 'Combo ICEE® Pal Jumbo', 'c'), product('5', 'ICEE®', 'c'), product('6', "Hershey's® Cookies And Cream", 'a')]
+    expect(findProducts(drinks, 'icee', null).map(p => p.name)).toEqual(['ICEE®', 'Combo ICEE® Pal Jumbo'])
+    expect(findProducts(drinks, 'hersheys', null).map(p => p.name)).toEqual(["Hershey's® Cookies And Cream"])
+    // Por categoría coincide, pero después de los que lo tienen en el nombre.
+    expect(findProducts([...all, product('7', 'Nachos', 'a')], 'alimentos', null).map(p => p.name)).toEqual(['Hot dog clásico', 'Nachos', 'Salchipapas'])
+  })
 })

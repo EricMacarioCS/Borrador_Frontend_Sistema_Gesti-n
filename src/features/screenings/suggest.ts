@@ -7,7 +7,7 @@
 
 export interface SuggestVersion { id: string; roomType: string; projection: string; count: number }
 export interface SuggestRoom { id: string; number: number; type: string; projections: string[] }
-/** Tiempo ocupado de una sala; `end` ya incluye la limpieza. */
+/** Tiempo ocupado de una sala; `end` ya incluye la limpieza. Con `start === end` solo se aparta esa hora de inicio. */
 export interface Busy { roomId: string; start: number; end: number }
 export interface Placement { versionId: string; roomId: string; start: number }
 
@@ -31,7 +31,7 @@ export const roomsFor = (rooms: SuggestRoom[], roomType: string, projection: str
     .sort((a, b) => a.projections.length - b.projections.length || a.number - b.number)
 
 const overlaps = (busy: Busy[], roomId: string, start: number, end: number) =>
-  busy.some(b => b.roomId === roomId && start < b.end && b.start < end)
+  busy.some(b => b.roomId === roomId && (b.start === b.end ? start === b.start : start < b.end && b.start < end))
 
 export function suggest(input: SuggestInput): { placements: Placement[]; unplaced: Record<string, number> } {
   // Primero repartidas a lo largo del día. Si así no caben todas, se prueban juntas (cada una en el

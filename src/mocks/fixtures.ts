@@ -4,8 +4,10 @@
  * productos de la cadena con reglas de personalización y catálogo propio por complejo.
  * Usan los mismos complejos y películas que el borrador del sitio web.
  */
+
 import { dateInZone, DEFAULT_TIME_ZONE } from '@/shared/lib/datetime'
 import type { Permission } from '@/domain/models'
+import type { FolioRec } from './store'
 
 export const TIME_ZONE = DEFAULT_TIME_ZONE
 export const CLEANING_MINUTES = 20
@@ -87,14 +89,22 @@ export const MOVIE_CATEGORIES = [
   { code: 'contenido-alternativo', name: 'Contenido alternativo' },
   { code: 'festival', name: 'Festival' }
 ]
-/** Los mismos valores que `promocion_tipo_promocion_check`. */
+/** Los mismos tipos que `cat_tipo_promocion` (contrato de promociones v1). */
 export const PROMOTION_KINDS = [
-  { code: 'descuento', name: 'Descuento' },
-  { code: '2x1', name: '2×1' },
-  { code: 'combo', name: 'Combo' },
-  { code: 'beneficio-nivel', name: 'Beneficio de nivel' },
-  { code: 'precio-especial', name: 'Precio especial' }
+  { code: '2x1', name: '2x1', description: 'Dos boletos al precio de uno en funciones elegibles', active: true },
+  { code: 'beneficio_nivel', name: 'Beneficio de nivel', description: 'Beneficio exclusivo por nivel de Club Cinépolis', active: true },
+  { code: 'combo', name: 'Combo promocional', description: 'Beneficio aplicable a paquetes o productos de dulcería', active: true },
+  { code: 'descuento', name: 'Descuento', description: 'Reducción porcentual o de monto fijo sobre el subtotal', active: true },
+  { code: 'precio_especial', name: 'Precio especial', description: 'Tarifa fija preferencial por boleto o producto', active: true }
 ]
+
+/** Reglas vacías: solo informativa, en boletos, sin restricciones; no acumulable, en línea y sin folio. */
+export const emptyPromotionRules = () => ({
+  appliesTo: 'tickets', benefit: null as string | null, percent: null as number | null, amount: null as { amount: number; currency: 'MXN' } | null,
+  giftProductId: null as string | null, weekdays: null as number[] | null, roomTypes: null as string[] | null, projections: [] as string[],
+  startsFrom: null as string | null, startsUntil: null as string | null, minTickets: null as number | null, maxTickets: null as number | null,
+  quotaPerMember: null as number | null, quotaPeriod: null as string | null, stackable: false, online: true, requiresCode: false
+})
 export const RATINGS = [
   { code: 'AA', description: 'Para todo público, comprensible para menores de 7 años' },
   { code: 'A', description: 'Para todo público' },
@@ -131,16 +141,6 @@ export const COMPLEX_SEEDS: ComplexSeed[] = [
   { id: 'cordoba-parque', name: 'Córdoba Parque', cityId: 'city-cor', kind: 'traditional', baseCents: 7600, address: 'Av. 11 número 1500', postalCode: '94500', openedOn: '2014-10-03',
     rooms: [['traditional', true], ['traditional', false], ['traditional', false], ['junior', false]] }
 ]
-
-/** Plano por tipo de sala: filas, asientos por fila y columnas de pasillo (las que faltan en la BD). */
-export const SEAT_SHAPES: Record<string, { rows: number; columns: number; aisles: number[]; premiumRows: number }> = {
-  'traditional': { rows: 11, columns: 16, aisles: [4, 13], premiumRows: 0 },
-  'junior': { rows: 8, columns: 12, aisles: [6], premiumRows: 0 },
-  'macro-xe': { rows: 13, columns: 20, aisles: [5, 16], premiumRows: 3 },
-  'imax': { rows: 14, columns: 22, aisles: [6, 17], premiumRows: 4 },
-  '4dx': { rows: 8, columns: 12, aisles: [4, 9], premiumRows: 0 },
-  'vip': { rows: 6, columns: 10, aisles: [3, 8], premiumRows: 6 }
-}
 
 /* Películas. Los desfases solo sirven para generar funciones de ejemplo; la base no guarda fechas de cartelera. */
 
@@ -250,13 +250,16 @@ export const CATALOG_MARKUP: Record<string, number> = {
 
 export const PROMOTION_SEEDS = [
   { id: 'promo-martes', name: '2×1 todos los martes', kind: '2x1', description: 'Dos boletos al precio de uno en salas tradicionales 2D.', restrictions: 'En cada par no se cobra el boleto de menor precio. No es acumulable.',
-    validFrom: -30, validTo: 120, appliesToAll: true, complexIds: [] as string[], clubLevelId: null as string | null },
-  { id: 'promo-imax', name: 'Jueves IMAX', kind: 'descuento', description: '20 % menos en boletos IMAX.', restrictions: 'Solo funciones de jueves. No es acumulable.',
-    validFrom: -30, validTo: 60, appliesToAll: true, complexIds: [], clubLevelId: null },
-  { id: 'promo-puntos', name: 'Puntos dobles', kind: 'beneficio-nivel', description: 'El doble de puntos de viernes a domingo.', restrictions: 'Solo socios del Club. Solo cuenta para boletos.',
-    validFrom: -30, validTo: 90, appliesToAll: false, complexIds: ['xal-centro', 'ver-boulevard', 'boca-costa'], clubLevelId: 'lvl-fanatico' },
-  { id: 'promo-msi', name: 'Meses sin intereses', kind: 'precio-especial', description: 'Campaña bancaria para compras desde $600.', restrictions: 'Informativa: no se aplica en línea.',
-    validFrom: -10, validTo: null as number | null, appliesToAll: true, complexIds: [], clubLevelId: null }
+    validFrom: -30, validTo: 120, appliesToAll: true, complexIds: [] as string[], clubLevelId: null as string | null, active: true,
+    rules: { ...emptyPromotionRules(), benefit: '2x1', weekdays: [2], roomTypes: ['traditional'], projections: ['2d'], minTickets: 2 } },
+  { id: 'promo-imax', name: 'Jueves IMAX', kind: 'descuento', description: '20 % menos en boletos IMAX con tu código.', restrictions: 'Solo funciones de jueves. Necesitas un folio. No es acumulable.',
+    validFrom: -30, validTo: 60, appliesToAll: true, complexIds: [], clubLevelId: null, active: true,
+    rules: { ...emptyPromotionRules(), benefit: 'percent', percent: 20, weekdays: [4], roomTypes: ['imax'], maxTickets: 4, requiresCode: true } },
+  { id: 'promo-puntos', name: 'Puntos dobles', kind: 'beneficio_nivel', description: 'El doble de puntos de viernes a domingo.', restrictions: 'Solo socios del Club. Solo cuenta para boletos.',
+    validFrom: -30, validTo: 90, appliesToAll: false, complexIds: ['xal-centro', 'ver-boulevard', 'boca-costa'], clubLevelId: 'lvl-fanatico', active: true,
+    rules: emptyPromotionRules() },
+  { id: 'promo-msi', name: 'Meses sin intereses', kind: 'precio_especial', description: 'Campaña bancaria para compras desde $600.', restrictions: 'Informativa: no se aplica en línea.',
+    validFrom: -10, validTo: null as number | null, appliesToAll: true, complexIds: [], clubLevelId: null, active: false, rules: emptyPromotionRules() }
 ]
 
 export const CLUB_LEVEL_SEEDS = [
@@ -268,9 +271,9 @@ export const CLUB_LEVEL_SEEDS = [
 /* Contenido */
 
 export const BANNER_SEEDS = [
-  { id: 'ban-1', title: '2×1 los martes', imageUrl: '/banners/martes-2x1.jpg', targetUrl: '/promociones', startsOn: -10, endsOn: 60 as number | null, active: true, appliesToAll: true, complexIds: [] as string[] },
-  { id: 'ban-2', title: 'Pide tu dulcería en línea', imageUrl: '/banners/dulceria.jpg', targetUrl: '/dulceria', startsOn: -30, endsOn: null, active: true, appliesToAll: true, complexIds: [] },
-  { id: 'ban-3', title: 'Preventa Ciudad de sombras', imageUrl: '/banners/ciudad-de-sombras.jpg', targetUrl: '/peliculas/ciudad-de-sombras', startsOn: -2, endsOn: 9, active: true, appliesToAll: false, complexIds: ['xal-centro', 'boca-costa'] }
+  { id: 'ban-1', title: '2×1 los martes', imageUrl: '/banners/martes-2x1.jpg', targetUrl: '/promociones#promo-promo-martes', startsOn: -10, endsOn: 60 as number | null, active: true, appliesToAll: true, complexIds: [] as string[], promotionId: 'promo-martes' as string | null },
+  { id: 'ban-2', title: 'Pide tu dulcería en línea', imageUrl: '/banners/dulceria.jpg', targetUrl: '/dulceria', startsOn: -30, endsOn: null, active: true, appliesToAll: true, complexIds: [], promotionId: null },
+  { id: 'ban-3', title: 'Preventa Ciudad de sombras', imageUrl: '/banners/ciudad-de-sombras.jpg', targetUrl: '/peliculas/ciudad-de-sombras', startsOn: -2, endsOn: 9, active: true, appliesToAll: false, complexIds: ['xal-centro', 'boca-costa'], promotionId: null }
 ]
 
 /* Empleados */
@@ -307,3 +310,9 @@ export function employeeSeeds() {
     }
   }))
 }
+
+/** Folios de ejemplo para «Jueves IMAX», que pide uno; algunos ya se usaron. Los WEB- son comprobantes de compra y no se listan. */
+export const FOLIO_SEEDS = ['IMAX-3KQ7MZ2P', 'IMAX-8WXR4T6N', 'IMAX-C5HJ9VQ2', 'IMAX-G2MN7XKD', 'IMAX-P9TR3WYB', 'IMAX-V4DZ8HQM'].map((code, i): Omit<FolioRec, 'version'> => ({
+  id: `fol-${i + 1}`, code, kind: 'promotional', use: 'tickets', status: i < 2 ? 'used' : 'active',
+  promotionId: 'promo-imax', promotionName: 'Jueves IMAX', expiresOn: null, maxUses: 1, uses: i < 2 ? 1 : 0
+}))

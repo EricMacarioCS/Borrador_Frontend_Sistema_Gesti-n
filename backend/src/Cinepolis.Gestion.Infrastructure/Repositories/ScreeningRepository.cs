@@ -1,4 +1,5 @@
 using Cinepolis.Gestion.Application.Screenings;
+using Cinepolis.Gestion.Domain.Scheduling;
 using Cinepolis.Gestion.Infrastructure.Database;
 
 namespace Cinepolis.Gestion.Infrastructure.Repositories;
@@ -36,6 +37,15 @@ public sealed class ScreeningRepository(DbSession db) : Repository(db), IScreeni
         public string Type { get; set; } = "";
         public int[] FormatIds { get; set; } = [];
         public bool HasSeatTemplate { get; set; }
+    }
+
+    private sealed class TakenStartRow
+    {
+        public int Id { get; set; }
+        public int RoomId { get; set; }
+        public DateOnly Date { get; set; }
+        public TimeOnly StartTime { get; set; }
+        public bool Replaceable { get; set; }
     }
 
     private sealed class BookedRow
@@ -123,6 +133,16 @@ public sealed class ScreeningRepository(DbSession db) : Repository(db), IScreeni
             """, new { roomIds = roomIds.ToArray(), from, to }, ct))
         .Select(r => new BookedScreening(r.Id, r.MovieId, r.Title, r.RoomId, r.Date, r.StartTime, r.EndTime, r.FormatId, r.Language)).ToList();
 
+    public async Task<IReadOnlyList<PlanTakenStart>> InactiveStartsAsync(IReadOnlyList<int> roomIds, DateOnly from, DateOnly to, CancellationToken ct) =>
+        (await QueryAsync<TakenStartRow>("""
+            select f.funcion_id as Id, f.sala_id as RoomId, f.fecha_funcion as Date, f.hora_inicio as StartTime,
+                   not exists (select 1 from detalle_venta_boleto d join asiento a on a.asiento_id = d.asiento_id
+                               where a.funcion_id = f.funcion_id) as Replaceable
+            from funcion f
+            where not f.activa and f.sala_id = any(@roomIds) and f.fecha_funcion between @from and @to
+            """, new { roomIds = roomIds.ToArray(), from, to }, ct))
+        .Select(r => new PlanTakenStart(r.Id, r.RoomId, r.Date, r.StartTime, r.Replaceable)).ToList();
+
     public async Task<IReadOnlyList<MovieForPlanning>> MoviesAsync(IReadOnlyList<int> movieIds, CancellationToken ct) =>
         (await QueryAsync<MovieRow>(
             "select pelicula_id as Id, titulo as Title, duracion_min as DurationMinutes from pelicula where pelicula_id = any(@movieIds)",
@@ -172,6 +192,20 @@ public sealed class ScreeningRepository(DbSession db) : Repository(db), IScreeni
         ExecuteAsync("delete from funcion where funcion_id = any(@ids)", new { ids = screeningIds.ToArray() }, ct);
 
     // carrito.fecha_expiracion es timestamp sin zona en hora local: se compara con la hora local del negocio.
+    public Task LockManyAsync(IReadOnlyList<int> screeningIds, CancellationToken ct) =>
+        ExecuteAsync("select 1 from funcion where funcion_id = any(@ids) order by funcion_id for update", new { ids = screeningIds.ToArray() }, ct);
+
+    public Task SetActiveAsync(IReadOnlyList<int> screeningIds, bool active, CancellationToken ct) =>
+        ExecuteAsync("update funcion set activa = @active where funcion_id = any(@ids)", new { ids = screeningIds.ToArray(), active }, ct);
+
+    public Task<IReadOnlyList<int>> InLiveCartIdsAsync(IReadOnlyList<int> screeningIds, DateTime now, CancellationToken ct) =>
+        QueryAsync<int>("""
+            select distinct a.funcion_id from detalle_carrito d
+            join asiento a on a.asiento_id = d.asiento_id
+            join carrito c on c.carrito_id = d.carrito_id
+            where a.funcion_id = any(@ids) and c.estado = 'activo' and c.fecha_expiracion > @now
+            """, new { ids = screeningIds.ToArray(), now }, ct);
+
     public Task<bool> InLiveCartAsync(IReadOnlyList<int> screeningIds, DateTime now, CancellationToken ct) =>
         ScalarAsync<bool>("""
             select exists(

@@ -66,8 +66,9 @@ export default function BaseDialog({ open, label, size = 'medium', dirty = false
 
   return (
     <dialog ref={dialog} className={`dialog dialog-${size}`} aria-label={label}
-      onCancel={event => { event.preventDefault(); void requestClose() }}
-      onClose={onClosed}
+      // React propaga cancel y close por el árbol de componentes: los de una ventana anidada no cierran esta.
+      onCancel={event => { if (event.target !== event.currentTarget) return; event.preventDefault(); void requestClose() }}
+      onClose={event => { if (event.target === event.currentTarget) onClosed() }}
       // Solo un clic que empieza y termina en el fondo cierra; seleccionar texto y soltar fuera no.
       onMouseDown={event => { pressedBackdrop.current = event.target === dialog.current }}
       onClick={event => {

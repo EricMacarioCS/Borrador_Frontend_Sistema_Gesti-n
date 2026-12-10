@@ -18,6 +18,21 @@ const plan = (request: ScheduleRequest, extra: Partial<PlanInput> = {}) => planS
 })
 
 describe('planeación de funciones', () => {
+  it('una cancelada con boletos no ocupa la sala, pero su hora de inicio no se repite en ella', () => {
+    const takenStarts = [{ id: 's9', roomId: 'r2', date: '2026-12-10', startTime: '18:00' }]
+    expect(plan(base(), { takenStarts }).rows[0]!.room?.id).toBe('r1')
+    expect(plan(base({ times: ['18:05'] }), { takenStarts }).rows[0]!.room?.id).toBe('r2')
+    expect(plan(base({ roomIds: ['r2'] }), { takenStarts }).rows[0]!.problem).toContain('cancelada con boletos vendidos')
+  })
+
+  it('una desactivada sin ventas no estorba: la nueva función la reemplaza', () => {
+    const takenStarts = [{ id: 's9', roomId: 'r2', date: '2026-12-10', startTime: '18:00', replaceable: true }]
+    const row = plan(base({ roomIds: ['r2'] }), { takenStarts }).rows[0]!
+    expect(row.problem).toBeNull()
+    expect(row.replaces).toBe('s9')
+    expect(plan(base({ times: ['18:05'], roomIds: ['r2'] }), { takenStarts }).rows[0]!.replaces).toBeUndefined()
+  })
+
   it('prefiere la sala con menos proyecciones para dejar libre la que admite 3D', () => {
     expect(plan(base()).rows[0]!.room?.id).toBe('r2')
   })

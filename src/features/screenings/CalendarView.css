@@ -182,3 +182,13 @@
 .calendar-view .drag-tip.bad { background: var(--danger); }
 @media (prefers-reduced-motion: reduce) { .calendar-view .block-grip { transition: none; } }
 
+
+/* Activar o desactivar funciones del día o de la semana */
+.status-dialog { display: grid; gap: 16px; }
+.status-choice { margin: 0; padding: 0; border: 0; min-width: 0; }
+.status-choice legend { margin-bottom: 8px; padding: 0; }
+.status-dialog .field-hint { margin: 0; }
+.status-result { min-height: 64px; padding: 14px 16px; border-radius: var(--radius-m, 12px); background: var(--surface-muted); }
+.status-result p { margin: 0; }
+.status-total { font-size: 15px; }
+.status-skipped { margin: 10px 0 0; padding-left: 18px; display: grid; gap: 4px; color: var(--ink-soft); font-size: 13px; }

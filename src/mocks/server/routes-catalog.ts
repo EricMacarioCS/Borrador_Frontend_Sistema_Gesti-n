@@ -1,7 +1,7 @@
 /** Sesión, datos de referencia, complejos, salas, películas y funciones. */
 import type { ScheduleRequest } from '@/domain/models'
 import { passwordProblem, slugify } from '@/domain/rules'
-import { CITIES, CLEANING_MINUTES, GENRES, LANGUAGES, LOGIN_LOCK_ATTEMPTS, LOGIN_LOCK_MINUTES, MAX_BATCH, MOVIE_CATEGORIES, PROJECTIONS, PROMOTION_KINDS, RATINGS, ROOM_TYPES } from '../fixtures'
+import { CITIES, CLEANING_MINUTES, GENRES, LANGUAGES, LOGIN_LOCK_ATTEMPTS, LOGIN_LOCK_MINUTES, MAX_BATCH, MOVIE_CATEGORIES, PROJECTIONS, RATINGS, ROOM_TYPES } from '../fixtures'
 import { planScreenings, type PlanScreening } from '../planner'
 import type { MovieRec, ScreeningRec } from '../store'
 import {
@@ -95,7 +95,6 @@ route('GET', '/reference-data', 'any', ctx => ok({
   languages: LANGUAGES,
   ratings: RATINGS,
   movieCategories: MOVIE_CATEGORIES,
-  promotionKinds: PROMOTION_KINDS,
   genres: GENRES,
   limits: { maxScreeningsPerBatch: MAX_BATCH, cleaningMinutes: CLEANING_MINUTES }
 }))
@@ -129,6 +128,28 @@ route('GET', '/complexes/:id/rooms', 'any', ctx => {
   return ok({ items: rooms.map(room => roomJson(ctx.state, room)) })
 })
 
+route('POST', '/complexes/:id/rooms', 'complexes.manage', ctx => {
+  const complex = ctx.state.complexes.find(c => c.id === ctx.params[0]) ?? fail(404, 'NOT_FOUND')
+  requireScope(ctx, complex.id)
+  const input = body(ctx)
+  const number = integer(input, 'number', 'El número de sala', 1, 999)
+  const type = text(input, 'type', 'el tipo de sala')
+  if (!ROOM_TYPES.some(t => t.code === type)) invalid('Tipo de sala desconocido.', 'type')
+  const projections = strings(input, 'projections')
+  if (!projections.length) invalid('Una sala debe admitir al menos una proyección.', 'projections')
+  if (projections.some(code => !PROJECTIONS.some(p => p.code === code))) invalid('Proyección desconocida.', 'projections')
+  const rows = readRows(input)
+  if (ctx.state.rooms.some(r => r.complexId === complex.id && r.number === number)) fail(409, 'DUPLICATE', `El complejo ya tiene una sala ${number}.`)
+  const room = {
+    id: nextId(ctx.state, `${complex.id}-r`), version: 1, complexId: complex.id, number,
+    name: text(input, 'name', 'el nombre', { optional: true, max: 50 }) || `Sala ${number}`, type, projections: [...new Set(projections)]
+  }
+  ctx.state.rooms.push(room)
+  ctx.state.templates[room.id] = { version: 1, rows }
+  logActivity(ctx, 'Complejos', `Agregó la sala ${number} a ${complex.name} (${capacityOf(ctx.state.templates[room.id]!)} asientos).`)
+  return ok(roomJson(ctx.state, room), 201)
+})
+
 route('PUT', '/rooms/:id', 'complexes.manage', ctx => {
   const room = ctx.state.rooms.find(r => r.id === ctx.params[0]) ?? fail(404, 'NOT_FOUND')
   requireScope(ctx, room.complexId)
@@ -150,17 +171,8 @@ route('PUT', '/rooms/:id', 'complexes.manage', ctx => {
   return ok(roomJson(ctx.state, room))
 })
 
-route('GET', '/rooms/:id/seat-template', 'any', ctx => {
-  const room = ctx.state.rooms.find(r => r.id === ctx.params[0]) ?? fail(404, 'NOT_FOUND')
-  requireScope(ctx, room.complexId)
-  return ok(templateJson(ctx.state, room))
-})
-
-route('PUT', '/rooms/:id/seat-template', 'complexes.manage', ctx => {
-  const room = ctx.state.rooms.find(r => r.id === ctx.params[0]) ?? fail(404, 'NOT_FOUND')
-  requireScope(ctx, room.complexId)
-  const input = body(ctx)
-  checkVersion(templateOf(ctx.state, room), input.version)
+/** Valida el plano como el backend: filas A…AA sin repetir, columnas 1–40 sin repetir. */
+function readRows(input: Record<string, unknown>) {
   const labels = new Set<string>()
   const rows = list(input, 'rows').map(raw => {
     const row = raw as { label?: unknown; seats?: unknown }
@@ -180,6 +192,21 @@ route('PUT', '/rooms/:id/seat-template', 'complexes.manage', ctx => {
     return { label, seats: seats.sort((a, b) => a.column - b.column) }
   })
   if (!rows.length || rows.length > 30) invalid('La sala debe tener de 1 a 30 filas.', 'rows')
+  return rows
+}
+
+route('GET', '/rooms/:id/seat-template', 'any', ctx => {
+  const room = ctx.state.rooms.find(r => r.id === ctx.params[0]) ?? fail(404, 'NOT_FOUND')
+  requireScope(ctx, room.complexId)
+  return ok(templateJson(ctx.state, room))
+})
+
+route('PUT', '/rooms/:id/seat-template', 'complexes.manage', ctx => {
+  const room = ctx.state.rooms.find(r => r.id === ctx.params[0]) ?? fail(404, 'NOT_FOUND')
+  requireScope(ctx, room.complexId)
+  const input = body(ctx)
+  checkVersion(templateOf(ctx.state, room), input.version)
+  const rows = readRows(input)
   // Igual que el disparador trg_generar_asientos: el plano solo afecta a las funciones que se creen después.
   ctx.state.templates[room.id] = { version: templateOf(ctx.state, room).version + 1, rows }
   logActivity(ctx, 'Complejos', `Actualizó el plano de la sala ${room.number}: ${capacityOf(ctx.state.templates[room.id]!)} asientos.`)
@@ -291,6 +318,7 @@ function plan(ctx: Context, request: ScheduleRequest, excluded?: Set<string>, al
       const movie = state.movies.find(m => m.id === s.movieId)
       return { ...s, durationMinutes: movie?.durationMinutes ?? 120, title: movie?.title ?? 'otra función' }
     }).concat(alsoPlanned),
+    takenStarts: state.screenings.filter(s => !s.active).map(s => ({ ...s, replaceable: ticketsSold(state, s.id) === 0 })),
     names: { roomType: code => roomTypeLabel(code).name, projection: code => projectionLabel(code).name }
   })
 }
@@ -301,8 +329,18 @@ function planJson(rows: ReturnType<typeof plan>['rows']) {
     room: row.room ? { id: row.room.id, number: row.room.number } : null,
     roomType: roomTypeLabel(row.roomType), projection: projectionLabel(row.projection),
     language: { code: row.language, name: LANGUAGES.find(l => l.code === row.language)?.name ?? row.language },
-    date: row.date, startTime: row.startTime, endTime: row.endTime, endsNextDay: row.endsNextDay, problem: row.problem
+    date: row.date, startTime: row.startTime, endTime: row.endTime, endsNextDay: row.endsNextDay, problem: row.problem,
+    replacesInactive: !row.problem && !!row.replaces
   }))
+}
+
+/** Como el servidor: al crear, se borran las desactivadas sin ventas que ocupaban esa hora de inicio. */
+function replaceInactive(ctx: Context, ids: (string | undefined)[]) {
+  const gone = new Set(ids.filter((id): id is string => !!id))
+  if (!gone.size) return
+  const titles = ctx.state.screenings.filter(s => gone.has(s.id)).map(s => `${ctx.state.movies.find(m => m.id === s.movieId)?.title ?? 'función'} a las ${s.startTime}`)
+  ctx.state.screenings = ctx.state.screenings.filter(s => !gone.has(s.id))
+  logActivity(ctx, 'Funciones', `Reemplazó ${gone.size === 1 ? 'la función desactivada' : `${gone.size} funciones desactivadas`}: ${titles.join(', ')}.`)
 }
 
 route('POST', '/screening-batches/preview', 'screenings.manage', ctx => {
@@ -321,6 +359,7 @@ route('POST', '/screening-batches', 'screenings.manage', ctx => ok(idempotent(ct
     projection: row.projection, language: row.language, active: true
   }))
   if (!created.length) invalid('No hay funciones válidas para crear.')
+  replaceInactive(ctx, result.rows.filter(row => !row.problem && !excluded.has(row.key) && row.room).map(row => row.replaces))
   ctx.state.screenings.push(...created)
   const titles = [...new Set(created.map(s => ctx.state.movies.find(m => m.id === s.movieId)?.title))].join(', ')
   logActivity(ctx, 'Funciones', `Programó ${created.length} ${created.length === 1 ? 'función' : 'funciones'} de ${titles}.`)
@@ -381,6 +420,7 @@ route('POST', '/screening-lists', 'screenings.manage', ctx => ok(idempotent(ctx,
     id: nextId(ctx.state, 's'), version: 1, movieId: row.movie.id, roomId: row.room!.id, date: row.date, startTime: row.startTime,
     projection: row.projection, language: row.language, active: true, presale
   }))
+  replaceInactive(ctx, rows.map(({ row }) => row.replaces))
   ctx.state.screenings.push(...created)
   const titles = [...new Set(created.map(s => ctx.state.movies.find(m => m.id === s.movieId)?.title))].join(', ')
   logActivity(ctx, 'Funciones', `Programó ${created.length} ${created.length === 1 ? 'función' : 'funciones'} de ${titles}.`)
@@ -422,6 +462,12 @@ route('PUT', '/screenings/:id', 'screenings.manage', ctx => {
       fail(409, 'SCHEDULE_CONFLICT', `La sala ${room.number} está ocupada por ${title} a las ${clash.startTime}.`)
     }
   }
+  // La misma hora en la misma sala: una desactivada sin ventas se reemplaza; una cancelada con boletos estorba.
+  const sameStart = ctx.state.screenings.filter(other => other.id !== screening.id && !other.active && other.roomId === next.roomId &&
+    other.date === next.date && other.startTime === next.startTime)
+  if (sameStart.some(other => ticketsSold(ctx.state, other.id) > 0))
+    fail(409, 'SCHEDULE_CONFLICT', `En la sala ${room.number} hay una función cancelada con boletos vendidos que empezaba a las ${next.startTime}. Elige otra hora u otra sala.`)
+  replaceInactive(ctx, sameStart.map(other => other.id))
   Object.assign(screening, next, { version: screening.version + 1 })
   logActivity(ctx, 'Funciones', `Modificó ${movie.title} del ${screening.date} a las ${screening.startTime}.`)
   return ok(screeningJson(ctx.state, screening))
@@ -454,6 +500,48 @@ route('POST', '/screenings/cancellations', 'screenings.manage', ctx => ok(idempo
   logActivity(ctx, 'Funciones', `Canceló ${targets.length} ${targets.length === 1 ? 'función' : 'funciones'} (${summary.tickets} boletos). Motivo: ${reason}`)
   return summary
 })))
+
+/** Igual que el servidor: activa o desactiva lo que no ha empezado en el rango; sin `apply` solo dice qué pasaría. */
+route('POST', '/screenings/status', 'screenings.manage', ctx => {
+  const input = body(ctx)
+  const complexId = text(input, 'complexId', 'el complejo')
+  requireScope(ctx, complexId)
+  const from = isoDate(input, 'from', 'Desde')!
+  const to = isoDate(input, 'to', 'Hasta')!
+  if (to < from || Date.parse(to) - Date.parse(from) > 13 * 86_400_000) invalid('El rango debe ser de 1 a 14 días.', 'to')
+  if (typeof input.active !== 'boolean') invalid('Indica si se activan o se desactivan.', 'active')
+  const active = input.active as boolean
+  const apply = input.apply === true
+  const roomIds = ctx.state.rooms.filter(r => r.complexId === complexId).map(r => r.id)
+  const abs = (date: string, time: string) => Date.parse(`${date}T${time}:00Z`) / 60000
+  const span = (s: ScreeningRec) => {
+    const start = abs(s.date, s.startTime)
+    return { start, end: start + (ctx.state.movies.find(m => m.id === s.movieId)?.durationMinutes ?? 120) + CLEANING_MINUTES }
+  }
+  const targets = upcoming(ctx.state, ctx.now, s => roomIds.includes(s.roomId) && s.date >= from && s.date <= to && s.active !== active)
+    .sort((a, b) => a.date.localeCompare(b.date) || a.startTime.localeCompare(b.startTime))
+  const skipped = new Map<string, number>()
+  const skip = (reason: string) => skipped.set(reason, (skipped.get(reason) ?? 0) + 1)
+  const changing: ScreeningRec[] = []
+  const busy = ctx.state.screenings.filter(s => s.active && roomIds.includes(s.roomId)).map(s => ({ roomId: s.roomId, ...span(s) }))
+  for (const s of targets) {
+    if (!active) {
+      if (ticketsSold(ctx.state, s.id)) skip('Tienen boletos vendidos o apartados: para quitarlas usa Cancelar.')
+      else changing.push(s)
+      continue
+    }
+    const { start, end } = span(s)
+    if (s.cancelled) skip('Se cancelaron con reembolso: para volver a venderlas prográmalas de nuevo.')
+    else if (busy.some(b => b.roomId === s.roomId && start < b.end && b.start < end)) skip('Su sala ya está ocupada por otra función a esa hora.')
+    else { changing.push(s); busy.push({ roomId: s.roomId, start, end }) }
+  }
+  if (apply && changing.length) {
+    for (const s of changing) Object.assign(s, { active, version: s.version + 1 })
+    const days = from === to ? `del ${from}` : `del ${from} al ${to}`
+    logActivity(ctx, 'Funciones', `${active ? 'Activó' : 'Desactivó'} ${changing.length} ${changing.length === 1 ? 'función' : 'funciones'} ${days}.`)
+  }
+  return ok({ active, applied: apply, changed: changing.length, skipped: [...skipped].map(([reason, count]) => ({ reason, count })) })
+})
 
 route('POST', '/screenings/removals', 'screenings.manage', ctx => {
   const ids = strings(body(ctx), 'ids')

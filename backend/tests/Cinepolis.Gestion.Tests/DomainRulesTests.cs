@@ -26,8 +26,10 @@ public sealed class CodeMapTests
     {
         Assert.Equal(["Cartelera", "En Cartelera", "Estreno", "Preventa", "Garantia Cinepolis", "Evento", "Contenido Alternativo", "Festival"],
             Codes.MovieCategories.Entries.Select(e => e.DbValue));
-        Assert.Equal(["descuento", "2x1", "combo", "beneficio_nivel", "precio_especial"], Codes.PromotionKinds.Entries.Select(e => e.DbValue));
-        Assert.Equal("combo", Codes.PromotionKinds.ToCode("combo"));
+        // Los tipos de promoción salen de cat_tipo_promocion; aquí quedan los valores de las reglas (contrato de promociones v1).
+        Assert.Equal(["boletos", "dulceria", "ambos"], Codes.PromotionTargets.Entries.Select(e => e.DbValue));
+        Assert.Equal(["2x1", "porcentaje", "precio_fijo", "monto_fijo", "producto_gratis"], Codes.PromotionBenefits.Entries.Select(e => e.DbValue));
+        Assert.Equal(["dia", "semana", "mes", "semestre", "vigencia"], Codes.QuotaPeriods.Entries.Select(e => e.DbValue));
         Assert.Equal("Preventa", Codes.MovieCategories.ToDb("preventa", "category"));
     }
 

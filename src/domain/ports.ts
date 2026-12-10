@@ -4,9 +4,9 @@
  */
 import type {
   AccountIssued, Activity, Banner, BannerInput, CatalogEntry, CatalogEntryInput, ClubLevel, Employee, EmployeeInput,
-  Id, Movie, MovieInput, PriceChange, PriceSheet, Product, ProductCategory, ProductInput,
-  Promotion, PromotionInput, ReferenceData, Role, Room, Complex, Screening, ScreeningItem, ScreeningUpdate, CancellationSummary,
-  ScheduleRequest, SchedulePlan, SeatTemplate, Session, Stats, TicketPrice, TicketPriceHistoryEntry, TicketType
+  Id, Movie, MovieInput, NewRoom, PriceChange, PriceSheet, Product, ProductCategory, ProductInput,
+  Folio, FolioInput, FolioList, FolioQuery, Promotion, PromotionInput, PromotionKind, ReferenceData, Role, Room, Complex, Screening, ScreeningItem, ScreeningUpdate, CancellationSummary,
+  ScheduleRequest, SchedulePlan, SeatTemplate, Session, Stats, ClubStats, StatusSummary, TicketPrice, TicketPriceHistoryEntry, TicketType
 } from './models'
 
 export interface AuthPort {
@@ -41,6 +41,11 @@ export interface ScreeningsPort {
   preview(request: ScheduleRequest, signal?: AbortSignal): Promise<SchedulePlan>
   /** Crea las funciones del plan, salvo las desmarcadas. El servidor vuelve a validar todo. */
   createBatch(request: ScheduleRequest, excludedKeys: string[], idempotencyKey: string): Promise<Screening[]>
+  /**
+   * Activa o desactiva las funciones del complejo entre `from` y `to` que no han empezado. Con `apply: false`
+   * solo dice qué pasaría. Desactivar no borra: dejan de venderse y se pueden volver a activar.
+   */
+  setStatus(input: { complexId: Id; from: string; to: string; active: boolean; apply: boolean }): Promise<StatusSummary>
   /** Revisa una lista exacta, en orden: cada función cuenta las anteriores como ocupadas. */
   previewList(items: ScreeningItem[], signal?: AbortSignal): Promise<SchedulePlan>
   /** Crea las funciones válidas de la lista. El servidor vuelve a revisar todo. */
@@ -57,6 +62,8 @@ export interface ComplexesPort {
   update(complex: Complex): Promise<Complex>
   listRooms(complexId: Id, signal?: AbortSignal): Promise<Room[]>
   updateRoom(room: Room): Promise<Room>
+  /** Agrega una sala al complejo, con su plano de asientos. */
+  createRoom(room: NewRoom): Promise<Room>
   getSeatTemplate(roomId: Id, signal?: AbortSignal): Promise<SeatTemplate>
   saveSeatTemplate(template: SeatTemplate): Promise<SeatTemplate>
 }
@@ -96,6 +103,19 @@ export interface ProductsPort {
 
 export interface PromotionsPort {
   list(signal?: AbortSignal): Promise<Promotion[]>
+  /** Tipos de `cat_tipo_promocion`, activos e inactivos. */
+  listKinds(signal?: AbortSignal): Promise<PromotionKind[]>
+  /** Pausa o reanuda sin tocar la vigencia. */
+  setActive(id: Id, active: boolean, version: number): Promise<Promotion>
+  /** Folios de gestión (nunca los comprobantes de compra de la página web); hasta 300 por consulta. */
+  listFolios(query: FolioQuery, signal?: AbortSignal): Promise<FolioList>
+  /** Un folio; sin código se genera uno. */
+  createFolio(input: FolioInput & { code: string | null }): Promise<Folio>
+  /** Varios folios con códigos generados; devuelve los códigos. */
+  createFolios(input: FolioInput & { count: number; prefix: string | null }): Promise<string[]>
+  updateFolio(id: Id, input: { version: number; expiresOn: string | null; maxUses: number | null }): Promise<Folio>
+  /** Lo deja vencido: la base no tiene estado «cancelado». */
+  cancelFolio(id: Id, version: number): Promise<Folio>
   create(input: PromotionInput): Promise<Promotion>
   update(id: Id, input: PromotionInput & { version: number }): Promise<Promotion>
   listClubLevels(signal?: AbortSignal): Promise<ClubLevel[]>
@@ -108,6 +128,8 @@ export interface ContentPort {
   createBanner(input: BannerInput): Promise<Banner>
   updateBanner(id: Id, input: BannerInput & { version: number }): Promise<Banner>
   removeBanner(id: Id, version: number): Promise<void>
+  /** Pasa los banners de una promoción a otra (al duplicar); devuelve cuántos. */
+  relinkBanners(fromPromotionId: Id, toPromotionId: Id): Promise<number>
 }
 
 export interface EmployeesPort {
@@ -139,6 +161,8 @@ export interface StatsQuery {
 export interface StatsPort {
   /** Ventas pagadas por fecha de venta y ocupación de las funciones del rango (hasta hoy). */
   get(query: StatsQuery, signal?: AbortSignal): Promise<Stats>
+  /** Club Cinépolis de toda la cadena (solo el administrador de la cadena). */
+  club(query: { from: string; to: string }, signal?: AbortSignal): Promise<ClubStats>
 }
 
 export interface Services {

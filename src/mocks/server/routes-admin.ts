@@ -14,7 +14,7 @@ import { employeeJson } from './views'
 
 route('GET', '/banners', 'any', ctx => ok({ items: ctx.state.banners }))
 
-function readBanner(ctx: Context): Omit<BannerRec, 'id' | 'version'> {
+function readBanner(ctx: Context, current: BannerRec | null): Omit<BannerRec, 'id' | 'version'> {
   const input = body(ctx)
   const startsOn = isoDate(input, 'startsOn', 'Inicio')!
   const endsOn = isoDate(input, 'endsOn', 'Fin', true)
@@ -22,19 +22,26 @@ function readBanner(ctx: Context): Omit<BannerRec, 'id' | 'version'> {
   const appliesToAll = input.appliesToAll === true
   const complexIds = appliesToAll ? [] : strings(input, 'complexIds')
   if (!appliesToAll && !complexIds.length) invalid('Elige los complejos o márcalo para toda la cadena.', 'complexIds')
-  const targetUrl = text(input, 'targetUrl', 'el enlace', { max: 500 })
+  // Igual que el servidor: ligado a una promoción, el enlace es el de su tarjeta y la promoción debe seguir vigente al ligarla.
+  const promotionId = typeof input.promotionId === 'string' && input.promotionId ? input.promotionId : null
+  if (promotionId) {
+    const promotion = ctx.state.promotions.find(p => p.id === promotionId) ?? invalid('La promoción no existe.', 'promotionId')
+    const today = new Date(ctx.now).toISOString().slice(0, 10)
+    if (current?.promotionId !== promotionId && promotion.validTo && promotion.validTo < today) invalid(`La promoción ${promotion.name} ya terminó: elige una vigente.`, 'promotionId')
+  }
+  const targetUrl = promotionId ? `/promociones#promo-${promotionId}` : text(input, 'targetUrl', 'el enlace', { max: 500 })
   if (!isSafeLink(targetUrl)) invalid('El enlace debe empezar con / o https:// y no llevar espacios.', 'targetUrl')
   const imageUrl = text(input, 'imageUrl', 'la imagen', { max: 500 })
   if (!isSafeLink(imageUrl)) invalid('La imagen debe empezar con / o https:// y no llevar espacios.', 'imageUrl')
   return {
     title: text(input, 'title', 'el título', { max: 150 }), imageUrl, targetUrl,
-    startsOn, endsOn, active: input.active !== false, appliesToAll, complexIds
+    startsOn, endsOn, active: input.active !== false, appliesToAll, complexIds, promotionId
   }
 }
 
 route('POST', '/banners', 'content.manage', ctx => {
   requireChain(ctx, 'los banners')
-  const banner: BannerRec = { id: nextId(ctx.state, 'ban'), version: 1, ...readBanner(ctx) }
+  const banner: BannerRec = { id: nextId(ctx.state, 'ban'), version: 1, ...readBanner(ctx, null) }
   ctx.state.banners.unshift(banner)
   logActivity(ctx, 'Contenido', `Creó el banner ${banner.title}.`)
   return ok(banner, 201)
@@ -44,9 +51,23 @@ route('PUT', '/banners/:id', 'content.manage', ctx => {
   requireChain(ctx, 'los banners')
   const banner = ctx.state.banners.find(b => b.id === ctx.params[0]) ?? fail(404, 'NOT_FOUND')
   checkVersion(banner, body(ctx).version)
-  Object.assign(banner, readBanner(ctx), { version: banner.version + 1 })
+  Object.assign(banner, readBanner(ctx, banner), { version: banner.version + 1 })
   logActivity(ctx, 'Contenido', `Actualizó el banner ${banner.title}.`)
   return ok(banner)
+})
+
+/** Al duplicar una promoción: sus banners pasan a la copia con el enlace nuevo. */
+route('POST', '/banners/relink', 'content.manage', ctx => {
+  requireChain(ctx, 'los banners')
+  const input = body(ctx)
+  const from = text(input, 'fromPromotionId', 'la promoción original')
+  const to = text(input, 'toPromotionId', 'la promoción nueva')
+  if (from === to) invalid('Las dos promociones son la misma.', 'toPromotionId')
+  const target = ctx.state.promotions.find(p => p.id === to) ?? invalid('La promoción nueva no existe.', 'toPromotionId')
+  const moved = ctx.state.banners.filter(b => b.promotionId === from)
+  for (const b of moved) Object.assign(b, { promotionId: to, targetUrl: `/promociones#promo-${to}`, version: b.version + 1 })
+  if (moved.length) logActivity(ctx, 'Contenido', `Pasó ${moved.length} ${moved.length === 1 ? 'banner' : 'banners'} a la promoción ${target.name}.`)
+  return ok({ moved: moved.length })
 })
 
 route('DELETE', '/banners/:id', 'content.manage', ctx => {

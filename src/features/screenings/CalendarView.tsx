@@ -1,30 +1,30 @@
 /**
  * Calendario de un complejo: un día, una fila por sala y un bloque por función. Se ve qué ocupa
- * cada sala y cuánto queda libre. Desde aquí se agregan, eliminan o cancelan funciones.
+ * cada sala y cuánto queda libre. Desde aquí se agregan, editan (y desactivan una por una), cancelan o se
+ * activan y desactivan por día o semana. Ya no se borran: una desactivada sin ventas se reemplaza al programar a su hora.
  */
 import { useState, type CSSProperties } from 'react'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useSearchParams } from 'react-router'
-import { Ban, CalendarDays, CalendarPlus, ChevronLeft, ChevronRight, Trash2, X } from 'lucide-react'
+import { Ban, CalendarDays, CalendarPlus, ChevronLeft, ChevronRight, Power, X } from 'lucide-react'
 import CancelDialog from './CancelDialog'
 import ScheduleTabs, { ScheduleHead } from './ScheduleTabs'
 import ActionButton from '@/shared/ui/ActionButton'
 import ScreeningDialog from './ScreeningDialog'
+import StatusDialog from './StatusDialog'
 import TimeField from './TimeField'
 import RoomDayGrid, { type GridBlock } from './RoomDayGrid'
 import { dayLetter, dayName, weekDates, weekLabel, weekStart } from './carteleraWeek'
 import { blocksFor, minutesOf, movieHue } from './dayCalendar'
-import { keys, useRooms, useScreenings } from '@/app/queries'
-import { useServices } from '@/app/services'
+import { useRooms, useScreenings } from '@/app/queries'
 import { useSession } from '@/app/stores/session'
 import type { Screening } from '@/domain/models'
 import StateView from '@/shared/ui/StateView'
-import { confirmAction, toast, toastError } from '@/shared/hooks/feedback'
+import { toast } from '@/shared/hooks/feedback'
 import { addDays, formatDate, isIsoDate } from '@/shared/lib/datetime'
 import './CalendarView.css'
 
-/** Eliminar: funciones sin boletos que no han empezado. Cancelar: funciones con o sin boletos que no han terminado. */
-type Mode = 'delete' | 'cancel' | null
+/** Cancelar: funciones con o sin boletos que no han terminado. */
+type Mode = 'cancel' | null
 
 export default function CalendarView() {
   const store = useSession()
@@ -33,12 +33,11 @@ export default function CalendarView() {
   const [params, setParams] = useSearchParams()
   const navigate = useNavigate()
   const [editing, setEditing] = useState<Screening | null>(null)
-  const { screenings: port } = useServices()
-  const queryClient = useQueryClient()
-  // En los modos de eliminar y cancelar, tocar funciones las marca; luego se aplican juntas.
+  // En el modo de cancelar, tocar funciones las marca; luego se cancelan juntas.
   const [mode, setMode] = useState<Mode>(null)
   const [selected, setSelected] = useState<string[]>([])
   const [cancelling, setCancelling] = useState<Screening[]>([])
+  const [statusOpen, setStatusOpen] = useState(false)
   const [rangeFrom, setRangeFrom] = useState('15:00')
   const [rangeTo, setRangeTo] = useState('19:00')
   /** Película resaltada: las demás se atenúan para ver dónde cae en cada sala. */
@@ -72,9 +71,8 @@ export default function CalendarView() {
   const started = (s: Screening) => s.date < today || (s.date === today && startOf(s) <= nowMinutes)
   const ended = (s: Screening) => s.date < today || (s.date === today && endOf(s) <= nowMinutes)
   /** Lo mismo que revisa el servidor. */
-  const removable = (s: Screening) => !started(s) && !s.hasTicketsSold
   const cancellable = (s: Screening) => !s.isCancelled && !ended(s) && (s.active || s.hasTicketsSold)
-  const eligible = (s: Screening) => mode === 'delete' ? removable(s) : mode === 'cancel' ? cancellable(s) : false
+  const eligible = (s: Screening) => mode === 'cancel' && cancellable(s)
   const candidates = dayScreenings.filter(eligible)
   const toggle = (id: string) => setSelected(all => all.includes(id) ? all.filter(x => x !== id) : [...all, id])
   const chosen = dayScreenings.filter(s => selected.includes(s.id))
@@ -86,27 +84,6 @@ export default function CalendarView() {
     const hits = candidates.filter(s => startOf(s) < to && from < endOf(s))
     setSelected(hits.map(s => s.id))
     if (!hits.length) toast('No hay funciones que cancelar en ese horario.', 'info')
-  }
-
-  const remove = useMutation({
-    mutationFn: (ids: string[]) => port.remove(ids),
-    onSuccess: (_, ids) => {
-      void queryClient.invalidateQueries({ queryKey: keys.allScreenings() })
-      void queryClient.invalidateQueries({ queryKey: keys.movies() })
-      void queryClient.invalidateQueries({ queryKey: keys.activity() })
-      toast(`Se eliminaron ${ids.length} ${ids.length === 1 ? 'función' : 'funciones'}.`, 'success')
-      exitMode()
-    },
-    onError: toastError
-  })
-  async function confirmRemove() {
-    const titles = [...new Set(chosen.map(s => s.movieTitle))].join(', ')
-    const ok = await confirmAction({
-      title: chosen.length === 1 ? 'Eliminar la función' : `Eliminar ${chosen.length} funciones`,
-      text: `${titles}, ${dayName(date)} ${formatDate(date, 'short')}. Se borran junto con sus asientos y dejan de estar a la venta. No se puede deshacer.`,
-      confirmLabel: 'Eliminar', danger: true
-    })
-    if (ok) remove.mutate(chosen.map(s => s.id))
   }
 
   const shownScreenings = (screenings.data ?? []).filter(s => s.complexId === complexId && !hiddenRooms.some(r => r.id === s.roomId))
@@ -122,7 +99,7 @@ export default function CalendarView() {
       kind, label, dim: !!focus && s.movieId !== focus,
       // Las del día anterior se editan desde su propio día.
       ...(b.carried ? {} : mode
-        ? eligible(s) ? { onClick: () => toggle(s.id), selected: selected.includes(s.id), action: mode === 'delete' ? 'Marcar para eliminar' : 'Marcar para cancelar' } : {}
+        ? eligible(s) ? { onClick: () => toggle(s.id), selected: selected.includes(s.id), action: 'Marcar para cancelar' } : {}
         : started(s) || s.isCancelled ? {} : { onClick: () => setEditing(s) })
     }
   }))
@@ -179,8 +156,8 @@ export default function CalendarView() {
         </div>
         {!mode && (
           <div className="mode-actions">
-            {dayScreenings.some(removable) && <button type="button" className="btn btn-secondary" onClick={() => setMode('delete')}><Trash2 size={16} /> Eliminar</button>}
             {dayScreenings.some(cancellable) && <button type="button" className="btn btn-secondary" onClick={() => setMode('cancel')}><Ban size={16} /> Cancelar</button>}
+            {week.at(-1)! >= today && <button type="button" className="btn btn-secondary" onClick={() => setStatusOpen(true)}><Power size={16} /> Activar / desactivar</button>}
           </div>
         )}
       </div>
@@ -197,20 +174,17 @@ export default function CalendarView() {
       )}
 
       {mode && (
-        <div className={`panel delete-bar${mode === 'cancel' ? ' cancel-bar' : ''}`} role="region" aria-label={mode === 'delete' ? 'Eliminar funciones' : 'Cancelar funciones'}>
+        <div className="panel delete-bar cancel-bar" role="region" aria-label="Cancelar funciones">
           <p>
-            <strong>{selected.length ? `${selected.length} ${selected.length === 1 ? 'marcada' : 'marcadas'}.` : `Toca las funciones que quieres ${mode === 'delete' ? 'eliminar' : 'cancelar'}.`}</strong>{' '}
-            {mode === 'delete' && 'Con boletos vendidos o ya empezadas: usa Cancelar.'}
+            <strong>{selected.length ? `${selected.length} ${selected.length === 1 ? 'marcada' : 'marcadas'}.` : 'Toca las funciones que quieres cancelar.'}</strong>
           </p>
-          {mode === 'cancel' && (
-            <div className="range-row">
-              <span className="field-label">Por horario:</span>
-              <TimeField label="Desde" value={rangeFrom} step={15} onChange={setRangeFrom} />
-              <span>a</span>
-              <TimeField label="Hasta" value={rangeTo} step={15} onChange={setRangeTo} />
-              <button type="button" className="btn btn-secondary btn-small" onClick={markRange}>Marcar las de ese horario</button>
-            </div>
-          )}
+          <div className="range-row">
+            <span className="field-label">Por horario:</span>
+            <TimeField label="Desde" value={rangeFrom} step={15} onChange={setRangeFrom} />
+            <span>a</span>
+            <TimeField label="Hasta" value={rangeTo} step={15} onChange={setRangeTo} />
+            <button type="button" className="btn btn-secondary btn-small" onClick={markRange}>Marcar las de ese horario</button>
+          </div>
           <div className="presets">
             <button type="button" className="btn btn-ghost btn-small" onClick={() => setSelected(candidates.map(s => s.id))}>Marcar todas las del día ({candidates.length})</button>
             {[...new Map(candidates.map(s => [s.movieId, s.movieTitle])).entries()].map(([id, title]) => (
@@ -218,15 +192,9 @@ export default function CalendarView() {
             ))}
             <span className="spacer" />
             <button type="button" className="btn btn-secondary" onClick={exitMode}><X size={16} /> Salir</button>
-            {mode === 'delete' ? (
-              <button type="button" className="btn btn-danger" disabled={!selected.length || remove.isPending} onClick={() => void confirmRemove()}>
-                <Trash2 size={16} /> {remove.isPending ? 'Eliminando…' : `Eliminar ${selected.length || ''}`}
-              </button>
-            ) : (
-              <button type="button" className="btn btn-danger" disabled={!selected.length} onClick={() => setCancelling(chosen)}>
-                <Ban size={16} /> Cancelar {selected.length || ''}
-              </button>
-            )}
+            <button type="button" className="btn btn-danger" disabled={!selected.length} onClick={() => setCancelling(chosen)}>
+              <Ban size={16} /> Cancelar {selected.length || ''}
+            </button>
           </div>
         </div>
       )}
@@ -257,6 +225,9 @@ export default function CalendarView() {
       </StateView>
 
       <ScreeningDialog screening={editing} onClose={() => setEditing(null)} />
+      <StatusDialog complexId={complexId} date={date} open={statusOpen} onClose={() => setStatusOpen(false)}
+        // Propone desactivar solo si queda alguna que se pueda desactivar (activa, por venir y sin boletos).
+        initialActive={!dayScreenings.some(s => s.active && !started(s) && !s.hasTicketsSold)} />
       <CancelDialog screenings={cancelling} dayLabel={dayLabel} onClose={() => setCancelling([])} onDone={() => { setCancelling([]); exitMode() }} />
     </section>
   )

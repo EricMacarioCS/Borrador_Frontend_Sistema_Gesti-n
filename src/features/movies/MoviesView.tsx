@@ -149,7 +149,7 @@ export default function MoviesView() {
         <button type="button" className="cat tone-teal" aria-pressed={onlyScheduled} onClick={() => setOnlyScheduled(value => !value)}><CalendarCheck size={16} aria-hidden="true" />Con funciones</button>
       </div>
 
-      {archived && <p className="notice small archive-note"><History size={15} aria-hidden="true" />Películas sin funciones en los últimos 30 días (las de preventa nunca se archivan). Vuelven solas a la cartelera en cuanto les programas una función.</p>}
+      {archived && <p className="notice small archive-note"><History size={15} aria-hidden="true" />Películas sin funciones en los últimos 10 días (las de preventa nunca se archivan). Vuelven solas a la cartelera en cuanto les programas una función.</p>}
       {elsewhere > 0 && (
         <p className="notice small archive-note">
           <Search size={15} aria-hidden="true" />{plural(elsewhere, archived ? 'película en cartelera coincide' : 'película fuera de cartelera coincide', archived ? 'películas en cartelera coinciden' : 'películas fuera de cartelera coinciden')} con la búsqueda.

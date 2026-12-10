@@ -22,19 +22,6 @@
 /* Anillos */
 .dash-rings { padding: 20px 22px; display: grid; align-content: start; gap: 14px; }
 .dash-rings h2 { font: 800 22px/1 var(--font-display); text-transform: uppercase; letter-spacing: .02em; }
-.ring { margin: 0; display: grid; grid-template-columns: 64px 1fr; align-items: center; gap: 14px; }
-.ring svg { width: 64px; height: 64px; }
-.ring-track { fill: none; stroke: var(--surface-muted); stroke-width: 8; }
-.ring-bar { fill: none; stroke-width: 8; stroke-linecap: round; transform: rotate(-90deg); transform-origin: 50% 50%; transition: stroke-dashoffset .8s cubic-bezier(.22, 1, .36, 1); }
-.ring text { fill: var(--ink); font: 700 15px var(--font-body); }
-.ring figcaption { display: grid; gap: 2px; }
-.ring figcaption strong { font-size: 14px; font-weight: 600; }
-.ring figcaption span { color: var(--muted); font-size: 13px; }
-.ring-blue .ring-bar { stroke: var(--pastel-blue-ink); }
-.ring-peach .ring-bar { stroke: var(--pastel-peach-ink); }
-.ring-lilac .ring-bar { stroke: var(--pastel-lilac-ink); }
-.ring-mint .ring-bar { stroke: var(--pastel-mint-ink); }
-.ring-butter .ring-bar { stroke: var(--pastel-butter-ink); }
 
 /* Cifras: tarjetas blancas (o de superficie en oscuro) con borde; el tono va solo en el ícono y la cifra,
    para que no parezcan bloques de colores. Cada una lleva a su módulo ya filtrado. */
@@ -98,4 +85,4 @@
   .dash-art { position: absolute; right: -24px; top: 8px; width: 140px; opacity: .35; }
   .dash-quick { grid-template-columns: 1fr; }
 }
-@media (prefers-reduced-motion: reduce) { .dashboard-view .metric, .dash-art, .ring-bar, .dash-quick-icon { transition: none; animation: none; transform: none !important; } }
+@media (prefers-reduced-motion: reduce) { .dashboard-view .metric, .dash-art, .dash-quick-icon { transition: none; animation: none; transform: none !important; } }

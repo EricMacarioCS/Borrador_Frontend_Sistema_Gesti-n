@@ -1,7 +1,8 @@
-/** Salas de un complejo: tipo estructural, proyecciones que admite y acceso al plano de asientos. */
+/** Salas de un complejo: alta, tipo estructural, proyecciones que admite y acceso al plano de asientos. */
 import { useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { Armchair, Check } from 'lucide-react'
+import { Armchair, Check, Plus } from 'lucide-react'
+import NewRoomDialog from './NewRoomDialog'
 import SeatTemplateDialog from './SeatTemplateDialog'
 import { keys, useRooms } from '@/app/queries'
 import { useServices } from '@/app/services'
@@ -23,6 +24,7 @@ export default function RoomsDialog({ complex, onClose }: { complex: Complex | n
   const [drafts, setDrafts] = useSyncedState<Record<string, RoomDraft>>([rooms.data], () =>
     Object.fromEntries((rooms.data ?? []).map(room => [room.id, { name: room.name, type: room.type.code, projections: room.projections.map(p => p.code) }])))
   const [seatRoom, setSeatRoom] = useState<Room | null>(null)
+  const [adding, setAdding] = useState(false)
   const updateDraft = (roomId: string, patch: Partial<RoomDraft>) => setDrafts(current => ({ ...current, [roomId]: { ...current[roomId]!, ...patch } }))
 
   const changed = (room: Room) => {
@@ -61,7 +63,10 @@ export default function RoomsDialog({ complex, onClose }: { complex: Complex | n
     <BaseDialog open={!!complex} label={complex ? `Salas de ${complex.name}` : 'Salas'} eyebrow="Complejos y salas" size="wide" dirty={dirty} onClose={onClose}
       footer={<button type="button" className="btn btn-secondary" onClick={onClose}>Cerrar</button>}>
       <div className="rooms-dialog">
-        <p className="notice small spaced">El tipo de sala es estructural y define su plano. La proyección (2D o 3D) se elige en cada función, entre las que la sala admite.</p>
+        <div className="rooms-head">
+          <p className="notice small">El tipo de sala es estructural y define su plano. La proyección (2D o 3D) se elige en cada función, entre las que la sala admite.</p>
+          <button type="button" className="btn btn-primary btn-small" disabled={!rooms.data} onClick={() => setAdding(true)}><Plus size={15} /> Agregar sala</button>
+        </div>
         <StateView loading={rooms.isPending} error={rooms.error} skeleton="rows" onRetry={() => void rooms.refetch()}>
           <div className="table-wrap">
             <table className="data">
@@ -106,6 +111,7 @@ export default function RoomsDialog({ complex, onClose }: { complex: Complex | n
         </StateView>
       </div>
       <SeatTemplateDialog room={seatRoom} onClose={() => setSeatRoom(null)} />
+      {complex && <NewRoomDialog complex={complex} rooms={rooms.data ?? []} open={adding} onClose={() => setAdding(false)} />}
     </BaseDialog>
   )
 }

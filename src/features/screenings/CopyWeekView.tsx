@@ -191,7 +191,7 @@ export default function CopyWeekView() {
                           <td>{row.roomNumber ? `Sala ${row.roomNumber}` : 'Sin sala'}</td>
                           <td><span className="stack"><strong>{row.movieTitle}</strong><small>{row.language.name}</small></span></td>
                           <td><span className="tags"><span className="tag">{row.roomType.name}</span><span className="tag">{row.projection.name}</span></span></td>
-                          <td>{row.problem ? <span className="problem">{row.problem}</span> : <span className={`pill ${off ? 'muted' : 'success'}`}>{off ? 'No se creará' : 'Lista'}</span>}</td>
+                          <td>{row.problem ? <span className="problem">{row.problem}</span> : <><span className={`pill ${off ? 'muted' : 'success'}`}>{off ? 'No se creará' : 'Lista'}</span>{row.replacesInactive && !off && <small className="replaces">Reemplaza una desactivada</small>}</>}</td>
                         </tr>
                       )
                     })}

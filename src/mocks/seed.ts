@@ -151,6 +151,7 @@ export function seedState(): MockState {
     clubLevels: F.CLUB_LEVEL_SEEDS.map(level => ({ ...level, version: 1 })),
     ticketSales: ticketSales(allScreenings),
     banners: F.BANNER_SEEDS.map(b => ({ ...b, version: 1, startsOn: addDays(today, b.startsOn), endsOn: b.endsOn === null ? null : addDays(today, b.endsOn) })),
+    folios: F.FOLIO_SEEDS.map(f => ({ ...f, version: 1 })),
     roles: F.ROLE_SEEDS.map(role => ({ ...role, version: 1 })),
     employees: [F.ADMIN_EMPLOYEE, ...F.employeeSeeds()].map(employee => ({ ...employee, version: 1 })),
     activity: [

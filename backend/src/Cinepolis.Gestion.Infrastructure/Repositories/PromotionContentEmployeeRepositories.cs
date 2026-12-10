@@ -20,6 +20,34 @@ public sealed class PromotionRepository(DbSession db) : Repository(db), IPromoti
         public bool AppliesToAll { get; set; }
         public int? ClubLevelId { get; set; }
         public int[] ComplexIds { get; set; } = [];
+        public bool Active { get; set; }
+        public string AppliesTo { get; set; } = "boletos";
+        public string? Benefit { get; set; }
+        public decimal? Value { get; set; }
+        public int? GiftProductId { get; set; }
+        public short[]? Weekdays { get; set; }
+        public string[]? RoomTypes { get; set; }
+        public int[] FormatIds { get; set; } = [];
+        public TimeOnly? StartsFrom { get; set; }
+        public TimeOnly? StartsUntil { get; set; }
+        public short? MinTickets { get; set; }
+        public short? MaxTickets { get; set; }
+        public int? QuotaPerMember { get; set; }
+        public string? QuotaPeriod { get; set; }
+        public bool Stackable { get; set; }
+        public bool Online { get; set; }
+        public bool RequiresCode { get; set; }
+
+        public PromotionRulesRecord Rules => new(AppliesTo, Benefit, Value, GiftProductId, Weekdays, RoomTypes, FormatIds, StartsFrom, StartsUntil,
+            MinTickets, MaxTickets, QuotaPerMember, QuotaPeriod, Stackable, Online, RequiresCode);
+    }
+
+    private sealed class KindRow
+    {
+        public string Code { get; set; } = "";
+        public string Name { get; set; } = "";
+        public string? Description { get; set; }
+        public bool Active { get; set; }
     }
 
     private sealed class LevelRow
@@ -37,33 +65,80 @@ public sealed class PromotionRepository(DbSession db) : Repository(db), IPromoti
         (await QueryAsync<PromotionRow>($"""
             select p.promocion_id as Id, p.{Version} as Version, p.nombre_promocion as Name, p.tipo_promocion as Kind,
                    p.descripcion as Description, p.restricciones as Restrictions, p.fecha_inicio_vigencia as ValidFrom,
-                   p.fecha_fin_vigencia as ValidTo, p.aplica_todos as AppliesToAll, p.nivel_id as ClubLevelId,
-                   coalesce(array_agg(pc.complejo_id order by pc.complejo_id) filter (where pc.complejo_id is not null), array[]::int[]) as ComplexIds
+                   p.fecha_fin_vigencia as ValidTo, p.aplica_todos as AppliesToAll, p.nivel_id as ClubLevelId, p.activo as Active,
+                   p.aplica_a as AppliesTo, p.tipo_beneficio as Benefit, p.valor as Value, p.producto_regalo_id as GiftProductId,
+                   p.dias_semana as Weekdays, p.tipos_sala as RoomTypes, p.hora_inicio_min as StartsFrom, p.hora_inicio_max as StartsUntil,
+                   p.boletos_min as MinTickets, p.boletos_max as MaxTickets, p.cupo_por_socio as QuotaPerMember, p.periodo_cupo as QuotaPeriod,
+                   p.acumulable as Stackable, p.aplica_en_linea as Online, p.requiere_folio as RequiresCode,
+                   coalesce((select array_agg(pc.complejo_id order by pc.complejo_id) from promocion_complejo pc
+                             where pc.promocion_id = p.promocion_id), array[]::int[]) as ComplexIds,
+                   coalesce((select array_agg(pf.formato_id order by pf.formato_id) from promocion_formato pf
+                             where pf.promocion_id = p.promocion_id), array[]::int[]) as FormatIds
             from promocion p
-            left join promocion_complejo pc on pc.promocion_id = p.promocion_id
             where @promotionId::int is null or p.promocion_id = @promotionId
-            group by p.promocion_id
             order by p.fecha_inicio_vigencia desc, p.promocion_id desc
             """, new { promotionId }, ct))
         .Select(p => new PromotionRecord(p.Id, p.Version, p.Name, p.Kind, p.Description, p.Restrictions, p.ValidFrom, p.ValidTo,
-            p.AppliesToAll, p.ClubLevelId, p.ComplexIds)).ToList();
+            p.AppliesToAll, p.ClubLevelId, p.ComplexIds, p.Active, p.Rules)).ToList();
+
+    public async Task<IReadOnlyList<PromotionKindRecord>> KindsAsync(CancellationToken ct) =>
+        (await QueryAsync<KindRow>(
+            "select codigo as Code, nombre as Name, descripcion as Description, activo as Active from cat_tipo_promocion order by nombre",
+            null, ct))
+        .Select(k => new PromotionKindRecord(k.Code, k.Name, k.Description, k.Active)).ToList();
+
+    /// <summary>Parámetros de las reglas; los arreglos y horas llevan su tipo para que un nulo llegue bien a la base.</summary>
+    private static object Values(PromotionWrite p, int? promotionId = null) => new
+    {
+        promotionId, p.Name, p.Kind, p.Description, p.Restrictions, p.ValidFrom, p.ValidTo, p.AppliesToAll, p.ClubLevelId,
+        p.Rules.AppliesTo, p.Rules.Benefit, p.Rules.Value, p.Rules.GiftProductId, p.Rules.Weekdays, p.Rules.RoomTypes,
+        p.Rules.StartsFrom, p.Rules.StartsUntil, p.Rules.MinTickets, p.Rules.MaxTickets, p.Rules.QuotaPerMember, p.Rules.QuotaPeriod,
+        p.Rules.Stackable, p.Rules.Online, p.Rules.RequiresCode
+    };
 
     public Task<long?> LockAsync(int promotionId, CancellationToken ct) => LockRowAsync("promocion", "promocion_id", promotionId, ct);
 
     public Task<int> InsertAsync(PromotionWrite p, CancellationToken ct) =>
         ScalarAsync<int>("""
             insert into promocion (nombre_promocion, tipo_promocion, descripcion, restricciones, fecha_inicio_vigencia, fecha_fin_vigencia,
-                                   aplica_todos, nivel_id)
-            values (@Name, @Kind, @Description, @Restrictions, @ValidFrom, @ValidTo, @AppliesToAll, @ClubLevelId)
+                                   aplica_todos, nivel_id, aplica_a, tipo_beneficio, valor, producto_regalo_id, dias_semana, tipos_sala,
+                                   hora_inicio_min, hora_inicio_max, boletos_min, boletos_max, cupo_por_socio, periodo_cupo,
+                                   acumulable, aplica_en_linea, requiere_folio)
+            values (@Name, @Kind, @Description, @Restrictions, @ValidFrom, @ValidTo, @AppliesToAll, @ClubLevelId, @AppliesTo, @Benefit, @Value,
+                    @GiftProductId, @Weekdays::smallint[], @RoomTypes::varchar[], @StartsFrom::time, @StartsUntil::time, @MinTickets, @MaxTickets,
+                    @QuotaPerMember, @QuotaPeriod, @Stackable, @Online, @RequiresCode)
             returning promocion_id
-            """, p, ct);
+            """, Values(p), ct);
 
+    /// <summary>No toca <c>activo</c>: pausar y reanudar van aparte.</summary>
     public Task UpdateAsync(int promotionId, PromotionWrite p, CancellationToken ct) =>
         ExecuteAsync("""
             update promocion set nombre_promocion = @Name, tipo_promocion = @Kind, descripcion = @Description, restricciones = @Restrictions,
-                   fecha_inicio_vigencia = @ValidFrom, fecha_fin_vigencia = @ValidTo, aplica_todos = @AppliesToAll, nivel_id = @ClubLevelId
+                   fecha_inicio_vigencia = @ValidFrom, fecha_fin_vigencia = @ValidTo, aplica_todos = @AppliesToAll, nivel_id = @ClubLevelId,
+                   aplica_a = @AppliesTo, tipo_beneficio = @Benefit, valor = @Value, producto_regalo_id = @GiftProductId,
+                   dias_semana = @Weekdays::smallint[], tipos_sala = @RoomTypes::varchar[], hora_inicio_min = @StartsFrom::time,
+                   hora_inicio_max = @StartsUntil::time, boletos_min = @MinTickets, boletos_max = @MaxTickets,
+                   cupo_por_socio = @QuotaPerMember, periodo_cupo = @QuotaPeriod, acumulable = @Stackable,
+                   aplica_en_linea = @Online, requiere_folio = @RequiresCode
             where promocion_id = @promotionId
-            """, new { promotionId, p.Name, p.Kind, p.Description, p.Restrictions, p.ValidFrom, p.ValidTo, p.AppliesToAll, p.ClubLevelId }, ct);
+            """, Values(p, promotionId), ct);
+
+    public async Task ReplaceFormatsAsync(int promotionId, IReadOnlyList<int> formatIds, CancellationToken ct)
+    {
+        await ExecuteAsync("delete from promocion_formato where promocion_id = @promotionId", new { promotionId }, ct);
+        if (formatIds.Count > 0)
+            await ExecuteAsync("insert into promocion_formato (promocion_id, formato_id) select @promotionId, unnest(@ids)",
+                new { promotionId, ids = formatIds.ToArray() }, ct);
+    }
+
+    public Task SetActiveAsync(int promotionId, bool active, CancellationToken ct) =>
+        ExecuteAsync("update promocion set activo = @active where promocion_id = @promotionId", new { promotionId, active }, ct);
+
+    public Task<bool> ProductExistsAsync(int productId, CancellationToken ct) =>
+        ScalarAsync<bool>("select exists(select 1 from producto_dulceria where producto_id = @productId)", new { productId }, ct);
+
+    public Task<bool> ProductRequiresChoicesAsync(int productId, CancellationToken ct) =>
+        ScalarAsync<bool>("select exists(select 1 from modificador_regla where producto_id = @productId and min_items > 0)", new { productId }, ct);
 
     public async Task ReplaceComplexesAsync(int promotionId, IReadOnlyList<int> complexIds, CancellationToken ct)
     {
@@ -105,12 +180,20 @@ public sealed class ContentRepository(DbSession db) : Repository(db), IContentRe
         public bool Active { get; set; }
         public bool AppliesToAll { get; set; }
         public int[] ComplexIds { get; set; } = [];
+        public int? PromotionId { get; set; }
+    }
+
+    private sealed class LinkedRow
+    {
+        public int Id { get; set; }
+        public string Name { get; set; } = "";
+        public DateOnly? ValidTo { get; set; }
     }
 
     public async Task<IReadOnlyList<BannerRecord>> BannersAsync(int? bannerId, CancellationToken ct) =>
         (await QueryAsync<BannerRow>($"""
             select b.banner_id as Id, b.{Version} as Version, b.titulo as Title, b.imagen_url as ImageUrl, b.url_destino as TargetUrl,
-                   b.fecha_inicio as StartsOn, b.fecha_fin as EndsOn, b.activo as Active, b.aplica_todos as AppliesToAll,
+                   b.fecha_inicio as StartsOn, b.fecha_fin as EndsOn, b.activo as Active, b.aplica_todos as AppliesToAll, b.promocion_id as PromotionId,
                    coalesce(array_agg(bc.complejo_id order by bc.complejo_id) filter (where bc.complejo_id is not null), array[]::int[]) as ComplexIds
             from banner_promo b
             left join banner_promo_complejo bc on bc.banner_id = b.banner_id
@@ -118,23 +201,23 @@ public sealed class ContentRepository(DbSession db) : Repository(db), IContentRe
             group by b.banner_id
             order by b.fecha_inicio desc, b.banner_id desc
             """, new { bannerId }, ct))
-        .Select(b => new BannerRecord(b.Id, b.Version, b.Title, b.ImageUrl, b.TargetUrl, b.StartsOn, b.EndsOn, b.Active, b.AppliesToAll, b.ComplexIds))
+        .Select(b => new BannerRecord(b.Id, b.Version, b.Title, b.ImageUrl, b.TargetUrl, b.StartsOn, b.EndsOn, b.Active, b.AppliesToAll, b.ComplexIds, b.PromotionId))
         .ToList();
 
     public Task<long?> LockBannerAsync(int bannerId, CancellationToken ct) => LockRowAsync("banner_promo", "banner_id", bannerId, ct);
 
     public Task<int> InsertBannerAsync(BannerWrite b, CancellationToken ct) =>
         ScalarAsync<int>("""
-            insert into banner_promo (titulo, imagen_url, url_destino, fecha_inicio, fecha_fin, activo, aplica_todos)
-            values (@Title, @ImageUrl, @TargetUrl, @StartsOn, @EndsOn, @Active, @AppliesToAll) returning banner_id
+            insert into banner_promo (titulo, imagen_url, url_destino, fecha_inicio, fecha_fin, activo, aplica_todos, promocion_id)
+            values (@Title, @ImageUrl, @TargetUrl, @StartsOn, @EndsOn, @Active, @AppliesToAll, @PromotionId) returning banner_id
             """, b, ct);
 
     public Task UpdateBannerAsync(int bannerId, BannerWrite b, CancellationToken ct) =>
         ExecuteAsync("""
             update banner_promo set titulo = @Title, imagen_url = @ImageUrl, url_destino = @TargetUrl, fecha_inicio = @StartsOn,
-                   fecha_fin = @EndsOn, activo = @Active, aplica_todos = @AppliesToAll
+                   fecha_fin = @EndsOn, activo = @Active, aplica_todos = @AppliesToAll, promocion_id = @PromotionId
             where banner_id = @bannerId
-            """, new { bannerId, b.Title, b.ImageUrl, b.TargetUrl, b.StartsOn, b.EndsOn, b.Active, b.AppliesToAll }, ct);
+            """, new { bannerId, b.Title, b.ImageUrl, b.TargetUrl, b.StartsOn, b.EndsOn, b.Active, b.AppliesToAll, b.PromotionId }, ct);
 
     public async Task ReplaceBannerComplexesAsync(int bannerId, IReadOnlyList<int> complexIds, CancellationToken ct)
     {
@@ -145,6 +228,21 @@ public sealed class ContentRepository(DbSession db) : Repository(db), IContentRe
 
     public Task DeleteBannerAsync(int bannerId, CancellationToken ct) =>
         ExecuteAsync("delete from banner_promo where banner_id = @bannerId", new { bannerId }, ct);
+
+    public async Task<LinkedPromotion?> PromotionAsync(int promotionId, CancellationToken ct)
+    {
+        var row = await SingleOrDefaultAsync<LinkedRow>("""
+            select promocion_id as Id, nombre_promocion as Name, fecha_fin_vigencia as ValidTo from promocion where promocion_id = @promotionId
+            """, new { promotionId }, ct);
+        return row is null ? null : new LinkedPromotion(row.Id, row.Name, row.ValidTo);
+    }
+
+    public async Task<IReadOnlyList<int>> RelinkBannersAsync(int fromId, int toId, string targetUrl, CancellationToken ct) =>
+        await QueryAsync<int>("""
+            update banner_promo set promocion_id = @toId, url_destino = @targetUrl
+            where promocion_id = @fromId
+            returning banner_id
+            """, new { fromId, toId, targetUrl }, ct);
 }
 
 public sealed class EmployeeRepository(DbSession db) : Repository(db), IEmployeeRepository

@@ -40,14 +40,26 @@ export interface CatalogRec {
   options: { optionId: string; active: boolean; extraCents: number }[]
 }
 export interface PriceChangeRec { id: string; productId: string; previousCents: number; newCents: number; changedAt: string }
+/** Reglas en la forma del contrato del API (el dinero como `{ amount, currency }`). */
+export interface PromotionRulesRec {
+  appliesTo: string; benefit: string | null; percent: number | null; amount: { amount: number; currency: 'MXN' } | null; giftProductId: string | null
+  weekdays: number[] | null; roomTypes: string[] | null; projections: string[]; startsFrom: string | null; startsUntil: string | null
+  minTickets: number | null; maxTickets: number | null; quotaPerMember: number | null; quotaPeriod: string | null
+  stackable: boolean; online: boolean; requiresCode: boolean
+}
 export interface PromotionRec {
   id: string; version: number; name: string; kind: string; description: string; restrictions: string; validFrom: string; validTo: string | null
-  appliesToAll: boolean; complexIds: string[]; clubLevelId: string | null
+  appliesToAll: boolean; complexIds: string[]; clubLevelId: string | null; active: boolean; rules: PromotionRulesRec
 }
 export interface ClubLevelRec { id: string; version: number; name: string; minVisits: number; maxVisits: number | null; pointsPercent: number; benefits: string }
 export interface BannerRec {
   id: string; version: number; title: string; imageUrl: string; targetUrl: string; startsOn: string; endsOn: string | null
-  active: boolean; appliesToAll: boolean; complexIds: string[]
+  active: boolean; appliesToAll: boolean; complexIds: string[]; promotionId: string | null
+}
+/** Folio en la forma del contrato del API. */
+export interface FolioRec {
+  id: string; version: number; code: string; kind: string; use: string; status: 'active' | 'used' | 'expired'
+  promotionId: string | null; promotionName: string | null; expiresOn: string | null; maxUses: number | null; uses: number
 }
 export interface RoleRec {
   id: string; version: number; name: string; isManager: boolean; responsibilities: string; area: string
@@ -104,6 +116,7 @@ export interface MockState {
   /** Boletos vendidos por función. Los registra el sitio web; la gestión solo los consulta para proteger la función. */
   ticketSales: Record<string, number>
   banners: BannerRec[]
+  folios: FolioRec[]
   roles: RoleRec[]
   employees: EmployeeRec[]
   activity: ActivityRec[]

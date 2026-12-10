@@ -13,7 +13,7 @@ import AddScreeningsView from './AddScreeningsView'
 import CalendarView from './CalendarView'
 import CopyWeekView from './CopyWeekView'
 import RoomDayGrid, { type GridBlock } from './RoomDayGrid'
-import { blocksFor, minutesOf, movieHue } from './dayCalendar'
+import { blocksFor, existingLook, minutesOf, movieHue } from './dayCalendar'
 import { dayLetter, dayName, fillTimes, isWeekend, weekDates, weekLabel, weekStart } from './carteleraWeek'
 import { keys, useMovies } from '@/app/queries'
 import { useServices } from '@/app/services'
@@ -203,12 +203,14 @@ function ScheduleWizard() {
   const viewDate = draft.dates.includes(viewDatePick) ? viewDatePick : sortedDates[0] ?? ''
   const viewRooms = rooms.filter(room => room.complexId === viewComplex)
   const dayBooked = booked.filter(s => s.complexId === viewComplex)
-  const existingBlocks: GridBlock[] = viewRooms.flatMap(room => blocksFor(room.id, dayBooked, viewDate, cleaning).map(b => ({
-    id: b.screening.id, roomId: room.id, start: b.start, end: b.end, cleanEnd: b.cleanEnd, hue: movieHue(b.screening.movieId),
-    title: b.screening.movieTitle, detail: `${b.screening.startTime}–${b.screening.endTime} · ya programada`,
-    kind: b.screening.active ? 'existing' as const : 'inactive' as const,
-    label: `${b.screening.movieTitle}, ${b.screening.startTime} a ${b.screening.endTime}, ya programada`
-  })))
+  const existingBlocks: GridBlock[] = viewRooms.flatMap(room => blocksFor(room.id, dayBooked, viewDate, cleaning).map(b => {
+    const { kind, note } = existingLook(b.screening)
+    return {
+      id: b.screening.id, roomId: room.id, start: b.start, end: b.end, cleanEnd: b.cleanEnd, hue: movieHue(b.screening.movieId),
+      title: b.screening.movieTitle, detail: `${b.screening.startTime}–${b.screening.endTime} · ${note}`, kind,
+      label: `${b.screening.movieTitle}, ${b.screening.startTime} a ${b.screening.endTime}, ${note}`
+    }
+  }))
   const liveRows = complete ? (live.data?.rows ?? []).filter(row => row.complexId === viewComplex && row.date === viewDate) : []
   const proposedBlocks: GridBlock[] = liveRows.filter(row => row.roomId && !row.problem).map(row => {
     const start = minutesOf(row.startTime)
@@ -561,7 +563,7 @@ function ScheduleWizard() {
                               <td>
                                 {row.problem
                                   ? <span className="problem">{row.problem}</span>
-                                  : <span className={`pill ${excluded ? 'muted' : 'success'}`}>{excluded ? 'No se creará' : 'Lista'}</span>}
+                                  : <><span className={`pill ${excluded ? 'muted' : 'success'}`}>{excluded ? 'No se creará' : 'Lista'}</span>{row.replacesInactive && !excluded && <small className="replaces">Reemplaza una desactivada</small>}</>}
                               </td>
                             </tr>
                           )

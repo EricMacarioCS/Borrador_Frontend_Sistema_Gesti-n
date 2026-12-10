@@ -87,4 +87,14 @@ describe('sala libre al cambiar la hora', () => {
     expect(freeRoom(matching, 'r1', 650, others, [], 100, 20)).toBe('r2')
     expect(freeRoom(matching, 'r1', 650, others, [{ roomId: 'r2', start: 600, end: 800 }], 100, 20)).toBeNull()
   })
+
+  it('una función inactiva no ocupa la sala, pero su hora de inicio no se repite en esa sala', () => {
+    // Retirada a las 10:00 en la sala 1: { start === end } aparta solo ese instante (uq_funcion_logica).
+    const taken = [{ roomId: 'r1', start: 600, end: 600 }]
+    const matching = rooms.slice(0, 2)
+    expect(freeRoom(matching, 'r1', 600, [], taken, 100, 20)).toBe('r2')
+    expect(freeRoom(matching, 'r1', 605, [], taken, 100, 20)).toBe('r1')
+    expect(clashes([{ id: 'a', roomId: 'r1', start: 600 }], taken, 100, 20)).toEqual(new Set(['a']))
+    expect(clashes([{ id: 'a', roomId: 'r1', start: 540 }], taken, 100, 20).size).toBe(0)
+  })
 })

@@ -120,6 +120,9 @@ export function createHttpAdapters(options: HttpAdapterOptions): Omit<Services, 
       async update(id, input) {
         return M.toScreening(M.parse(S.ScreeningDto, await http.put(path('/screenings/{id}', id), { body: input }), 'screening'))
       },
+      async setStatus(input) {
+        return M.parse(S.StatusSummaryDto, await http.post('/screenings/status', { body: input }), 'screening-status')
+      },
       async remove(ids) {
         await http.post('/screenings/removals', { body: { ids } })
       },
@@ -142,6 +145,9 @@ export function createHttpAdapters(options: HttpAdapterOptions): Omit<Services, 
       async updateRoom(room) {
         const body = { version: room.version, name: room.name, type: room.type.code, projections: room.projections.map(p => p.code) }
         return M.toRoom(M.parse(S.RoomDto, await http.put(path('/rooms/{id}', room.id), { body }), 'room'))
+      },
+      async createRoom({ complexId, ...body }) {
+        return M.toRoom(M.parse(S.RoomDto, await http.post(path('/complexes/{id}/rooms', complexId), { body }), 'room'))
       },
       async getSeatTemplate(roomId, signal) {
         return M.toSeatTemplate(M.parse(S.SeatTemplateDto, await http.get(path('/rooms/{id}/seat-template', roomId), { signal }), 'seat-template'))
@@ -206,11 +212,36 @@ export function createHttpAdapters(options: HttpAdapterOptions): Omit<Services, 
 
     promotions: {
       list: signal => list('/promotions', S.PromotionDto, M.toPromotion, 'promotions', { signal }),
+      listKinds: signal => list('/promotion-kinds', S.PromotionKindDto, M.toPromotionKind, 'promotion-kinds', { signal }),
       async create(input) {
-        return M.toPromotion(M.parse(S.PromotionDto, await http.post('/promotions', { body: input }), 'promotion'))
+        return M.toPromotion(M.parse(S.PromotionDto, await http.post('/promotions', { body: M.fromPromotionInput(input) }), 'promotion'))
       },
-      async update(id, input) {
-        return M.toPromotion(M.parse(S.PromotionDto, await http.put(path('/promotions/{id}', id), { body: input }), 'promotion'))
+      async update(id, { version, ...input }) {
+        const body = { ...M.fromPromotionInput(input), version }
+        return M.toPromotion(M.parse(S.PromotionDto, await http.put(path('/promotions/{id}', id), { body }), 'promotion'))
+      },
+      async listFolios(query, signal) {
+        const body = await http.get('/folios', { query: { promotionId: query.promotionId, status: query.status, search: query.search }, signal })
+        const parsed = M.parse(S.FolioListDto, body, 'folios')
+        return { items: parsed.items.map(M.toFolio), total: parsed.total, shown: parsed.shown }
+      },
+      async createFolio({ maxUses, ...input }) {
+        const body = await http.post('/folios', { body: { ...input, maxUses, unlimited: maxUses === null } })
+        return M.toFolio(M.parse(S.FolioDto, body, 'folio'))
+      },
+      async createFolios({ maxUses, ...input }) {
+        const body = await http.post('/folios/batch', { body: { ...input, maxUses, unlimited: maxUses === null } })
+        return M.parse(z.object({ codes: z.array(z.string()) }), body, 'folios-batch').codes
+      },
+      async updateFolio(id, { maxUses, ...input }) {
+        const body = await http.put(path('/folios/{id}', id), { body: { ...input, maxUses, unlimited: maxUses === null } })
+        return M.toFolio(M.parse(S.FolioDto, body, 'folio'))
+      },
+      async cancelFolio(id, version) {
+        return M.toFolio(M.parse(S.FolioDto, await http.put(path('/folios/{id}/cancel', id), { body: { version } }), 'folio'))
+      },
+      async setActive(id, active, version) {
+        return M.toPromotion(M.parse(S.PromotionDto, await http.put(path('/promotions/{id}/active', id), { body: { version, active } }), 'promotion'))
       },
       listClubLevels: signal => list('/club-levels', S.ClubLevelDto, M.toClubLevel, 'club-levels', { signal }),
       async saveClubLevels(levels) {
@@ -228,6 +259,10 @@ export function createHttpAdapters(options: HttpAdapterOptions): Omit<Services, 
       },
       async removeBanner(id, version) {
         await http.delete(path('/banners/{id}', id), { query: { version } })
+      },
+      async relinkBanners(fromPromotionId, toPromotionId) {
+        const body = await http.post('/banners/relink', { body: { fromPromotionId, toPromotionId } })
+        return M.parse(z.object({ moved: z.number().int() }), body, 'banners-relink').moved
       }
     },
 
@@ -264,6 +299,9 @@ export function createHttpAdapters(options: HttpAdapterOptions): Omit<Services, 
       async get(query, signal) {
         const params = query.complexId ? { from: query.from, to: query.to, complexId: query.complexId } : { from: query.from, to: query.to }
         return M.toStats(M.parse(S.StatsDto, await http.get('/stats', { signal, query: params }), 'stats'))
+      },
+      async club(query, signal) {
+        return M.toClubStats(M.parse(S.ClubStatsDto, await http.get('/club/stats', { signal, query: { from: query.from, to: query.to } }), 'club-stats'))
       }
     }
   }
