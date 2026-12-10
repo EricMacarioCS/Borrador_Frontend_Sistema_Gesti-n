@@ -14,20 +14,11 @@
 .tar-calc-actions p { margin-right: auto; }
 
 /* Tarifa: una pestaña por tipo de sala y una tarjeta por proyección (2D, 3D) con un renglón por tipo de boleto. */
-.tar-filters { margin: 4px 0 16px; display: grid; gap: 8px; }
-.tar-filter { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.tar-filter-label { min-width: 84px; color: var(--muted); font: 600 11px var(--font-body); text-transform: uppercase; letter-spacing: .08em; }
-.tar-room {
-  position: relative; min-height: 36px; padding: 0 14px; display: inline-flex; align-items: center; gap: 6px;
-  border: 1px solid var(--line-strong); border-radius: 999px; background: var(--surface); color: var(--ink); font: 500 14px var(--font-body); cursor: pointer;
-  transition: border-color .2s, background .2s, color .2s;
-}
-.tar-room svg { color: var(--muted); }
-.tar-room:hover { border-color: var(--brand); }
-.tar-room[aria-pressed='true'] { border-color: var(--brand-fill); background: var(--brand-fill); color: #fff; font-weight: 600; }
-.tar-room[aria-pressed='true'] svg { color: rgba(255, 255, 255, .85); }
-.tar-room-dot { position: absolute; top: -3px; right: -3px; width: 10px; height: 10px; border-radius: 50%; background: var(--warning); box-shadow: 0 0 0 2px var(--background); }
-.tar-unused { margin-left: auto; }
+/* Filtros: subtítulo y selector deslizable por cada uno; las acciones van a la derecha. */
+.tar-filters { margin: 6px 0 18px; display: flex; flex-wrap: wrap; align-items: flex-end; gap: 14px 28px; }
+.tar-filter { min-width: 0; display: grid; gap: 8px; }
+.tar-filter-title { margin: 0; color: var(--ink); font: 700 16px/1.2 var(--font-title); }
+.tar-filter-actions { margin-left: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .tar-group + .tar-group { margin-top: 22px; }
 .tar-section-title { margin-bottom: 10px; padding-bottom: 6px; border-bottom: 1px solid var(--line); font: 800 24px/1.05 var(--font-display); letter-spacing: .02em; text-transform: uppercase; }
 

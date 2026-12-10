@@ -1,0 +1,20 @@
+/* Barra con fondo suave y una píldora de marca que se desliza a la opción elegida. */
+.segmented {
+  position: relative; isolation: isolate; display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px; padding: 4px;
+  border: 1px solid var(--line); border-radius: 999px; background: var(--surface-muted);
+}
+.segmented-pill {
+  position: absolute; top: 0; left: 0; z-index: -1; border-radius: 999px; opacity: 0;
+  background: var(--brand-fill); box-shadow: 0 6px 16px color-mix(in srgb, var(--brand-fill) 35%, transparent);
+}
+.segmented.is-ready .segmented-pill { transition: transform .38s cubic-bezier(.22, 1, .36, 1), width .38s cubic-bezier(.22, 1, .36, 1), height .2s, opacity .2s; }
+.segmented-option {
+  position: relative; display: inline-flex; align-items: center; gap: 7px; min-height: 36px; padding: 0 16px;
+  border: 0; border-radius: 999px; background: transparent; color: var(--muted);
+  font: 600 14px var(--font-body); white-space: nowrap; cursor: pointer; transition: color .25s;
+}
+.segmented-option:hover { color: var(--ink); }
+.segmented-option[aria-checked='true'] { color: #fff; }
+.segmented-option:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.segmented-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--warning); box-shadow: 0 0 0 2px var(--surface-muted); }
+@media (prefers-reduced-motion: reduce) { .segmented.is-ready .segmented-pill { transition: none; } }

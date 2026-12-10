@@ -18,6 +18,7 @@ import { keys, usePriceSheet, useRooms, useTicketTypes } from '@/app/queries'
 import { useServices } from '@/app/services'
 import { useSession } from '@/app/stores/session'
 import type { TicketType } from '@/domain/models'
+import SegmentedControl from '@/shared/ui/SegmentedControl'
 import MoneyInput from '@/shared/ui/MoneyInput'
 import ComplexPicker from '@/shared/ui/ComplexPicker'
 import ActionButton, { actionStatus, DONE_PAUSE_MS } from '@/shared/ui/ActionButton'
@@ -316,24 +317,21 @@ export default function PricesView() {
               applyingAll={applyAll.isPending} scopeCount={store.complexes.length} />
             {empty > 0 && <p className="notice warning small tar-spaced">{plural(empty, 'combinación sin ningún precio', 'combinaciones sin ningún precio')}: no se podrán vender en este complejo.</p>}
             <div className="tar-filters">
-              <div className="tar-filter" role="group" aria-label="Sala">
-                <span className="tar-filter-label">Sala</span>
-                <button type="button" className="tar-room" aria-pressed={roomFilter === ''} onClick={() => setRoomTab('')}>Todas</button>
-                {roomOptions.map(([code, name]) => (
-                  <button key={code} type="button" className="tar-room" aria-pressed={roomFilter === code} onClick={() => setRoomTab(code)}>
-                    <Armchair size={15} aria-hidden="true" />{name}
-                    {pendingIn(`${code}|`, projectionTab) > 0 && <span className="tar-room-dot" title="Cambios sin guardar" />}
-                  </button>
-                ))}
+              <div className="tar-filter">
+                <h3 className="tar-filter-title">Sala</h3>
+                <SegmentedControl label="Sala" value={roomFilter} onChange={setRoomTab}
+                  options={[{ value: '', label: 'Todas' }, ...roomOptions.map(([code, name]) => ({
+                    value: code, label: name, icon: <Armchair size={15} aria-hidden="true" />, dot: pendingIn(`${code}|`, projectionTab) > 0
+                  }))]} />
               </div>
-              <div className="tar-filter" role="group" aria-label="Proyección">
-                <span className="tar-filter-label">Proyección</span>
-                <button type="button" className="tar-room" aria-pressed={projectionTab === ''} onClick={() => setProjectionTab('')}>2D y 3D</button>
-                {projectionOptions.map(([code, name]) => (
-                  <button key={code} type="button" className="tar-room" aria-pressed={projectionTab === code} onClick={() => setProjectionTab(code)}>
-                    {code === '3d' ? <Glasses size={15} aria-hidden="true" /> : <Film size={15} aria-hidden="true" />}Solo {name}
-                  </button>
-                ))}
+              <div className="tar-filter">
+                <h3 className="tar-filter-title">Proyección</h3>
+                <SegmentedControl label="Proyección" value={projectionTab} onChange={setProjectionTab}
+                  options={[{ value: '', label: '2D y 3D' }, ...projectionOptions.map(([code, name]) => ({
+                    value: code, label: `Solo ${name}`, icon: code === '3d' ? <Glasses size={15} aria-hidden="true" /> : <Film size={15} aria-hidden="true" />
+                  }))]} />
+              </div>
+              <div className="tar-filter-actions">
                 <button type="button" className="btn btn-ghost btn-small tar-unused" aria-pressed={expandAll} onClick={() => setExpandAll(value => !value)}>
                   {expandAll ? 'Compactar tarjetas' : 'Abrir todas'}
                 </button>
