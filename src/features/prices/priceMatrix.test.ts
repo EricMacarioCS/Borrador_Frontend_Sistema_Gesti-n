@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { baseName, rowFee, buildMatrix, calculate, toPrices, typesForRow } from './priceMatrix'
+import { appliesTo, baseName, rowFee, buildMatrix, calculate, toPrices, typesForRow } from './priceMatrix'
 import type { Room, TicketType } from '@/domain/models'
 
 const L = (code: string) => ({ code, name: code.toUpperCase() })
@@ -51,6 +51,20 @@ describe('typesForRow', () => {
   it('en 3D prefiere el tipo que dice 3D si tiene precio', () => {
     const shown = typesForRow(row('3d', { 1: null, 2: 8300, 3: null, 4: 11000, 5: 8800 }), types).map(t => t.id)
     expect(shown).toEqual(['4', '2', '5'])
+  })
+
+  it('muestra solo los que la base marca para esa sala y proyección, más los que ya tienen precio', () => {
+    const limited = [
+      { ...type('1', 'General') },
+      { ...type('6', 'General 4DX'), roomTypes: ['4dx'] },
+      { ...type('7', 'Estudiante'), projections: ['3d'] },
+      { ...type('8', 'INAPAM'), active: false },
+      { ...type('9', 'Evento especial'), active: false }
+    ]
+    const shown = typesForRow(row('2d', { 1: 8500, 6: null, 7: null, 8: null, 9: 9000 }), limited).map(t => t.id)
+    expect(shown).toEqual(['1', '9'])
+    expect(appliesTo(limited[1]!, row('2d', {}))).toBe(false)
+    expect(appliesTo({ ...limited[1]!, roomTypes: ['traditional'] }, row('2d', {}))).toBe(true)
   })
 })
 

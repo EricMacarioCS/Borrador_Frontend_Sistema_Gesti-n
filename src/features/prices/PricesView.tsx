@@ -465,6 +465,13 @@ export default function PricesView() {
                       ? <span className="tag">Según la tarifa de cada complejo</span>
                       : <span className="tag tar-tag-fixed"><Tag size={11} aria-hidden="true" /> {formatMoney(type.fixedPriceCents)} fijo</span>}
                     {type.isPromotional && <span className="tag tar-tag-promo">Promocional</span>}
+                    {type.active === false && <span className="tag">Inactivo</span>}
+                    {type.fixedPriceCents === null && type.active !== false && (type.roomTypes || type.projections) && (
+                      <span className="tag">Solo {[
+                        type.roomTypes?.map(code => reference?.roomTypes.find(t => t.code === code)?.name ?? code).join(', '),
+                        type.projections?.map(code => reference?.projections.find(p => p.code === code)?.name ?? code).join(', ')
+                      ].filter(Boolean).join(' · ')}</span>
+                    )}
                   </div>
                   {store.chainAdmin && (
                     <div className="tar-type-foot">

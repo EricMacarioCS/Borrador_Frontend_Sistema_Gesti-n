@@ -7,7 +7,12 @@ using Cinepolis.Gestion.Domain.Errors;
 
 namespace Cinepolis.Gestion.Application.Prices;
 
-public sealed record TicketTypeDto(string Id, long Version, string Name, string Description, bool IsPromotional, MoneyDto? FixedPrice);
+/// <summary>
+/// Tipo de boleto. <c>RoomTypes</c> y <c>Projections</c> dicen en qué tarjetas de la tarifa aplica (null = en todas);
+/// un tipo inactivo o que no aplica solo se muestra donde ya tiene precio.
+/// </summary>
+public sealed record TicketTypeDto(string Id, long Version, string Name, string Description, bool IsPromotional, MoneyDto? FixedPrice,
+    bool Active, IReadOnlyList<string>? RoomTypes, IReadOnlyList<string>? Projections, string? Category);
 public sealed record TicketTypeInput(long? Version, string? Name, string? Description, bool? IsPromotional, MoneyInput? FixedPrice);
 
 public sealed record PriceDto(string RoomType, string Projection, string TicketTypeId, MoneyDto Price, MoneyDto OnlineFee);
@@ -22,7 +27,9 @@ public sealed record GlassesFeeInput(MoneyInput? GlassesFee);
 /// <param name="Unchanged">Complejos que ya tenían ese cargo.</param>
 public sealed record GlassesFeeResultDto(MoneyDto GlassesFee, int Updated, int Unchanged);
 
-public sealed record TicketTypeRecord(int Id, long Version, string Name, string? Description, bool IsPromotional, decimal? FixedPrice);
+/// <summary>Fila de <c>tipo_boleto</c>; <c>activo</c>, <c>tipos_sala</c>, <c>formatos_id</c> y <c>categoria_tarifa</c> limitan dónde aplica.</summary>
+public sealed record TicketTypeRecord(int Id, long Version, string Name, string? Description, bool IsPromotional, decimal? FixedPrice,
+    bool Active = true, IReadOnlyList<string>? RoomTypes = null, IReadOnlyList<int>? FormatIds = null, string? Category = null);
 public sealed record TicketTypeWrite(string Name, string Description, bool IsPromotional, decimal? FixedPrice);
 public sealed record PriceRow(string RoomType, int FormatId, int TicketTypeId, decimal Price, decimal OnlineFee);
 public sealed record PriceSheetRecord(long Version, IReadOnlyList<PriceRow> Rows, decimal GlassesFee);
@@ -72,7 +79,7 @@ public sealed class PricesService(
     private static readonly System.Text.Json.JsonSerializerOptions HistoryJson = new() { PropertyNameCaseInsensitive = true };
 
     public async Task<ListDto<TicketTypeDto>> ListTicketTypesAsync(CancellationToken ct) =>
-        ListDto.Of((await prices.TicketTypesAsync(null, ct)).Select(ToDto));
+        ListDto.Of(await ToDtosAsync(await prices.TicketTypesAsync(null, ct), ct));
 
     public async Task<TicketTypeDto> SaveTicketTypeAsync(string? routeId, TicketTypeInput input, CancellationToken ct)
     {
@@ -102,7 +109,7 @@ public sealed class PricesService(
             await audit.RecordAsync("Tarifas", $"Creó el tipo de boleto {name}.", "tipo_boleto", newId.ToString(), AuditAction.Insert, token);
             return newId;
         }, ct);
-        return ToDto((await prices.TicketTypesAsync(savedId, ct)).Single());
+        return (await ToDtosAsync(await prices.TicketTypesAsync(savedId, ct), ct)).Single();
     }
 
     public async Task<PriceSheetDto> GetSheetAsync(string complexId, CancellationToken ct)
@@ -266,6 +273,14 @@ public sealed class PricesService(
         return new PriceSheetDto(complexId.ToString(), sheet.Version, items, MoneyDto.FromPesos(sheet.GlassesFee));
     }
 
-    private static TicketTypeDto ToDto(TicketTypeRecord t) => new(
-        t.Id.ToString(), t.Version, t.Name, t.Description ?? "", t.IsPromotional, t.FixedPrice is null ? null : MoneyDto.FromPesos(t.FixedPrice.Value));
+    private async Task<IReadOnlyList<TicketTypeDto>> ToDtosAsync(IEnumerable<TicketTypeRecord> types, CancellationToken ct)
+    {
+        var formats = await projections.AllAsync(ct);
+        return types.Select(t => new TicketTypeDto(
+            t.Id.ToString(), t.Version, t.Name, t.Description ?? "", t.IsPromotional, t.FixedPrice is null ? null : MoneyDto.FromPesos(t.FixedPrice.Value),
+            t.Active,
+            t.RoomTypes?.Select(r => Codes.RoomTypes.ToCode(r)).Distinct().ToList(),
+            t.FormatIds?.Select(id => formats.FirstOrDefault(f => f.FormatId == id)?.Code).OfType<string>().Distinct().ToList(),
+            t.Category)).ToList();
+    }
 }

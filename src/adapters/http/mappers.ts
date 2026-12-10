@@ -135,7 +135,8 @@ export const toPriceChange = (dto: Out<typeof S.PriceChangeDto>): M.PriceChange 
 
 export const toTicketType = (dto: Out<typeof S.TicketTypeDto>): M.TicketType => ({
   id: dto.id, version: dto.version, name: dto.name, description: dto.description, isPromotional: dto.isPromotional,
-  fixedPriceCents: dto.fixedPrice ? cents(dto.fixedPrice) : null
+  fixedPriceCents: dto.fixedPrice ? cents(dto.fixedPrice) : null,
+  active: dto.active ?? true, roomTypes: dto.roomTypes ?? null, projections: dto.projections ?? null, category: dto.category ?? null
 })
 
 export const toPriceSheet = (dto: Out<typeof S.PriceSheetDto>): M.PriceSheet => ({

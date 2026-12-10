@@ -19,6 +19,10 @@ public sealed class PriceRepository(DbSession db) : Repository(db), IPriceReposi
         public string? Description { get; set; }
         public bool IsPromotional { get; set; }
         public decimal? FixedPrice { get; set; }
+        public bool Active { get; set; } = true;
+        public string[]? RoomTypes { get; set; }
+        public int[]? FormatIds { get; set; }
+        public string? Category { get; set; }
     }
 
     private sealed class PriceRowDb
@@ -33,12 +37,14 @@ public sealed class PriceRepository(DbSession db) : Repository(db), IPriceReposi
     public async Task<IReadOnlyList<TicketTypeRecord>> TicketTypesAsync(int? ticketTypeId, CancellationToken ct) =>
         (await QueryAsync<TicketTypeRow>($"""
             select tipo_boleto_id as Id, {Version} as Version, nombre as Name, descripcion as Description,
-                   es_promocional as IsPromotional, precio_fijo as FixedPrice
+                   es_promocional as IsPromotional, precio_fijo as FixedPrice,
+                   activo as Active, tipos_sala as RoomTypes, formatos_id as FormatIds, categoria_tarifa as Category
             from tipo_boleto
             where @ticketTypeId::int is null or tipo_boleto_id = @ticketTypeId
             order by tipo_boleto_id
             """, new { ticketTypeId }, ct))
-        .Select(t => new TicketTypeRecord(t.Id, t.Version, t.Name, t.Description, t.IsPromotional, t.FixedPrice)).ToList();
+        .Select(t => new TicketTypeRecord(t.Id, t.Version, t.Name, t.Description, t.IsPromotional, t.FixedPrice,
+            t.Active, t.RoomTypes, t.FormatIds, t.Category)).ToList();
 
     public Task<long?> LockTicketTypeAsync(int ticketTypeId, CancellationToken ct) => LockRowAsync("tipo_boleto", "tipo_boleto_id", ticketTypeId, ct);
 

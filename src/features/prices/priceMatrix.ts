@@ -173,15 +173,24 @@ export const mentionedProjection = (name: string) => name.toLowerCase().match(/\
 export const baseName = (name: string) => name.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\b[234]d\b/g, ' ')
   .split(/[^a-z0-9]+/).filter(Boolean).map(word => word.length > 3 && word.endsWith('s') ? word.slice(0, -1) : word).join(' ')
 
+/** ¿La base dice que este tipo de boleto aplica en esta sala y proyección? (activo, `tipos_sala` y `formatos_id`). */
+export const appliesTo = (type: TicketType, row: MatrixRow) =>
+  type.active !== false
+  && (type.roomTypes == null || type.roomTypes.includes(row.roomType.code))
+  && (type.projections == null || type.projections.includes(row.projection.code))
+
 /**
  * Tipos de boleto que se muestran en una tarjeta (sala + proyección):
+ * - solo los que la base marca para esa sala y proyección (`appliesTo`), más los que ya tienen precio ahí;
  * - un tipo que dice otra proyección en su nombre («General 3D» en la tarjeta 2D) no aparece;
  * - si hay repetidos («Niño» y «Niños», o «Niño» dos veces), queda uno: el que tiene precio en esa tarjeta, luego el que dice esa proyección, luego el primero.
  * Los ocultos no se borran: sus precios se guardan tal cual.
  */
 export function typesForRow(row: MatrixRow, types: TicketType[]): TicketType[] {
   const projection = row.projection.code.toLowerCase()
-  const fits = types.filter(type => { const said = mentionedProjection(type.name); return !said || said === projection || said === row.projection.name.toLowerCase() })
+  // Lo que ya tiene precio siempre se ve (para no perderlo); lo demás, solo si la base dice que aplica aquí.
+  const valid = types.filter(type => row.prices[type.id] != null || appliesTo(type, row))
+  const fits = valid.filter(type => { const said = mentionedProjection(type.name); return !said || said === projection || said === row.projection.name.toLowerCase() })
   const groups = new Map<string, TicketType[]>()
   for (const type of fits) groups.set(baseName(type.name), [...(groups.get(baseName(type.name)) ?? []), type])
   return [...groups.values()].map(list => list.find(type => row.prices[type.id] != null && mentionedProjection(type.name))

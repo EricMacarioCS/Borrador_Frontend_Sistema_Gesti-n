@@ -126,7 +126,10 @@ export const PriceChangeDto = z.object({
 
 export const TicketTypeDto = z.object({
   id: z.string(), version: Version, name: z.string(), description: z.string(), isPromotional: z.boolean(),
-  fixedPrice: MoneyDto.nullable()
+  fixedPrice: MoneyDto.nullable(),
+  // Dónde aplica en la tarifa (columnas nuevas de tipo_boleto). Si el servidor aún no las manda, aplica en todas.
+  active: z.boolean().optional(), roomTypes: z.array(z.string()).nullable().optional(),
+  projections: z.array(z.string()).nullable().optional(), category: z.string().nullable().optional()
 })
 
 export const GlassesFeeResultDto = z.object({ glassesFee: MoneyDto, updated: z.number().int(), unchanged: z.number().int() })

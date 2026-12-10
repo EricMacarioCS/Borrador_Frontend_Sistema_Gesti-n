@@ -355,6 +355,14 @@ export interface TicketType extends Versioned {
   isPromotional: boolean
   /** Precio fijo en todos los complejos (por ejemplo, Fiesta Cinépolis). */
   fixedPriceCents: Cents | null
+  /** `false`: ya no se ofrece; solo se ve en las tarjetas donde ya tiene precio. Sin dato = activo. */
+  active?: boolean
+  /** Tipos de sala (códigos) donde aplica; `null` o sin dato = en todas. */
+  roomTypes?: string[] | null
+  /** Proyecciones (códigos) donde aplica; `null` o sin dato = en todas. */
+  projections?: string[] | null
+  /** Categoría de tarifa que le puso la base (`categoria_tarifa`). */
+  category?: string | null
 }
 
 /** Un precio explícito (`precio_boleto`): complejo + tipo de sala + proyección + tipo de boleto. */

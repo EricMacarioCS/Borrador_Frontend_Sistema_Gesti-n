@@ -2697,6 +2697,10 @@ CREATE TABLE public.tipo_boleto (
     descripcion text,
     es_promocional boolean DEFAULT false NOT NULL,
     precio_fijo numeric(8,2),
+    activo boolean DEFAULT true NOT NULL,
+    tipos_sala text[],
+    formatos_id integer[],
+    categoria_tarifa text,
     CONSTRAINT tipo_boleto_precio_fijo_check CHECK ((precio_fijo > (0)::numeric))
 );
 ALTER TABLE ONLY public.tipo_boleto ALTER COLUMN tipo_boleto_id SET (pg_attver=30880048);
